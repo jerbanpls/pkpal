@@ -1,5 +1,11 @@
 <p><img src="docs/assets/pkpal-logo.svg" alt="PKPal" width="288"></p>
 
+[![Download](https://img.shields.io/badge/download-releases-2ea44f)](../../releases)
+[![Star this project](https://img.shields.io/badge/%E2%98%86-star%20this%20project-gold)](../../stargazers)
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.pkp2nx.com)
+[![Website](https://img.shields.io/badge/website-pkpal.recompia.com-informational)](https://pkpal.recompia.com)
+[![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%2B-blue)](LICENSE)
+
 **Pokémon Pokopia, running natively on Linux, Android, Windows and macOS, built on your own device from your own copy of the game.**
 
 PKPal, by a co-creator of Recompia. An independent project, not the official Recompia.
@@ -14,6 +20,34 @@ PKPal, by a co-creator of Recompia. An independent project, not the official Rec
 > [!IMPORTANT]
 > **You must own the game and supply your own dump of it**, with game update **3.0.0**. PKPal contains no game files and no keys, and
 > it does not help you get them. See [LEGAL.md](LEGAL.md).
+
+If PKPal works for you, please **star this project** (the ☆ Star button at the top right of this page). It is free, and it helps other
+players find PKPal.
+
+## Website
+
+| Page | What is on it |
+|---|---|
+| [Install](https://pkpal.recompia.com/install) | Step by step for every system, and the downloads |
+| [Features](https://pkpal.recompia.com/features) | What PKPal adds, and what it does not do |
+| [Play together](https://pkpal.recompia.com/play-together) | Link Play at home, with a Switch 1, and your own server |
+| [Game guide](https://pkpal.recompia.com/guide) | A free player guide: skills, habitats, crafting, food, events |
+| [Help and FAQ](https://pkpal.recompia.com/faq) | Answers to common questions and problems |
+| [Privacy](https://pkpal.recompia.com/privacy) | What the app and the site send, and what they do not |
+
+## Community
+
+Join the Discord at [discord.pkp2nx.com](https://discord.pkp2nx.com). PKPal shares it with its sister project
+[PKP2NX](https://pkp2nx.com) (the same game on a Switch 1) and has a section of its own there, with answers and a help forum. You need your own
+legally obtained copy of the game. No game files, keys, dumps, or piracy requests are allowed there.
+
+### Help PKPal grow
+
+- **Join the Discord** for install help, release news and other players to visit.
+- **Star this project** on GitHub (the ☆ Star button at the top right of this page).
+- **Tell a friend** who plays Pokopia: send them [pkpal.recompia.com](https://pkpal.recompia.com).
+- **Tell us how it runs** on your device, good or bad, in the Discord or as a [report](../../issues). We have not run the Windows and macOS
+  versions ourselves, so those reports help most.
 
 ## Play together, at home first
 
