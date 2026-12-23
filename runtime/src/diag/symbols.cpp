@@ -1,0 +1,488 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Host-code symbolisation from the MSVC-format linker map that lld-link writes next to the exe (/MAP). Reads the
+// "Publics by Value" and "Static symbols" entries, undecorates the MSVC names with dbghelp and resolves a host address
+// to the nearest preceding symbol. Only the main exe has a table; other modules are reported by name and offset.
+#include "nxrt/symbols.h"
+#include "nxrt/text.h"
+
+#include <windows.h>
+#include <dbghelp.h>
+
+#if !defined(_WIN32)
+#include <dlfcn.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
+#elif defined(__linux__)
+#include <link.h>   // dl_iterate_phdr, ElfW
+#endif
+#endif
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <shared_mutex>
+#include <string_view>
+#include <vector>
+
+#pragma comment(lib, "dbghelp.lib")
+
+namespace nxrt {
+namespace {
+
+constexpr uint64_t kDefaultPreferredBase = 0x140000000ull;  // MSVC default exe base, used when the map has no such line
+constexpr uint64_t kMaxSymbolDistance = 1ull << 20;          // a symbol start further back than 1 MiB is not used
+constexpr size_t kMaxDescribeName = 120;
+
+struct Entry {
+    uint64_t rva;      // relative to the image base the map was written for
+    std::string name;  // undecorated when dbghelp could do it, otherwise the raw name
+};
+
+struct Table {
+    std::vector<Entry> entries;  // sorted by rva
+};
+
+// Copy-on-write: a load builds a new table and swaps the pointer; readers keep the table they copied.
+std::shared_mutex g_table_mu;
+std::shared_ptr<const Table> g_table = std::make_shared<Table>();
+// dbghelp is not thread safe.
+std::mutex g_dbghelp_mu;
+
+std::shared_ptr<const Table> current_table() {
+    std::shared_lock lk(g_table_mu);
+    return g_table;
+}
+
+void install_table(std::shared_ptr<const Table> t) {
+    std::unique_lock lk(g_table_mu);
+    g_table = std::move(t);
+}
+
+using text::is_space;
+using text::trim;
+
+struct Token {
+    size_t pos;
+    size_t len;
+};
+
+std::vector<Token> tokenize(std::string_view line) {
+    std::vector<Token> out;
+    size_t i = 0;
+    while (i < line.size()) {
+        while (i < line.size() && is_space(line[i])) ++i;
+        size_t start = i;
+        while (i < line.size() && !is_space(line[i])) ++i;
+        if (i > start) out.push_back({start, i - start});
+    }
+    return out;
+}
+
+int hex_value(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+bool parse_hex(std::string_view s, uint64_t& out) {
+    if (s.empty() || s.size() > 16) return false;
+    uint64_t v = 0;
+    for (char c : s) {
+        int d = hex_value(c);
+        if (d < 0) return false;
+        v = (v << 4) | static_cast<uint64_t>(d);
+    }
+    out = v;
+    return true;
+}
+
+// "XXXX:XXXXXXXX" as written in the map (segment:offset).
+bool parse_seg_off(std::string_view s, unsigned& seg) {
+    if (s.size() != 13 || s[4] != ':') return false;
+    uint64_t seg64 = 0, off = 0;
+    if (!parse_hex(s.substr(0, 4), seg64) || !parse_hex(s.substr(5, 8), off)) return false;
+    seg = static_cast<unsigned>(seg64);
+    return true;
+}
+
+std::string undecorate(const std::string& raw) {
+    if (raw.size() < 2 || raw[0] != '?') return raw;
+    constexpr DWORD kFlags = UNDNAME_NO_ACCESS_SPECIFIERS | UNDNAME_NO_MEMBER_TYPE | UNDNAME_NO_ALLOCATION_LANGUAGE;
+    char buf[4096];
+    std::lock_guard lk(g_dbghelp_mu);
+    DWORD n = UnDecorateSymbolName(raw.c_str(), buf, sizeof buf, kFlags);
+    if (n == 0) return raw;
+    buf[sizeof buf - 1] = '\0';
+    return buf;
+}
+
+struct RawSymbol {
+    unsigned seg;
+    uint64_t abs;  // the Rva+Base column as written (runtime address at the preferred base)
+    std::string name;
+};
+
+struct ParsedMap {
+    uint64_t preferred = kDefaultPreferredBase;
+    bool have_sections = false;
+    std::map<unsigned, std::string> seg_class;  // segment number -> class (CODE, DATA, ...), from the section table
+    std::vector<RawSymbol> raw;
+};
+
+// One line of the symbol tables: "<seg>:<off>  <name...>  <16 hex Rva+Base>  <Lib:Object>". Section-table rows
+// ("<seg>:<off>  <len>H  <section>  <class>") are recorded in pm.seg_class. Anything else is ignored.
+void parse_line(std::string_view line, ParsedMap& pm) {
+    auto toks = tokenize(line);
+    if (toks.size() < 4) return;
+    auto tok = [&](size_t k) { return line.substr(toks[k].pos, toks[k].len); };
+    unsigned seg = 0;
+    if (!parse_seg_off(tok(0), seg)) return;
+    const size_t n = toks.size();
+
+    uint64_t abs = 0;
+    if (tok(n - 2).size() == 16 && parse_hex(tok(n - 2), abs)) {
+        size_t name_begin = toks[0].pos + toks[0].len;
+        size_t name_end = toks[n - 2].pos;
+        std::string_view name = trim(line.substr(name_begin, name_end - name_begin));
+        if (name.empty()) return;
+        pm.raw.push_back({seg, abs, std::string(name)});
+        return;
+    }
+
+    uint64_t len = 0;
+    if (n == 4 && tok(1).size() == 9 && tok(1)[8] == 'H' && parse_hex(tok(1).substr(0, 8), len)) {
+        pm.seg_class[seg] = std::string(tok(3));
+        pm.have_sections = true;
+    }
+}
+
+ParsedMap parse_map_text(std::string_view text) {
+    ParsedMap pm;
+    constexpr std::string_view kPref = "Preferred load address is ";
+    if (size_t p = text.find(kPref); p != std::string_view::npos) {
+        uint64_t v = 0;
+        size_t i = p + kPref.size(), digits = 0;
+        while (i < text.size() && digits < 16 && hex_value(text[i]) >= 0) {
+            v = (v << 4) | static_cast<uint64_t>(hex_value(text[i]));
+            ++i;
+            ++digits;
+        }
+        if (digits) pm.preferred = v;
+    }
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t eol = text.find('\n', pos);
+        if (eol == std::string_view::npos) eol = text.size();
+        parse_line(text.substr(pos, eol - pos), pm);
+        pos = eol + 1;
+    }
+    return pm;
+}
+
+std::shared_ptr<Table> build_table(const ParsedMap& pm) {
+    auto t = std::make_shared<Table>();
+    for (const auto& r : pm.raw) {
+        if (r.seg == 0) continue;  // absolute / linker-defined
+        if (pm.have_sections) {
+            auto it = pm.seg_class.find(r.seg);
+            if (it == pm.seg_class.end() || it->second != "CODE") continue;  // not in the executable image
+        }
+        if (r.abs < pm.preferred) continue;
+        uint64_t rva = r.abs - pm.preferred;
+        if (rva == 0) continue;
+        t->entries.push_back({rva, undecorate(r.name)});
+    }
+    std::sort(t->entries.begin(), t->entries.end(),
+              [](const Entry& a, const Entry& b) { return a.rva < b.rva; });
+    return t;
+}
+
+// <exe path with .map instead of the extension>
+std::string default_map_path() {
+    char buf[1024];
+    DWORD n = GetModuleFileNameA(nullptr, buf, sizeof buf);
+    if (n == 0 || n >= sizeof buf) return {};
+    std::string p(buf, n);
+    size_t slash = p.find_last_of("\\/");
+    size_t dot = p.find_last_of('.');
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) p.erase(dot);
+    return p + ".map";
+}
+
+std::string hex64(uint64_t v) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%llx", static_cast<unsigned long long>(v));
+    return b;
+}
+
+}  // namespace
+
+namespace {
+
+std::mutex g_path_mu;
+std::string g_loaded_path;
+
+bool read_file(const std::string& path, std::string& text) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    text.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return true;
+}
+
+// The path the linker recorded for the exe's PDB (CodeView record in the debug directory), with .map as the extension: the build
+// folder, where pkp.map sits, when the exe was copied somewhere else (the play folder) without its map. Empty when there is none
+// (the package flavour links with /PDBALTPATH:pkp.pdb: a bare name, which the caller resolves against the exe folder anyway).
+std::string map_path_from_debug_directory() {
+#if !defined(_WIN32)
+    // No PE debug directory, no .map: a macOS build carries its symbols in the Mach-O image, and the embedded table is
+    // the fallback this function exists to improve on (symbols.cpp, the map loader below).
+    return {};
+#else
+    const auto* base = reinterpret_cast<const unsigned char*>(GetModuleHandleA(nullptr));
+    if (!base) return {};
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return {};
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return {};
+    const IMAGE_DATA_DIRECTORY& dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+    if (!dd.VirtualAddress || dd.Size < sizeof(IMAGE_DEBUG_DIRECTORY)) return {};
+    const auto* dir = reinterpret_cast<const IMAGE_DEBUG_DIRECTORY*>(base + dd.VirtualAddress);
+    for (size_t i = 0; i < dd.Size / sizeof(IMAGE_DEBUG_DIRECTORY); ++i) {
+        if (dir[i].Type != IMAGE_DEBUG_TYPE_CODEVIEW || dir[i].SizeOfData < 25 || !dir[i].AddressOfRawData) continue;
+        const unsigned char* cv = base + dir[i].AddressOfRawData;
+        if (std::memcmp(cv, "RSDS", 4) != 0) continue;
+        const size_t maxlen = dir[i].SizeOfData - 24;
+        std::string pdb(reinterpret_cast<const char*>(cv + 24), strnlen(reinterpret_cast<const char*>(cv + 24), maxlen));
+        size_t slash = pdb.find_last_of("\\/");
+        size_t dot = pdb.find_last_of('.');
+        if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return {};
+        return pdb.substr(0, dot) + ".map";
+    }
+    return {};
+#endif
+}
+
+// "Timestamp is XXXXXXXX" of a map against the exe's header: the map belongs to this build.
+bool map_matches_exe(const std::string& text) {
+#if !defined(_WIN32)
+    (void)text;
+    return false;   // the check reads the PE header's TimeDateStamp; there is no PE header here
+#else
+    constexpr std::string_view kTs = "Timestamp is ";
+    const size_t p = text.find(kTs);
+    if (p == std::string::npos || p > 4096) return false;
+    uint64_t v = 0;
+    size_t i = p + kTs.size(), digits = 0;
+    while (i < text.size() && digits < 8 && hex_value(text[i]) >= 0) {
+        v = (v << 4) | static_cast<uint64_t>(hex_value(text[i]));
+        ++i;
+        ++digits;
+    }
+    const auto* base = reinterpret_cast<const unsigned char*>(GetModuleHandleA(nullptr));
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    return digits == 8 && v == nt->FileHeader.TimeDateStamp;
+#endif
+}
+
+}  // namespace
+
+size_t symbols_load_map(const char* map_path) {
+    std::string path = map_path ? std::string(map_path) : default_map_path();
+    std::string text;
+    bool found = read_file(path, text);
+    if (!found && !map_path) {
+        // not next to the exe: the folder its PDB was written to (the build folder); only a map of this very build is used
+        const std::string alt = map_path_from_debug_directory();
+        if (!alt.empty() && alt != path && read_file(alt, text)) {
+            if (map_matches_exe(text)) {
+                found = true;
+                path = alt;
+            } else {
+                text.clear();
+            }
+        }
+    }
+    if (!found) {
+        install_table(std::make_shared<Table>());
+        std::lock_guard<std::mutex> lk(g_path_mu);
+        g_loaded_path.clear();
+        return 0;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_path_mu);
+        g_loaded_path = path;
+    }
+    return symbols_load_map_text(text);
+}
+
+std::string symbols_map_path() {
+    std::lock_guard<std::mutex> lk(g_path_mu);
+    return g_loaded_path;
+}
+
+size_t symbols_load_map_text(const std::string& text) {
+    std::shared_ptr<Table> t = build_table(parse_map_text(text));
+    size_t n = t->entries.size();
+    install_table(std::move(t));
+    return n;
+}
+
+size_t symbols_count() { return current_table()->entries.size(); }
+
+#if !defined(_WIN32)
+namespace {
+// The image list. A fixed table that only grows: the crash report reads it while a thread may be inside dyld (holding its
+// lock), so nothing here may call into dyld at report time. An entry is written in full before the count that covers it
+// is published, so a lookup on another thread sees whole entries only. 1024 slots: an Android app process inherits hundreds
+// of system libraries from the zygote, and the app's own libraries come last in the list.
+struct ImgRec {
+    uintptr_t lo = 0, hi = 0;
+    char name[64] = {};
+};
+ImgRec g_imgs[1024];
+std::atomic<int> g_img_n{0};
+std::mutex g_img_mu;   // writers only: crash_install and the sampler's refresh
+
+void add_image(uintptr_t lo, uintptr_t hi, const char* name) {
+    const int n = g_img_n.load(std::memory_order_relaxed);
+    if (n >= static_cast<int>(sizeof g_imgs / sizeof g_imgs[0])) return;
+    for (int i = 0; i < n; ++i)
+        if (g_imgs[i].lo == lo) return;   // already listed (an image loaded at the same address again keeps its first name)
+    g_imgs[n].lo = lo;
+    g_imgs[n].hi = hi;
+    std::snprintf(g_imgs[n].name, sizeof g_imgs[n].name, "%s", name);
+    g_img_n.store(n + 1, std::memory_order_release);
+}
+}  // namespace
+
+void symbols_snapshot_images() {
+    std::lock_guard<std::mutex> lk(g_img_mu);
+#if defined(__APPLE__)
+    const uint32_t n = _dyld_image_count();
+    for (uint32_t i = 0; i < n; ++i) {
+        const mach_header* h = _dyld_get_image_header(i);
+        if (!h || h->magic != MH_MAGIC_64) continue;
+        const intptr_t slide = _dyld_get_image_vmaddr_slide(i);
+        const auto* mh = reinterpret_cast<const mach_header_64*>(h);
+        // The header's own address is the image base. The range comes from the segments that belong to the image: the zero-fill
+        // __GUEST segment has fileoff 0 and sits 72 GiB away, so a segment whose vmaddr is not near the header (or below it,
+        // like __PAGEZERO) is not part of the image's code.
+        uintptr_t lo = reinterpret_cast<uintptr_t>(h), hi = lo;
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(mh) + sizeof(mach_header_64);
+        for (uint32_t c = 0; c < mh->ncmds; ++c) {
+            const auto* lc = reinterpret_cast<const load_command*>(p);
+            if (lc->cmdsize == 0) break;
+            if (lc->cmd == LC_SEGMENT_64) {
+                const auto* sg = reinterpret_cast<const segment_command_64*>(lc);
+                const uintptr_t v = static_cast<uintptr_t>(sg->vmaddr + static_cast<uint64_t>(slide));
+                if (v >= lo && v - lo < (uintptr_t{1} << 30)) {
+                    const uintptr_t end = v + static_cast<uintptr_t>(sg->vmsize);
+                    if (end > hi) hi = end;
+                }
+            }
+            p += lc->cmdsize;
+        }
+        const char* path = _dyld_get_image_name(i);
+        const char* slash = path ? std::strrchr(path, '/') : nullptr;
+        add_image(lo, hi, slash ? slash + 1 : (path ? path : "?"));
+    }
+#elif defined(__linux__)
+    // dl_iterate_phdr walks the loaded objects while holding the dynamic loader's lock, which is exactly what the report may
+    // not do (a faulting thread can be inside it). The list is taken at startup and refreshed by the sampler (not the report).
+    // dlpi_name is empty for the executable itself, which lands in slot 0 for symbols_main_base.
+    dl_iterate_phdr(
+        [](struct dl_phdr_info* info, size_t, void*) -> int {
+            uintptr_t lo = ~uintptr_t{0}, hi = 0;
+            for (int i = 0; i < info->dlpi_phnum; ++i) {
+                const ElfW(Phdr)& ph = info->dlpi_phdr[i];
+                if (ph.p_type != PT_LOAD) continue;
+                const uintptr_t v = static_cast<uintptr_t>(info->dlpi_addr + ph.p_vaddr);
+                if (v < lo) lo = v;
+                if (v + static_cast<uintptr_t>(ph.p_memsz) > hi) hi = v + static_cast<uintptr_t>(ph.p_memsz);
+            }
+            if (hi <= lo) return 0;
+            const char* path = info->dlpi_name;
+            const char* slash = (path && *path) ? std::strrchr(path, '/') : nullptr;
+            const char* name = slash ? slash + 1 : path;
+            add_image(lo, hi, (name && *name) ? name : "exe");
+            return 0;
+        },
+        nullptr);
+#endif
+}
+
+uint64_t symbols_main_base() { return g_img_n.load(std::memory_order_acquire) > 0 ? static_cast<uint64_t>(g_imgs[0].lo) : 0; }
+#endif
+
+SymbolInfo symbols_lookup(uint64_t host_addr) {
+    SymbolInfo info;
+#if !defined(_WIN32)
+    // The image table (symbols_snapshot_images): the report must not call into dyld, whose lock a faulting thread may hold,
+    // and dladdr takes exactly that lock.
+    const int n = g_img_n.load(std::memory_order_acquire);
+    for (int i = 0; i < n; ++i) {
+        if (host_addr < g_imgs[i].lo || host_addr >= g_imgs[i].hi) continue;
+        info.module = g_imgs[i].name;
+        info.offset = host_addr - g_imgs[i].lo;
+        return info;
+    }
+    info.module = "?";
+    info.offset = host_addr;
+    return info;   // no linker map on macOS: module+offset is the answer
+#else
+    HMODULE mod = nullptr;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCSTR>(static_cast<uintptr_t>(host_addr)), &mod) ||
+        mod == nullptr) {
+        info.module = "?";
+        info.offset = host_addr;
+        return info;
+    }
+
+    char path[1024];
+    DWORD n = GetModuleFileNameA(mod, path, sizeof path);
+    std::string full = n ? std::string(path, n) : std::string();
+    size_t slash = full.find_last_of("\\/");
+    info.module = slash == std::string::npos ? full : full.substr(slash + 1);
+    if (info.module.empty()) info.module = "?";
+
+    uint64_t base = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(mod));
+    info.offset = host_addr - base;
+    if (mod != GetModuleHandleA(nullptr)) return info;  // the map describes the main exe only
+
+    auto table = current_table();
+    const auto& es = table->entries;
+    auto it = std::upper_bound(es.begin(), es.end(), info.offset,
+                               [](uint64_t v, const Entry& e) { return v < e.rva; });
+    if (it == es.begin()) return info;
+    --it;
+    uint64_t dist = info.offset - it->rva;
+    if (dist > kMaxSymbolDistance) return info;
+    info.symbol = it->name;
+    info.sym_offset = dist;
+    info.from_map = true;
+    return info;
+#endif
+}
+
+std::string symbols_describe(uint64_t host_addr) {
+    SymbolInfo s = symbols_lookup(host_addr);
+    if (s.module == "?") return "0x" + hex64(host_addr);
+    std::string out = s.module + "+0x" + hex64(s.offset);
+    if (!s.symbol.empty()) {
+        std::string name = s.symbol.size() > kMaxDescribeName ? s.symbol.substr(0, kMaxDescribeName) : s.symbol;
+        out += " (" + name + "+0x" + hex64(s.sym_offset) + ")";
+    }
+    return out;
+}
+
+}  // namespace nxrt

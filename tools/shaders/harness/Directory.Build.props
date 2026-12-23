@@ -1,0 +1,10 @@
+<Project>
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- Copyright (C) 2026 PKPal contributors -->
+  <!-- Build products go to tools/shaders/build (git-ignored), never next to the sources, one obj folder per project. MSBuild has to
+       know the obj folder before it loads the SDK, so this cannot stand in the project files. It counts for translator/ too. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../build/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../build/bin/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

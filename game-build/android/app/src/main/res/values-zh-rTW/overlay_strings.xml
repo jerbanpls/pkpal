@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PKPal app UI, Traditional Chinese (Taiwan). Same keys as values/. -->
+<resources>
+    <string name="overlay_menu_title">觸控控制</string>
+    <string name="overlay_menu_touch_mode">觸控螢幕：%1$s</string>
+    <string name="overlay_menu_hide">隱藏觸控控制</string>
+    <string name="overlay_menu_show">顯示觸控控制</string>
+    <string name="overlay_menu_edit">編輯配置</string>
+    <string name="overlay_menu_exit">結束並回到 PKPal</string>
+    <string name="overlay_menu_close">返回遊戲</string>
+    <string name="overlay_edit_smaller">縮小</string>
+    <string name="overlay_edit_bigger">放大</string>
+    <string name="overlay_edit_reset">重設</string>
+    <string name="overlay_edit_done">完成</string>
+    <string name="overlay_edit_hint">拖曳按鈕即可移動。點一下按鈕，再按「縮小」或「放大」調整大小。</string>
+</resources>

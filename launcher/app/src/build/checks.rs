@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PKPal contributors
+//! The checks before Set up: disk, memory, write access, Vulkan, a processor with known trouble, the package's tools.
+
+use super::vulkan::{self, Vulkan};
+use super::{archive, shaders, tools};
+use crate::config::Config;
+use crate::files::writecheck;
+use crate::platform::this_pc;
+use crate::{i18n, paths, Result};
+use std::path::Path;
+
+const GB: u64 = 1 << 30;
+/// The game's build, the shader sources (deleted at the end) and the translated shaders (packed; loose ones take 26 GB).
+const BUILD_BYTES: u64 = 6 * GB;
+const CORPUS_BYTES: u64 = 5 * GB;
+const PACKED_BYTES: u64 = 9 * GB;
+const LOOSE_BYTES: u64 = 26 * GB;
+const MEMORY_WANTED: u64 = 12 * GB;
+/// The first microcode with Intel's fix for 13th and 14th generation desktop processors.
+const FIXED_MICROCODE: u32 = 0x12B;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Fine,
+    /// Set up may start.
+    Warning,
+    /// Set up must not start.
+    Blocked,
+}
+
+/// One line of the list. Texts are in the player's language.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Check {
+    pub level: Level,
+    pub title: String,
+    /// What it means and what to do; empty when fine.
+    pub advice: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    pub checks: Vec<Check>,
+    /// What Set up still needs on the game's drive.
+    pub needed_bytes: u64,
+    /// This PC is better off with `gentle_build`.
+    pub suggest_gentle: bool,
+}
+
+impl Report {
+    pub fn blocked(&self) -> bool {
+        self.checks.iter().any(|c| c.level == Level::Blocked)
+    }
+
+    fn add(&mut self, level: Level, title: &'static str, advice: String) {
+        self.checks.push(Check { level, title: i18n::t(title).into(), advice });
+    }
+}
+
+/// What Set up still needs: the build is over before the shaders start, so the larger of the two counts.
+fn needed(built: bool, shaders_done: bool, loose: bool) -> u64 {
+    let build = if built { 0 } else { BUILD_BYTES };
+    let shaders = if shaders_done { 0 } else { CORPUS_BYTES + if loose { LOOSE_BYTES } else { PACKED_BYTES } };
+    build.max(shaders)
+}
+
+/// The 13th and 14th generation for desktops; laptop models carry other letters. "Intel(R) Core(TM) i7-14700KF".
+fn affected(brand: &str) -> bool {
+    let name = brand.split_whitespace().find_map(|word| word.strip_prefix('i'));
+    let Some((tier, name)) = name.filter(|_| brand.contains("Intel")).and_then(|n| n.split_once('-')) else { return false };
+    let digits = name.bytes().take_while(u8::is_ascii_digit).count();
+    let (model, letters) = name.split_at(digits);
+    ["3", "5", "7", "9"].contains(&tier)
+        && model.parse().is_ok_and(|m: u32| (13_000..15_000).contains(&m))
+        && ["", "K", "KF", "KS", "F", "T"].contains(&letters)
+}
+
+/// (shader jobs, build jobs). `gentle`: fewer cores. A compile job is given 2 GB then, so that a small PC does not run out.
+pub(super) fn jobs_for(cpus: usize, memory: Option<u64>, gentle: bool) -> (usize, usize) {
+    if !gentle {
+        let jobs = cpus.saturating_sub(1).max(1);
+        return (jobs, jobs);
+    }
+    let by_memory = memory.map_or(usize::MAX, |bytes| (bytes / (2 * GB)) as usize);
+    let jobs = (cpus / 2).min(by_memory).clamp(1, 8);
+    (jobs, jobs)
+}
+
+/// Takes up to a few seconds (it loads the graphics driver): call it from a `jobs::Loader`.
+pub fn run(game_dir: &Path, cfg: &Config) -> Result<Report> {
+    let mut report = Report::default();
+    let built = paths::game_exe(game_dir).is_file() && game_dir.join("build").join("done.json").is_file();
+    let loose = !archive::exists(game_dir) && !archive::loose_files(game_dir).is_empty();
+    report.needed_bytes = needed(built, shaders::complete(game_dir), loose);
+    let gigabytes = |bytes: u64| bytes.div_ceil(GB);
+
+    match this_pc::free_space(game_dir) {
+        Some(free) if free < report.needed_bytes => {
+            let advice = i18n::tf("build.disk_low", &[("needed", &gigabytes(report.needed_bytes)), ("free", &(free / GB))]);
+            report.add(Level::Blocked, "build.check_disk", advice);
+        }
+        Some(_) => report.add(Level::Fine, "build.check_disk", String::new()),
+        None => {
+            let advice = i18n::tf("build.disk_unknown", &[("needed", &gigabytes(report.needed_bytes))]);
+            report.add(Level::Warning, "build.check_disk", advice);
+        }
+    }
+    match writecheck::check(game_dir) {
+        Ok(()) => report.add(Level::Fine, "build.check_write", String::new()),
+        Err(e) => report.add(Level::Blocked, "build.check_write", e.text()),
+    }
+    let missing = tools::missing();
+    match missing.is_empty() {
+        true => report.add(Level::Fine, "build.check_tools", String::new()),
+        false => report.add(Level::Blocked, "build.check_tools", i18n::tf("build.tools_missing", &[("what", &missing.join(", "))])),
+    }
+    let (level, advice) = match vulkan::probe() {
+        Vulkan::Gpus(gpus) if gpus.iter().any(|g| !g.software && g.api >= (1, 3)) => (Level::Fine, ""),
+        Vulkan::Gpus(gpus) => {
+            crate::log::line("checks", &gpus.iter().map(|g| format!("{} {:?}", g.name, g.api)).collect::<Vec<_>>().join(", "));
+            (Level::Warning, "build.vulkan_old")
+        }
+        Vulkan::NoLoader(why) | Vulkan::Failed(why) => {
+            crate::log::line("checks", &why);
+            (Level::Warning, "build.vulkan_none")
+        }
+    };
+    report.add(level, "build.check_vulkan", if advice.is_empty() { String::new() } else { i18n::t(advice).into() });
+
+    let memory = this_pc::memory_total();
+    match memory.filter(|&m| m < MEMORY_WANTED) {
+        Some(small) => {
+            report.suggest_gentle = true;
+            report.add(Level::Warning, "build.check_memory", i18n::tf("build.memory_low", &[("size", &(small / GB))]));
+        }
+        None => report.add(Level::Fine, "build.check_memory", String::new()),
+    }
+    let cpu = this_pc::processor();
+    if cpu.brand.as_deref().is_some_and(affected) && cpu.microcode.is_none_or(|m| m < FIXED_MICROCODE) {
+        report.suggest_gentle = true;
+        report.add(Level::Warning, "build.check_cpu", i18n::t("build.cpu_update").into());
+    }
+    if cfg.gentle_build {
+        report.suggest_gentle = false;
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disk_and_jobs() {
+        assert_eq!(needed(false, false, false), 14 * GB);
+        assert_eq!(needed(false, true, false), 6 * GB);
+        assert_eq!(needed(true, true, false), 0);
+        assert_eq!(jobs_for(16, None, false), (15, 15));
+        assert_eq!(jobs_for(8, Some(9 * GB), true), (4, 4));
+        assert_eq!(jobs_for(1, Some(GB), true), (1, 1));
+    }
+
+    #[test]
+    fn only_desktop_processors_of_two_generations_are_named() {
+        assert!(affected("Intel(R) Core(TM) i7-14700KF") && affected("13th Gen Intel(R) Core(TM) i5-13400"));
+        assert!(!affected("Intel(R) Core(TM) i7-13700H") && !affected("AMD Ryzen 7 7700X") && !affected("Intel(R) Core(TM) i9-12900K"));
+    }
+}

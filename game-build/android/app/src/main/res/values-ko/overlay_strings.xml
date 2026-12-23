@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PKPal app UI, Korean. Same keys as values/. -->
+<resources>
+    <string name="overlay_menu_title">터치 조작</string>
+    <string name="overlay_menu_touch_mode">터치스크린: %1$s</string>
+    <string name="overlay_menu_hide">터치 조작 숨기기</string>
+    <string name="overlay_menu_show">터치 조작 표시</string>
+    <string name="overlay_menu_edit">배치 편집</string>
+    <string name="overlay_menu_exit">종료하고 PKPal로</string>
+    <string name="overlay_menu_close">게임으로 돌아가기</string>
+    <string name="overlay_edit_smaller">작게</string>
+    <string name="overlay_edit_bigger">크게</string>
+    <string name="overlay_edit_reset">초기화</string>
+    <string name="overlay_edit_done">완료</string>
+    <string name="overlay_edit_hint">버튼을 드래그하여 옮기세요. 크기를 바꾸려면 버튼을 탭한 다음 ‘작게’나 ‘크게’를 누르세요.</string>
+</resources>

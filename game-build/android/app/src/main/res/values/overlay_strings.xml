@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="overlay_menu_title">Touch controls</string>
+    <string name="overlay_menu_touch_mode">Touch screen: %1$s</string>
+    <string name="overlay_menu_hide">Hide touch controls</string>
+    <string name="overlay_menu_show">Show touch controls</string>
+    <string name="overlay_menu_edit">Edit layout</string>
+    <string name="overlay_menu_exit">Exit to PKPal</string>
+    <string name="overlay_menu_close">Back to the game</string>
+    <string name="overlay_panel_status_wide">Layout: wide screen</string>
+    <string name="overlay_panel_status_square">Layout: square screen</string>
+    <string name="overlay_panel_status_full">Full touch: the game draws its own controls</string>
+    <string name="overlay_edit_smaller">Smaller</string>
+    <string name="overlay_edit_bigger">Bigger</string>
+    <string name="overlay_edit_reset">Reset</string>
+    <string name="overlay_edit_snap">Snap: %1$s</string>
+    <string name="overlay_edit_on">on</string>
+    <string name="overlay_edit_off">off</string>
+    <string name="overlay_edit_reset_title">Reset this layout?</string>
+    <string name="overlay_edit_reset_body">Every control on this screen goes back to its default place and size.</string>
+    <string name="overlay_edit_done">Done</string>
+    <string name="overlay_edit_hint">Drag a control to move it; with Snap on it lands on the grid. Tap one, then Smaller or Bigger to resize it.</string>
+</resources>

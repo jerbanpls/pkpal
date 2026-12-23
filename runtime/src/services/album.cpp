@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// caps:su (IScreenShotApplicationService): the photos the game saves are written as PNG files into the album folder ([album] dir,
+// default "album" next to the exe).
+//
+// The path from the game (the game main, sdk module from the same title, read in IDA):
+//   nn::album::SaveScreenshot(const void* rgba, size_t size, ImageSize, AlbumReportOption)    sdk 0x1a2160
+//     -> nn::capsrv::SaveScreenShotForApplication(entry*, data, size, ScreenShotAttribute&, ApplicationData&, option)  sdk 0x28182c
+//     -> caps:su (InitializeForApplication, sdk 0x2815f8) cmd 205 SaveScreenShotEx1 (proxy sdk 0x281d40 / 0x2821ec).
+// ImageSize 0 is 1280x720 and 1 is 1920x1080 (nn::album::GetImageWidth / GetImageHeight, sdk 0x1a0ab0 / 0x1a0ae0); the data is linear
+// RGBA8, at least 4 * width * height bytes (SaveScreenshot aborts otherwise). Cmd 205 request: raw ScreenShotAttribute (0x40 bytes, u32
+// ImageSize first), u32 AlbumReportOption at 0x40, u64 AppletResourceUserId at 0x48; buffer 0 the ApplicationData (0x404 bytes on
+// Switch 2, 0x400 on Switch 1), buffer 1 the image (both MapAlias in-buffers). Reply: the 0x20-byte ApplicationAlbumEntry. Cmds 203
+// (Ex0, no ApplicationData) and 210 (Ex2, a user id list) share the raw layout and take the image as their largest buffer.
+// ApplicationAlbumEntry layout from libnx caps.h (CapsApplicationAlbumEntry v1: u64 size, u64 hash, AlbumFileDateTime, storage,
+// content, pad, unk_x1f = 1). The PNG is encoded by the Windows Imaging Component on Windows and by ImageIO on macOS.
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "nxrt/config.h"
+#include "nxrt/log.h"
+#include "services_internal.h"
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <wincodec.h>
+
+#pragma comment(lib, "windowscodecs")
+#pragma comment(lib, "ole32")
+#else
+#include <windows.h>   // the POSIX shim (src/os/compat/windows.h): GetModuleFileNameA and the exe path helpers
+
+#include <climits>
+#include <cstdlib>
+
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
+#else
+#include "miniz.h"   // the zlib stream inside the PNG (third_party/miniz)
+#endif
+#endif
+
+namespace nxrt::services {
+
+namespace {
+
+using ipc::Incoming;
+using ipc::Outgoing;
+using ipc::Service;
+
+constexpr size_t kOptionOffset = 0x40;
+constexpr size_t kEntrySize = 0x20;
+constexpr uint8_t kStorageSd = 1;       // CapsAlbumStorage_Sd
+constexpr uint8_t kContentScreenshot = 0;
+
+std::filesystem::path exe_dir() {
+#if defined(_WIN32)
+    wchar_t buf[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return std::filesystem::current_path();
+    return std::filesystem::path(buf).parent_path();
+#else
+    // The shim answers this for every POSIX target (_NSGetExecutablePath on macOS, /proc/self/exe on Linux).
+    char buf[PATH_MAX];
+    const DWORD n = GetModuleFileNameA(nullptr, buf, sizeof buf);
+    if (n == 0 || n >= sizeof buf) return std::filesystem::current_path();
+    return std::filesystem::path(buf).parent_path();
+#endif
+}
+
+// UTF-8 text <-> path (C++20 keeps UTF-8 in char8_t): file names with non-ASCII characters keep their bytes in paths and in the log.
+std::filesystem::path path_from_utf8(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
+std::string path_utf8(const std::filesystem::path& p) {
+    const std::u8string s = p.u8string();
+    return std::string(s.begin(), s.end());
+}
+
+template <typename T>
+void release(T*& p) {
+    if (p) p->Release();
+    p = nullptr;
+}
+
+}  // namespace
+
+std::filesystem::path album_dir() {
+    std::filesystem::path d = path_from_utf8(config_get_str("album", "dir", "album"));
+    if (d.empty()) d = "album";
+    return d.is_absolute() ? d : exe_dir() / d;
+}
+
+bool album_write_png(const std::filesystem::path& file, const uint8_t* rgba, uint32_t width, uint32_t height, std::string* err) {
+#if defined(_WIN32)
+    // 24-bit BGR rows (the album keeps no alpha; the game's alpha channel is whatever its render target held).
+    const size_t stride = static_cast<size_t>(width) * 3;
+    std::vector<uint8_t> bgr(stride * height);
+    for (size_t i = 0, n = static_cast<size_t>(width) * height; i < n; ++i) {
+        bgr[i * 3 + 0] = rgba[i * 4 + 2];
+        bgr[i * 3 + 1] = rgba[i * 4 + 1];
+        bgr[i * 3 + 2] = rgba[i * 4 + 0];
+    }
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);   // S_FALSE / RPC_E_CHANGED_MODE: COM is already usable here
+    IWICImagingFactory* factory = nullptr;
+    IWICStream* stream = nullptr;
+    IWICBitmapEncoder* encoder = nullptr;
+    IWICBitmapFrameEncode* frame = nullptr;
+    IPropertyBag2* props = nullptr;
+    const char* step = "CoCreateInstance(WICImagingFactory)";
+    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
+    if (SUCCEEDED(hr)) { step = "CreateStream"; hr = factory->CreateStream(&stream); }
+    if (SUCCEEDED(hr)) { step = "InitializeFromFilename"; hr = stream->InitializeFromFilename(file.wstring().c_str(), GENERIC_WRITE); }
+    if (SUCCEEDED(hr)) { step = "CreateEncoder(PNG)"; hr = factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder); }
+    if (SUCCEEDED(hr)) { step = "Encoder Initialize"; hr = encoder->Initialize(stream, WICBitmapEncoderNoCache); }
+    if (SUCCEEDED(hr)) { step = "CreateNewFrame"; hr = encoder->CreateNewFrame(&frame, &props); }
+    if (SUCCEEDED(hr)) { step = "Frame Initialize"; hr = frame->Initialize(props); }
+    if (SUCCEEDED(hr)) { step = "SetSize"; hr = frame->SetSize(width, height); }
+    WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
+    if (SUCCEEDED(hr)) { step = "SetPixelFormat"; hr = frame->SetPixelFormat(&fmt); }
+    if (SUCCEEDED(hr) && fmt != GUID_WICPixelFormat24bppBGR) { step = "SetPixelFormat (24bpp BGR refused)"; hr = E_FAIL; }
+    if (SUCCEEDED(hr)) {
+        step = "WritePixels";
+        hr = frame->WritePixels(height, static_cast<UINT>(stride), static_cast<UINT>(bgr.size()), bgr.data());
+    }
+    if (SUCCEEDED(hr)) { step = "Frame Commit"; hr = frame->Commit(); }
+    if (SUCCEEDED(hr)) { step = "Encoder Commit"; hr = encoder->Commit(); }
+    release(props);
+    release(frame);
+    release(encoder);
+    release(stream);
+    release(factory);
+    if (SUCCEEDED(init)) CoUninitialize();
+    if (FAILED(hr)) {
+        if (err) {
+            char b[96];
+            std::snprintf(b, sizeof b, "%s failed (HRESULT 0x%08lX)", step, static_cast<unsigned long>(hr));
+            *err = b;
+        }
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+        return false;
+    }
+    return true;
+#elif defined(__APPLE__)
+    // ImageIO writes the PNG. The album keeps no alpha (the game's alpha channel is whatever its render target held), so
+    // the RGBA rows become RGBX and the CGImage is built with kCGImageAlphaNoneSkipLast.
+    const size_t stride = static_cast<size_t>(width) * 4;
+    std::vector<uint8_t> rgbx(stride * height);
+    for (size_t i = 0, n = static_cast<size_t>(width) * height; i < n; ++i) {
+        rgbx[i * 4 + 0] = rgba[i * 4 + 0];
+        rgbx[i * 4 + 1] = rgba[i * 4 + 1];
+        rgbx[i * 4 + 2] = rgba[i * 4 + 2];
+        rgbx[i * 4 + 3] = 0xFF;
+    }
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGDataProviderRef provider = CGDataProviderCreateWithData(nullptr, rgbx.data(), rgbx.size(), nullptr);
+    CGImageRef image = provider ? CGImageCreate(width, height, 8, 32, stride, space, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, provider,
+                                               nullptr, false, kCGRenderingIntentDefault)
+                                : nullptr;
+    bool ok = false;
+    if (image) {
+        const std::string path = file.string();
+        CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8*>(path.data()),
+                                                               static_cast<CFIndex>(path.size()), false);
+        if (url) {
+            CGImageDestinationRef dest = CGImageDestinationCreateWithURL(url, CFSTR("public.png"), 1, nullptr);
+            if (dest) {
+                CGImageDestinationAddImage(dest, image, nullptr);
+                ok = CGImageDestinationFinalize(dest);
+                CFRelease(dest);
+            }
+            CFRelease(url);
+        }
+        CGImageRelease(image);
+    }
+    if (provider) CGDataProviderRelease(provider);
+    CGColorSpaceRelease(space);
+    if (!ok) {
+        if (err) *err = "ImageIO PNG write failed";
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+        return false;
+    }
+    return true;
+#else
+    // Linux: zlib writes the PNG (third_party/miniz, the same library the save repair uses). One IDAT of unfiltered rows,
+    // 8-bit RGB, no interlacing: the album keeps no alpha, so the RGBA rows lose theirs.
+    const size_t stride = static_cast<size_t>(width) * 3;
+    std::vector<uint8_t> raw((stride + 1) * height);
+    for (size_t y = 0; y < height; ++y) {
+        uint8_t* row = raw.data() + y * (stride + 1);
+        row[0] = 0;   // filter type 0: none
+        for (size_t x = 0; x < width; ++x) {
+            const uint8_t* px = rgba + (y * width + x) * 4;
+            row[1 + x * 3 + 0] = px[0];
+            row[1 + x * 3 + 1] = px[1];
+            row[1 + x * 3 + 2] = px[2];
+        }
+    }
+    mz_ulong zlen = mz_compressBound(static_cast<mz_ulong>(raw.size()));
+    std::vector<uint8_t> z(zlen);
+    if (mz_compress2(z.data(), &zlen, raw.data(), static_cast<mz_ulong>(raw.size()), MZ_BEST_SPEED) != MZ_OK) {
+        if (err) *err = "zlib compression failed";
+        return false;
+    }
+    z.resize(zlen);
+
+    auto be32 = [](uint8_t* d, uint32_t v) {
+        d[0] = static_cast<uint8_t>(v >> 24);
+        d[1] = static_cast<uint8_t>(v >> 16);
+        d[2] = static_cast<uint8_t>(v >> 8);
+        d[3] = static_cast<uint8_t>(v);
+    };
+    std::vector<uint8_t> png{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    auto chunk = [&](const char type[4], const std::vector<uint8_t>& data) {
+        uint8_t head[8];
+        be32(head, static_cast<uint32_t>(data.size()));
+        std::memcpy(head + 4, type, 4);
+        png.insert(png.end(), head, head + 8);
+        png.insert(png.end(), data.begin(), data.end());
+        mz_ulong crc = mz_crc32(mz_crc32(0, nullptr, 0), head + 4, 4);
+        if (!data.empty()) crc = mz_crc32(crc, data.data(), data.size());
+        uint8_t tail[4];
+        be32(tail, static_cast<uint32_t>(crc));
+        png.insert(png.end(), tail, tail + 4);
+    };
+    std::vector<uint8_t> ihdr(13);
+    be32(ihdr.data(), width);
+    be32(ihdr.data() + 4, height);
+    ihdr[8] = 8;    // bit depth
+    ihdr[9] = 2;    // colour type: truecolour (RGB)
+    chunk("IHDR", ihdr);
+    chunk("IDAT", z);
+    chunk("IEND", {});
+
+    std::FILE* f = std::fopen(file.string().c_str(), "wb");
+    if (!f) {
+        if (err) *err = std::string("cannot create ") + file.string();
+        return false;
+    }
+    const bool ok = std::fwrite(png.data(), 1, png.size(), f) == png.size();
+    const bool closed = std::fclose(f) == 0;
+    if (!ok || !closed) {
+        if (err) *err = "PNG write failed";
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+        return false;
+    }
+    return true;
+#endif
+}
+
+namespace {
+
+// The image of a SaveScreenShotEx* request: the largest in-buffer.
+ipc::GuestBuffer image_buffer(const Incoming& req) {
+    ipc::GuestBuffer best;
+    for (size_t i = 0; i < 4; ++i) {
+        const ipc::GuestBuffer b = req.input(i);
+        if (b.addr && b.size > best.size) best = b;
+    }
+    return best;
+}
+
+uint32_t save_screenshot(Incoming& req, Outgoing& rsp) {
+    static std::mutex save_mu;   // two saves in the same second must not pick the same file name
+    const uint32_t image_size = req.read<uint32_t>(0);
+    const uint32_t option = req.read<uint32_t>(kOptionOffset);
+    const ipc::GuestBuffer img = image_buffer(req);
+    uint32_t w = 1280, h = 720;
+    if (image_size == 1 || (image_size >= 2 && img.size >= 1920ull * 1080 * 4)) {
+        w = 1920;
+        h = 1080;
+    }
+    uint8_t entry[kEntrySize] = {};
+    if (!img.addr || img.size < static_cast<uint64_t>(w) * h * 4) {
+        NXLOG_W("caps", "SaveScreenShot (cmd %u): image buffer of %llu bytes is too small for %ux%u RGBA8: not saved", req.number,
+                static_cast<unsigned long long>(img.size), w, h);
+        rsp.bytes.insert(rsp.bytes.end(), entry, entry + sizeof entry);
+        return 0;
+    }
+
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t t = std::chrono::system_clock::to_time_t(now);
+    const int ms = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
+    std::tm lt{};
+    localtime_s(&lt, &t);
+
+    std::lock_guard<std::mutex> lk(save_mu);
+    const std::filesystem::path dir = album_dir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    char base[64];
+    std::snprintf(base, sizeof base, "%04d-%02d-%02d_%02d-%02d-%02d-%03d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour,
+                  lt.tm_min, lt.tm_sec, ms);
+    std::filesystem::path file = dir / (std::string(base) + ".png");
+    for (int i = 2; std::filesystem::exists(file, ec) && i < 100; ++i) file = dir / (std::string(base) + "_" + std::to_string(i) + ".png");
+
+    std::string why;
+    if (!album_write_png(file, reinterpret_cast<const uint8_t*>(img.addr), w, h, &why)) {
+        // Reported as saved: a failure would make the game show the error applet for what is a host disk problem.
+        NXLOG_E("caps", "SaveScreenShot (cmd %u): writing %s failed: %s", req.number, path_utf8(file).c_str(), why.c_str());
+        rsp.bytes.insert(rsp.bytes.end(), entry, entry + sizeof entry);
+        return 0;
+    }
+    const uint64_t fsize = std::filesystem::file_size(file, ec);
+    NXLOG_I("caps", "SaveScreenShot (cmd %u): %ux%u photo saved to %s (%llu bytes, report option 0x%x)", req.number, w, h,
+            path_utf8(file).c_str(), static_cast<unsigned long long>(ec ? 0 : fsize), option);
+
+    // ApplicationAlbumEntry: u64 size, u64 hash (none kept: 0), AlbumFileDateTime {u16 year, u8 month, day, hour, minute, second, id},
+    // u8 storage, u8 content, 5 bytes pad, u8 1.
+    const uint64_t size64 = ec ? 0 : fsize;
+    std::memcpy(entry + 0, &size64, 8);
+    const uint16_t year = static_cast<uint16_t>(lt.tm_year + 1900);
+    std::memcpy(entry + 0x10, &year, 2);
+    entry[0x12] = static_cast<uint8_t>(lt.tm_mon + 1);
+    entry[0x13] = static_cast<uint8_t>(lt.tm_mday);
+    entry[0x14] = static_cast<uint8_t>(lt.tm_hour);
+    entry[0x15] = static_cast<uint8_t>(lt.tm_min);
+    entry[0x16] = static_cast<uint8_t>(lt.tm_sec);
+    entry[0x17] = 0;
+    entry[0x18] = kStorageSd;
+    entry[0x19] = kContentScreenshot;
+    entry[0x1F] = 1;
+    rsp.bytes.insert(rsp.bytes.end(), entry, entry + sizeof entry);
+    return 0;
+}
+
+}  // namespace
+
+std::shared_ptr<Service> make_screenshot_app() {
+    return make_iface("IScreenShotApplicationService", [](Service& s) {
+        s.on(32, "SetShimLibraryVersion", [](Incoming&, Outgoing&) -> uint32_t {
+            NXLOG_D("caps", "SetShimLibraryVersion (caps:su): accepted");
+            return 0;
+        });
+        s.on(203, "SaveScreenShotEx0", save_screenshot);
+        s.on(205, "SaveScreenShotEx1", save_screenshot);
+        s.on(210, "SaveScreenShotEx2", save_screenshot);
+    });
+}
+
+}  // namespace nxrt::services

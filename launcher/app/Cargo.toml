@@ -1,0 +1,47 @@
+[package]
+name = "pkpal"
+version = "1.0.0-pre1"
+description = "PKPal's launcher: set up, play, saves and playing together"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# The program is a thin main.rs over this library, so that examples/picture.rs draws the very same window.
+[lib]
+name = "pkpal_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pkpal"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+gilrs = "0.11"
+# the system's file window (Linux: through the desktop portal, no GTK)
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+# only to hear from rfd that no window could open
+log = "0.4"
+dirs = "6"
+# the local time: of copies in the list, and of a timed event an earlier build chose
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+zstd = "0.13"
+flate2 = "1"
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+pokopia-relay = { path = "../relay" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_NetworkListManager", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# only for the icon in PKPal.exe (build.rs)
+[build-dependencies]
+embed-resource = "3"

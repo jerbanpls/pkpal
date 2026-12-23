@@ -1,0 +1,11 @@
+# PKPal's launcher. `app` is the program; `relay` is a crate of its own with its own lock file (it is also built alone, for servers).
+# The folders under `exclude` stand for themselves: cargo would otherwise take every path dependency below here for a member.
+[workspace]
+resolver = "2"
+members = ["app"]
+exclude = ["relay", "cloud-gateway", "world-relay"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

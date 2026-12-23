@@ -1,0 +1,76 @@
+name: Bug report
+description: Something is wrong in the game or the launcher.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per issue, please. For an idea or a missing feature, use **Feature request** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what happened, and where in the game. Screenshots or a video help a lot.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game mode
+      description: How you were playing when it happened. Pick Singleplayer for launcher, Set up or Update problems.
+      options:
+        - Singleplayer
+        - Link Play on the home network
+        - Link Play through a relay
+        - Cloud Islands on my own server
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What it should do instead (for graphics bugs, how it looks on a console if you know).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the launcher window, or on the phone under About. Built from source? Give the commit instead.
+      placeholder: e.g. 1.0.0-pre1
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Android phone or tablet
+        - Linux PC
+        - Linux handheld (Steam Deck, ROG Ally, Legion Go, ...)
+        - Windows
+        - macOS (Apple silicon)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Device and graphics
+      description: On a phone, its name and Android version. On a PC, the system, graphics card and driver version.
+      placeholder: e.g. Radeon RX 7800 XT, Mesa 26.2, Fedora 45
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: pkp.log
+      description: Drag in `pkp.log` from the session where it happened. It is in the game folder; on a phone, open **Logs** in the app and press **Save a copy**. For Set up problems, add `setup.log` too.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues and this is not already reported.
+          required: true
+        - label: My game dump is version 3.0.0.
+          required: true

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PKPal app UI, Indonesian. Same keys as values/. -->
+<resources>
+    <string name="overlay_menu_title">Kontrol sentuh</string>
+    <string name="overlay_menu_touch_mode">Layar sentuh: %1$s</string>
+    <string name="overlay_menu_hide">Sembunyikan kontrol sentuh</string>
+    <string name="overlay_menu_show">Tampilkan kontrol sentuh</string>
+    <string name="overlay_menu_edit">Edit tata letak</string>
+    <string name="overlay_menu_exit">Keluar ke PKPal</string>
+    <string name="overlay_menu_close">Kembali ke game</string>
+    <string name="overlay_edit_smaller">Perkecil</string>
+    <string name="overlay_edit_bigger">Perbesar</string>
+    <string name="overlay_edit_reset">Reset</string>
+    <string name="overlay_edit_done">Selesai</string>
+    <string name="overlay_edit_hint">Seret kontrol untuk memindahkannya. Ketuk salah satu, lalu Perkecil atau Perbesar untuk mengubah ukurannya.</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PKPal app UI, Italian. Same keys as values/. -->
+<resources>
+    <string name="overlay_menu_title">Controlli touch</string>
+    <string name="overlay_menu_touch_mode">Touch screen: %1$s</string>
+    <string name="overlay_menu_hide">Nascondi controlli touch</string>
+    <string name="overlay_menu_show">Mostra controlli touch</string>
+    <string name="overlay_menu_edit">Modifica layout</string>
+    <string name="overlay_menu_exit">Esci a PKPal</string>
+    <string name="overlay_menu_close">Torna al gioco</string>
+    <string name="overlay_edit_smaller">Più piccolo</string>
+    <string name="overlay_edit_bigger">Più grande</string>
+    <string name="overlay_edit_reset">Ripristina</string>
+    <string name="overlay_edit_done">Fine</string>
+    <string name="overlay_edit_hint">Trascina un controllo per spostarlo. Toccane uno, poi Più piccolo o Più grande per ridimensionarlo.</string>
+</resources>

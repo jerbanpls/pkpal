@@ -1,0 +1,150 @@
+{
+  "file": "controls.ini",
+  "section_scopes": {"meta": "file", "mouse": "player", "tweaks": "player", "pad": "player", "padmap": "player", "timing": "player", "display": "pc", "audio": "pc", "hdr": "pc", "upscale": "pc", "latency": "pc", "picture": "pc", "prompts": "player", "fps": "pc", "quit": "player", "overlay": "player", "switch": "player", "bindings.*": "player"},
+  "sections": [
+    {"name": "meta", "keys": [
+        {"key": "defaults_rev", "type": "int", "default": "7", "min": 0, "max": 1000, "scope": "file", "doc": "The factory-defaults revision the file was written with (the game writes it; a file without it counts as 0). An older file gets the newer factory bindings and values at the next start."},
+        {"key": "display_rev", "type": "int", "default": "0", "min": 0, "max": 1000, "scope": "file", "doc": "The display-defaults revision the file was written with (the game writes it; a file without it counts as 0). macOS turns vsync on for an older file."}
+    ]},
+    {"name": "mouse", "keys": [
+        {"key": "yaw", "type": "real", "default": "0.000767945", "scope": "player", "doc": "Horizontal mouse sensitivity in radians per count."},
+        {"key": "pitch", "type": "real", "default": "0.000767945", "scope": "player", "doc": "Vertical mouse sensitivity in radians per count."},
+        {"key": "yaw_source", "type": "real", "read_only": true, "scope": "player", "doc": "Horizontal sensitivity on the Source engine scale (0.022 degrees per count at 1.0), stored as yaw. When both forms appear the last one wins."},
+        {"key": "pitch_source", "type": "real", "read_only": true, "scope": "player", "doc": "Vertical sensitivity on the Source engine scale, stored as pitch."},
+        {"key": "invert_y", "type": "bool", "default": "0", "scope": "player", "doc": "1: moving the mouse up looks down."},
+        {"key": "invert_x", "type": "bool", "default": "0", "scope": "player", "doc": "1: moving the mouse right looks left."},
+        {"key": "menu_cursor", "type": "bool", "default": "1", "scope": "player", "doc": "In menus the mouse is a pointer: hovering directly selects and highlights mapped entries, including distant inventory slots; left click activates entries and mapped on-screen prompts, right click goes back, the wheel scrolls. On move and emote wheels, hover highlights a slot and left click confirms it."},
+        {"key": "wheel_cycles", "type": "bool", "default": "1", "scope": "player", "doc": "Kept in the file; no action reads it since the cycle actions went. A game may rename the key."}
+    ]},
+    {"name": "tweaks", "keys": [
+        {"key": "language", "type": "text", "default": "auto", "auto": "auto", "overridden_by": {"ini": "system.language", "env": "NXRT_SYSTEM_LANGUAGE"}, "scope": "player", "doc": "The game's language: auto (the Windows display language when the game has it, else English) or a name such as French. Applies at the next start."},
+        {"key": "clock_format", "type": "choice", "default": "auto", "choices": ["auto", "12h", "24h"], "scope": "player", "doc": "How the game shows the time of day: auto (the game's language decides: 12 hours with AM/PM for English, 24 hours for German), 12h or 24h."}
+    ]},
+    {"name": "pad", "keys": [
+        {"key": "label_abxy", "type": "bool", "default": "0", "scope": "player", "doc": "0: Switch layout, by position (the right face button is Switch A). 1: Xbox layout, by the printed letter."},
+        {"key": "deadzone", "type": "real", "default": "0.1", "min": 0, "max": 0.5, "scope": "player", "doc": "Radial dead zone of the left stick (movement), applied before the game's own."},
+        {"key": "right_deadzone", "type": "real", "default": "0.1", "min": 0, "max": 0.5, "fallback": "deadzone", "scope": "player", "doc": "Radial dead zone of the right stick (looking)."},
+        {"key": "invert_y", "type": "bool", "default": "0", "scope": "player", "doc": "1: the right stick's up looks down, in play only. Adds to the game's own invert option."},
+        {"key": "look_sens", "type": "real", "default": "1", "min": 0.25, "max": 3, "scope": "player", "doc": "Multiplies the right stick's deflection in play."},
+        {"key": "trigger_threshold", "type": "real", "default": "0.35", "min": 0.05, "max": 1, "scope": "player", "doc": "Analog trigger travel that counts as ZL / ZR pressed."},
+        {"key": "stick_max", "type": "real", "default": "0.92", "min": 0.5, "max": 1, "scope": "player", "doc": "Fraction of the left stick's travel that counts as fully pushed (1 = off), for pads that top out below the edge."},
+        {"key": "right_stick_max", "type": "real", "default": "0.92", "min": 0.5, "max": 1, "fallback": "stick_max", "scope": "player", "doc": "The same for the right stick."},
+        {"key": "gyro", "type": "bool", "default": "1", "scope": "player", "doc": "Pass the pad's gyro to the game's six-axis sensor."},
+        {"key": "gyro_scale", "type": "real", "default": "1", "scope": "player", "doc": "Gyro rate multiplier."},
+        {"key": "rumble", "type": "bool", "default": "1", "scope": "player", "doc": "Pass the game's rumble to the pad."},
+        {"key": "rumble_scale", "type": "real", "default": "1", "scope": "player", "doc": "Rumble strength multiplier."},
+        {"key": "controller", "type": "int", "default": "all", "min": 0, "max": 8, "auto": "all", "scope": "pc", "doc": "The controller that plays: all (every connected pad), or one pad's player number, 1 = the first."}
+    ]},
+    {"name": "timing", "keys": [
+        {"key": "tap_ms", "type": "int", "default": "200", "min": 1, "max": 5000, "scope": "player", "doc": "A press shorter than this is a tap (ms)."},
+        {"key": "hold_ms", "type": "int", "default": "250", "min": 1, "max": 5000, "scope": "player", "doc": "A hold starts after this (ms)."},
+        {"key": "double_ms", "type": "int", "default": "300", "min": 1, "max": 5000, "scope": "player", "doc": "The second press of a double tap must come within this of the first release (ms)."},
+        {"key": "pulse_ms", "type": "int", "default": "80", "min": 1, "max": 5000, "scope": "player", "doc": "How long a tap or a wheel notch stays pressed on the Switch side (ms)."}
+    ]},
+    {"name": "display", "keys": [
+        {"key": "render_mode", "type": "choice", "default": "console", "choices": ["console", "window"], "scope": "pc", "doc": "What an unset internal resolution follows: console renders 1920x1080 docked (1280x720 handheld) and the window upscales, window renders at the window's size. render_scale and a fixed size override it. Next start."},
+        {"key": "window_mode", "type": "choice", "default": "windowed", "choices": ["windowed", "borderless", "exclusive"], "scope": "pc", "doc": "Exclusive falls back to borderless when the display refuses it. Alt+Enter and the F1 page switch modes while playing."},
+        {"key": "vsync", "type": "bool", "default": "0", "scope": "pc", "doc": "0: no forced vsync (immediate or mailbox presents, VRR friendly) with the frame limit."},
+        {"key": "fps_limit", "type": "int", "default": "60", "min": 0, "max": 1000, "auto": "auto", "aliases": ["fps_cap"], "scope": "pc", "doc": "Frame limit: 0 = unlimited, auto = the display's refresh rate. The game's factory value is 60, its console rate. With vsync on, a limit applies only below the refresh rate."},
+        {"key": "fps_snap", "type": "choice", "default": "auto", "choices": ["auto", "true", "false"], "overridden_by": {"ini": "display.fps_snap", "env": "NXRT_DISPLAY_FPS_SNAP"}, "scope": "pc", "doc": "With vsync on, a frame limit below the refresh rate snaps to a divisor of it. auto: on a detected Steam Deck only."},
+        {"key": "width", "type": "int", "default": "1280", "min": 320, "max": 16384, "scope": "pc", "doc": "Windowed client width, remembered."},
+        {"key": "height", "type": "int", "default": "720", "min": 320, "max": 16384, "scope": "pc", "doc": "Windowed client height, remembered."},
+        {"key": "keep_aspect", "type": "bool", "default": "1", "scope": "pc", "doc": "Letterbox instead of stretching."},
+        {"key": "vram_cap", "type": "bool", "default": "1", "scope": "pc", "doc": "On a GPU with 4 GB of video memory or less, a render size that is not set is kept to 2560x1440, and the Desktop PC preset's shadows run at High."},
+        {"key": "render_scale", "type": "int", "default": "auto", "min": 25, "max": 400, "auto": "auto", "scope": "pc", "doc": "Internal resolution in percent of the window (100 = the window's size, more is sharper and slower); auto = the console's own resolution, upscaled to the window; ignored with a fixed size. Next start."},
+        {"key": "render_width", "type": "int", "default": "0", "min": 320, "max": 16384, "zero_ok": true, "scope": "pc", "doc": "Fixed internal width (with render_height); 0 = the console's resolution (or render_scale). Next start."},
+        {"key": "render_height", "type": "int", "default": "0", "min": 320, "max": 16384, "zero_ok": true, "scope": "pc", "doc": "Fixed internal height (with render_width); 0 = the console's resolution (or render_scale). Next start."},
+        {"key": "aspect", "type": "ratio", "default": "auto", "min": 1, "max": 5, "auto": "auto", "scope": "pc", "doc": "Shape of the 3D view and the HUD: auto (the internal resolution's), W:H (16:9, 21:9, 16:10) or a number. Next start."},
+        {"key": "fov_offset", "type": "real", "default": "0", "min": -30, "max": 40, "scope": "pc", "doc": "Degrees added to the vertical field of view of every game camera; 0 = the game's own."},
+        {"key": "dynamic_resolution", "type": "bool", "default": "0", "scope": "pc", "doc": "The game's own dynamic resolution (it lowers the render size when the GPU is late)."},
+        {"key": "anisotropy", "type": "int", "default": "0", "choices": ["0", "2", "4", "8", "16"], "scope": "pc", "doc": "0 = what the game's samplers ask for; else at least that on every filtering sampler."},
+        {"key": "lod_bias", "type": "real", "default": "0", "min": -2, "max": 2, "scope": "pc", "doc": "Texture LOD bias added to every sampler; negative is sharper."},
+        {"key": "shadow_quality", "type": "choice", "default": "default", "choices": ["default", "high", "very_high", "ultra", "extreme"], "overridden_by": {"ini": "display.shadow_quality", "env": "NXRT_DISPLAY_SHADOW_QUALITY"}, "scope": "pc", "doc": "Shadow map resolution: the game's shadow maps made 2x (high), 3x (very_high), 4x (ultra) or 8x (extreme) larger per side. Live."},
+        {"key": "bloom", "type": "bool", "default": "1", "scope": "pc", "doc": "The game's bloom."},
+        {"key": "chromatic_aberration", "type": "bool", "default": "1", "scope": "pc", "doc": "The game's chromatic aberration."},
+        {"key": "quality_preset", "type": "choice", "default": "switch2", "choices": ["switch2", "high", "ultra", "steamdeck", "legion_go_s", "laptop", "desktop", "custom"], "scope": "pc", "doc": "The set of values last picked on the F1 Graphics page (games with quality hooks); custom after a change by hand."},
+        {"key": "fast_gpu_memory", "type": "bool", "default": "1", "overridden_by": {"ini": "nvn.pool_mirror", "env": "NXRT_NVN_POOL_MIRROR"}, "scope": "pc", "doc": "Keep copies of graphics data in video memory. Next start."},
+        {"key": "gpu_cache_mb", "type": "int", "default": "auto", "choices": ["0", "512", "1024", "1536", "2048", "2560", "3072", "3584", "4096", "4608", "5120", "5632", "6144", "6656", "7168", "7680", "8192"], "auto": "auto", "overridden_by": {"ini": "nvn.pool_mirror_mb", "env": "NXRT_NVN_POOL_MIRROR_MB"}, "scope": "pc", "doc": "Faster GPU Memory cache limit in MiB. Auto uses the renderer budget. Applies on restart."},
+        {"key": "fewer_gpu_waits", "type": "bool", "default": "1", "overridden_by": {"ini": "nvn.pass_barriers", "env": "NXRT_NVN_PASS_BARRIERS"}, "scope": "pc", "doc": "No full barrier after passes that only wrote their attachments. Next start."},
+        {"key": "shader_prewarm", "type": "bool", "default": "1", "overridden_by": {"ini": "nvn.prewarm", "env": "NXRT_NVN_PREWARM"}, "scope": "pc", "doc": "Build the pipelines recorded by earlier runs ahead of the draws. Next start."},
+        {"key": "uniform_snapshot", "type": "choice", "default": "auto", "choices": ["auto", "on", "off"], "overridden_by": {"ini": "nvn.uniform_snapshot", "env": "NXRT_NVN_UNIFORM_SNAPSHOT"}, "scope": "pc", "doc": "Shader constants read from video memory: auto (discrete GPUs with under 7 GiB of video memory or without resizable BAR), on or off. Next start."},
+        {"key": "shadow_half", "type": "choice", "default": "auto", "choices": ["auto", "on", "off"], "overridden_by": {"ini": "gfx.shadow_half", "env": "NXRT_GFX_SHADOW_HALF"}, "scope": "pc", "doc": "Far shadows every other frame: the far shadow cascade is redrawn every other frame while it and the camera stand still (a far shadow can be a frame late); auto (phones), on or off. Next start."},
+        {"key": "astc_quality", "type": "choice", "default": "high", "choices": ["fast", "high", "uncompressed"], "overridden_by": {"ini": "gfx.astc_quality", "env": "NXRT_GFX_ASTC_QUALITY"}, "scope": "pc", "doc": "ASTC texture quality on this GPU (uncompressed: RGBA8, lots of video memory). Next start."},
+        {"key": "monitor", "type": "int", "default": "auto", "min": 0, "max": 32, "auto": "auto", "scope": "pc", "doc": "The display the window lives on, 1 = the first; auto = wherever the window opens."}
+    ]},
+    {"name": "audio", "keys": [
+        {"key": "volume", "type": "real", "default": "1", "min": 0, "max": 1, "overridden_by": {"ini": "audio.volume", "env": "NXRT_AUDIO_VOLUME"}, "scope": "pc", "doc": "Master gain, applied live."},
+        {"key": "mute_unfocused", "type": "bool", "default": "0", "scope": "pc", "doc": "Silent while the window has no focus."},
+        {"key": "device", "type": "text", "default": "default", "overridden_by": {"ini": "audio.device", "env": "NXRT_AUDIO_DEVICE"}, "scope": "pc", "doc": "default, or part of an output device's name. Next start."}
+    ]},
+    {"name": "hdr", "keys": [
+        {"key": "mode", "type": "choice", "default": "auto", "choices": ["off", "auto", "on", "native"], "overridden_by": {"ini": "hdr.mode", "env": "NXRT_HDR_MODE"}, "scope": "pc", "doc": "HDR output."},
+        {"key": "format", "type": "choice", "default": "auto", "choices": ["auto", "hdr10", "scrgb"], "overridden_by": {"ini": "hdr.format", "env": "NXRT_HDR_FORMAT"}, "scope": "pc", "doc": "Swapchain format (auto: HDR10 when offered, else scRGB)."},
+        {"key": "peak_nits", "type": "real", "default": "0", "min": 200, "max": 10000, "zero_ok": true, "overridden_by": {"ini": "hdr.peak_nits", "env": "NXRT_HDR_PEAK_NITS"}, "scope": "pc", "doc": "0 = automatic peak (Android: twice the reported peak, capped at 4000 nits)."},
+        {"key": "paper_white_nits", "type": "real", "default": "0", "min": 80, "max": 500, "zero_ok": true, "overridden_by": {"ini": "hdr.paper_white_nits", "env": "NXRT_HDR_PAPER_WHITE_NITS"}, "scope": "pc", "doc": "0 = Windows' SDR content brightness."},
+        {"key": "highlight_boost", "type": "real", "default": "1", "min": 0, "max": 2, "overridden_by": {"ini": "hdr.highlight_boost", "env": "NXRT_HDR_HIGHLIGHT_BOOST"}, "scope": "pc", "doc": "0 = the game's SDR look up to its own white, 1 = highlights reach the peak."}
+    ]},
+    {"name": "upscale", "keys": [
+        {"key": "mode", "type": "choice", "default": "off", "choices": ["off", "fsr1", "fsr3", "dlss", "xess", "nis", "dlaa", "nearest", "sgsr2"], "overridden_by": {"ini": "upscale.mode", "env": "NXRT_UPSCALE_MODE"}, "scope": "pc", "doc": "Upscaler; spatial is read as fsr1, and a mode this build does not have reads as off."},
+        {"key": "aa", "type": "choice", "default": "off", "choices": ["off", "smaa_low", "smaa_medium", "smaa_high", "smaa_ultra"], "overridden_by": {"ini": "upscale.aa", "env": "NXRT_UPSCALE_AA"}, "scope": "pc", "doc": "Anti-aliasing of the 3D scene: SMAA on the HDR scene before the tone map (the HUD and the menus are not filtered)."},
+        {"key": "frame_generation", "type": "choice", "default": "off", "choices": ["off", "2x", "3x"], "scope": "pc", "doc": "NVIDIA DLSS Frame Generation with DLSS or DLAA (restart). 3x falls back to 2x on GPUs without multi-frame support."},
+        {"key": "quality", "type": "choice", "default": "quality", "choices": ["native", "quality", "balanced", "performance", "ultra_performance", "custom"], "overridden_by": {"ini": "upscale.quality", "env": "NXRT_UPSCALE_QUALITY"}, "scope": "pc", "doc": "The temporal modes' render scale preset."},
+        {"key": "sharpness", "type": "real", "default": "0.8", "min": 0, "max": 1, "overridden_by": {"ini": "upscale.sharpness", "env": "NXRT_UPSCALE_SHARPNESS"}, "scope": "pc", "doc": "Sharpening (1 = sharpest)."},
+        {"key": "scene_scale", "type": "int", "default": "100", "min": 25, "max": 100, "overridden_by": {"ini": "upscale.scene_scale", "env": "NXRT_UPSCALE_SCENE_SCALE"}, "scope": "pc", "doc": "Percent of the output size the 3D scene is rendered at; HUD and post stay native."},
+        {"key": "fsr_dll", "type": "text", "default": "", "overridden_by": {"ini": "upscale.fsr_dll", "env": "NXRT_UPSCALE_FSR_DLL"}, "scope": "pc", "doc": "Path of the FidelityFX API DLL for FSR 3, kept as written (empty: next to the exe)."},
+        {"key": "dlss_dll", "type": "text", "default": "", "overridden_by": {"ini": "upscale.dlss_dll", "env": "NXRT_UPSCALE_DLSS_DLL"}, "scope": "pc", "doc": "Folder of the Streamline and DLSS DLLs, kept as written (empty: next to the exe)."}
+    ]},
+    {"name": "latency", "keys": [
+        {"key": "mode", "type": "choice", "default": "off", "choices": ["off", "auto", "on", "boost"], "overridden_by": {"ini": "latency.mode", "env": "NXRT_LATENCY_MODE"}, "scope": "pc", "doc": "Low latency mode (auto: whichever of Reflex and Anti-Lag 2 the GPU has; boost: Reflex boost)."},
+        {"key": "frames_ahead", "type": "int", "default": "1", "min": -1, "max": 3, "scope": "pc", "doc": "With the mode on: frames simulated ahead of the last presented one; -1 = no wait."},
+        {"key": "log_timings", "type": "bool", "default": "0", "overridden_by": {"ini": "latency.log_timings", "env": "NXRT_LATENCY_LOG_TIMINGS"}, "scope": "pc", "doc": "Log one line of timings per second."}
+    ]},
+    {"name": "picture", "keys": [
+        {"key": "preset", "type": "choice", "choices": ["neutral", "vivid"], "overridden_by": {"ini": "picture.preset", "env": "NXRT_PICTURE_PRESET"}, "read_only": true, "scope": "pc", "doc": "Fills in the five values below; the keys after it in the file win."},
+        {"key": "contrast", "type": "real", "default": "1", "min": 0.5, "max": 1.5, "overridden_by": {"ini": "picture.contrast", "env": "NXRT_PICTURE_CONTRAST"}, "scope": "pc", "doc": "Contrast around mid grey."},
+        {"key": "saturation", "type": "real", "default": "1", "min": 0, "max": 2, "overridden_by": {"ini": "picture.saturation", "env": "NXRT_PICTURE_SATURATION"}, "scope": "pc", "doc": "Saturation (0 = grey)."},
+        {"key": "black", "type": "real", "default": "0", "min": -0.5, "max": 0.25, "overridden_by": {"ini": "picture.black", "env": "NXRT_PICTURE_BLACK"}, "scope": "pc", "doc": "Black level: below 0 pulls the blacks down, above 0 lifts them."},
+        {"key": "gamma", "type": "real", "default": "1", "min": 0.5, "max": 2, "overridden_by": {"ini": "picture.gamma", "env": "NXRT_PICTURE_GAMMA"}, "scope": "pc", "doc": "Mid-tone brightness; above 1 brightens."},
+        {"key": "brightness", "type": "real", "default": "1", "min": 0.25, "max": 1, "overridden_by": {"ini": "picture.brightness", "env": "NXRT_PICTURE_BRIGHTNESS"}, "scope": "pc", "doc": "Brightness of the whole picture, white included; below 1 dims it."}
+    ]},
+    {"name": "prompts", "keys": [
+        {"key": "style", "type": "choice", "default": "auto", "choices": ["switch", "xbox", "playstation", "steam", "steamdeck", "switch1", "switch2", "wiiu", "steamframe", "index", "touch", "keyboard", "auto"], "choice_details": {"xbox": ["A=xbox/b", "B=xbox/a", "X=xbox/y", "Y=xbox/x", "L=xbox/lb", "R=xbox/rb", "ZL=xbox/lt", "ZR=xbox/rt", "Plus=xbox/menu", "Minus=xbox/view", "D-pad=xbox/dpad"], "playstation": ["A=ps/circle", "B=ps/cross", "X=ps/triangle", "Y=ps/square", "L=ps/l1", "R=ps/r1", "ZL=ps/l2", "ZR=ps/r2", "Plus=ps/options", "Minus=ps/create", "D-pad=ps/dpad"], "steam": ["A=steam/b", "B=steam/a", "X=steam/y", "Y=steam/x", "L=steam/lb", "R=steam/rb", "ZL=steam/lt", "ZR=steam/rt", "Plus=steam/menu", "Minus=steam/view", "D-pad=steam/dpad"], "steamdeck": ["A=deck/b", "B=deck/a", "X=deck/y", "Y=deck/x", "L=deck/l1", "R=deck/r1", "ZL=deck/l2", "ZR=deck/r2", "Plus=deck/menu", "Minus=deck/view", "D-pad=deck/dpad"], "switch1": ["A=ns1/a", "B=ns1/b", "X=ns1/x", "Y=ns1/y", "L=ns1/l", "R=ns1/r", "ZL=ns1/zl", "ZR=ns1/zr", "Plus=ns1/plus", "Minus=ns1/minus", "D-pad=ns1/dpad"], "switch2": ["A=ns2/a", "B=ns2/b", "X=ns2/x", "Y=ns2/y", "L=ns2/l", "R=ns2/r", "ZL=ns2/zl", "ZR=ns2/zr", "Plus=ns2/plus", "Minus=ns2/minus", "D-pad=ns2/dpad"], "wiiu": ["A=wiiu/a", "B=wiiu/b", "X=wiiu/x", "Y=wiiu/y", "L=wiiu/l", "R=wiiu/r", "ZL=wiiu/zl", "ZR=wiiu/zr", "Plus=wiiu/plus", "Minus=wiiu/minus", "D-pad=wiiu/dpad"], "steamframe": ["A=frame/b", "B=frame/a", "X=frame/y", "Y=frame/x", "L=frame/l1", "R=frame/r1", "ZL=frame/l2", "ZR=frame/r2", "Plus=frame/menu", "Minus=frame/view", "D-pad=frame/dpad"], "index": ["A=index/b", "B=index/a", "X=", "Y=", "L=", "R=", "ZL=index/lt", "ZR=index/rt", "Plus=", "Minus=", "D-pad=index/dpad"], "touch": ["A=touch/two", "B=touch/tap", "X=touch/double", "Y=touch/hold", "L=touch/swipe_left", "R=touch/swipe_right", "ZL=touch/zoom_out", "ZR=touch/zoom_in", "Plus=touch/two_double", "Minus=touch/two_hold", "D-pad=touch/dpad"], "keyboard": ["A=kbm/e", "B=kbm/left shift", "X=kbm/tab", "Y=kbm/f", "L=kbm/q", "R=kbm/space", "ZL=kbm/mouse3", "ZR=kbm/mouse1", "Plus=kbm/escape", "Minus=kbm/c", "D-pad=kbm/1"]}, "scope": "player", "doc": "Which button icons the game's prompts show; auto follows the last used input device."}
+    ]},
+    {"name": "fps", "keys": [
+        {"key": "show", "type": "bool", "default": "0", "scope": "pc", "doc": "The frame rate counter."},
+        {"key": "key", "type": "key", "default": "F2", "scope": "pc", "doc": "The keyboard key that shows and hides the counter (never reaches the game)."},
+        {"key": "corner", "type": "choice", "default": "top_left", "choices": ["top_left", "top_right", "bottom_left", "bottom_right"], "scope": "pc", "doc": "Where the counter sits."},
+        {"key": "detail", "type": "int", "default": "1", "min": 0, "max": 2, "scope": "pc", "doc": "0 frame rate, 1 also the frame time, 2 also the 1% low and the worst frame."},
+        {"key": "in_screenshots", "type": "bool", "default": "0", "scope": "pc", "doc": "Draw the counter into screenshots too."}
+    ]},
+    {"name": "quit", "keys": [
+        {"key": "pad", "type": "pad_combo", "default": "back+start", "scope": "player", "doc": "Pad buttons held together (back+start) that open the Close the game prompt; none = off."},
+        {"key": "key", "type": "key", "default": "none", "scope": "player", "doc": "A keyboard key that opens the Close the game prompt; none = off."}
+    ]},
+    {"name": "overlay", "keys": [
+        {"key": "pad", "type": "pad_combo", "default": "left_stick+right_stick", "scope": "player", "doc": "Pad buttons held together (left_stick+right_stick) that open and close the F1 menu; none = off. One equal to [quit] pad is ignored."}
+    ]}
+  ],
+  "retired": [
+    {"section": "mouse", "key": "alt_camera"},
+    {"section": "mouse", "key": "alt_sensitivity"},
+    {"section": "mouse", "key": "alt_yaw"},
+    {"section": "mouse", "key": "alt_pitch"},
+    {"section": "mouse", "key": "menu_touch"},
+    {"section": "tweaks", "key": "glow_color"},
+    {"section": "tweaks", "key": "suit_glow"},
+    {"section": "tweaks", "key": "ball_glow"},
+    {"section": "tweaks", "key": "gun_glow"},
+    {"section": "tweaks", "key": "suit_color"},
+    {"section": "tweaks", "key": "gun_color"},
+    {"section": "tweaks", "key": "skip_intro"},
+    {"section": "tweaks", "key": "skip_boot_logos"},
+    {"section": "tweaks", "key": "fast_menus"},
+    {"section": "tweaks", "key": "menu_speed"},
+    {"section": "pad", "key": "alt_orbit"},
+    {"section": "display", "key": "view_distance"},
+    {"section": "display", "key": "pool_residency"},
+    {"section": "upscale", "key": "xess_dll"},
+    {"section": "fps", "key": "thermal"}
+  ]
+}

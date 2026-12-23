@@ -1,0 +1,39 @@
+# Your game files and everything generated from them. Never commit these.
+/game/
+/work/
+build/
+shader_cache/
+bc7_cache/
+*.nso
+*.nro
+*.npdm
+*.nca
+*.nsp
+*.xci
+*.keys
+exefs/
+romfs/
+*.exe
+*.pdb
+*.map
+*.log
+*.log.prev
+pkp.ini
+pipeline_keys.bin
+# tool output
+target/
+bin/
+obj/
+.vs/
+.venv/
+__pycache__/
+/export/
+/saves/
+
+# macOS Finder metadata (the port builds on macOS)
+.DS_Store
+
+# inputs fetched on this machine, never part of the tree: the read-only Ryujing checkout the shader translator builds from
+# (tools/shaders/scripts/setup_ryujinx.ps1 stages the projects it needs) and a local .NET SDK
+/refs/
+tools/.dotnet/

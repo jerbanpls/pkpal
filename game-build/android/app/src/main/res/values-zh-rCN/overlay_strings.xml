@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="overlay_menu_title">触控控件</string>
+    <string name="overlay_menu_touch_mode">触摸屏：%1$s</string>
+    <string name="overlay_menu_hide">隐藏触控控件</string>
+    <string name="overlay_menu_show">显示触控控件</string>
+    <string name="overlay_menu_edit">编辑布局</string>
+    <string name="overlay_menu_exit">退出到 PKPal</string>
+    <string name="overlay_menu_close">返回游戏</string>
+    <string name="overlay_edit_smaller">缩小</string>
+    <string name="overlay_edit_bigger">放大</string>
+    <string name="overlay_edit_reset">重置</string>
+    <string name="overlay_edit_done">完成</string>
+    <string name="overlay_edit_hint">拖动控件以移动它。点按一个控件，然后用“缩小”或“放大”调整其大小。</string>
+</resources>

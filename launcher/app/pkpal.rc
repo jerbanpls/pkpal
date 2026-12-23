@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The icon Windows shows for PKPal.exe (build.rs).
+1 ICON "assets/icons/leaf.ico"

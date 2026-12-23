@@ -1,0 +1,76 @@
+# Checks the launcher on every pull request and push to main that touches launcher/, the runtime's generated settings schemas (the
+# Settings page is tested against them) or this workflow: cargo check (Linux and x86_64-pc-windows-gnu), cargo clippy (warnings shown,
+# not fatal) and cargo test (Linux) for the launcher and its relay. The tests hold what were checks of their own before:
+#   every key, default, choice and preset of the Settings page against the schemas, extras off by default   ui/settings_tests.rs
+#   every control of every page is reached with a pad                                                       ui/reach_tests.rs, app_tests.rs
+#   every text the sources name is there in English                                                         tests.rs
+# The release workflow builds the same code only on manual runs; this catches breakage in the pull request instead.
+# No publish. The recompiler and pkp_build.py have their own workflow (recomp-checks.yml).
+name: Launcher checks
+
+on:
+  pull_request:
+    paths:
+      - 'launcher/**'
+      - 'runtime/docs/*_schema.json'
+      - '.github/workflows/launcher-checks.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'launcher/**'
+      - 'runtime/docs/*_schema.json'
+      - '.github/workflows/launcher-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends g++ pkg-config libudev-dev gcc-mingw-w64-x86-64
+
+      # cargo check --target x86_64-pc-windows-gnu only needs the std, not a linker, but some crates compile C for it.
+      - name: Windows target
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - name: Cargo registry cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: cargo-registry-${{ hashFiles('launcher/Cargo.lock') }}
+          restore-keys: cargo-registry-
+
+      - name: Cargo target cache
+        uses: actions/cache@v4
+        with:
+          path: launcher/target
+          key: cargo-target-${{ runner.os }}-${{ hashFiles('launcher/Cargo.lock') }}
+          restore-keys: cargo-target-${{ runner.os }}-
+
+      - name: Check (Linux)
+        working-directory: launcher
+        run: cargo check --locked --all-targets
+
+      - name: Clippy
+        working-directory: launcher
+        run: cargo clippy --locked --all-targets
+
+      - name: Check (Windows)
+        working-directory: launcher
+        run: cargo check --locked --target x86_64-pc-windows-gnu --all-targets
+
+      # the save folder override must not reach the tests (players/); unset, not empty
+      - name: Test (Linux)
+        working-directory: launcher
+        run: env -u NXRT_FS_SAVE_DIR cargo test --locked
+
+      - name: Relay (Linux)
+        working-directory: launcher/relay
+        run: cargo test --locked

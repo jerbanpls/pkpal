@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/art/draw_icons.py: the bouquet icon in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.760" android:translateY="23.760" android:scaleX="0.11812" android:scaleY="0.11812">
+        <group>
+            <clip-path android:pathData="M-128 -128H640V640H-128ZM272.9 276.4A70.4 70.4 0 0 0 232.7 400.2A70.4 70.4 0 0 0 338.0 476.7A70.4 70.4 0 0 0 443.3 400.2A70.4 70.4 0 0 0 403.1 276.4A70.4 70.4 0 0 0 272.9 276.4Z" />
+            <path android:pathData="M116.0 432.0C0.4 269.2 149.5 65.4 386.0 110.3C471.2 335.3 296.4 517.6 116.0 432.0ZM150.2 373.0L333.8 154.2A11.8 11.8 0 0 1 351.8 169.3L168.2 388.1A11.8 11.8 0 0 1 150.2 373.0Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+        </group>
+        <group>
+            <path android:pathData="M288.0 297.1A50.4 50.4 0 0 1 388.0 297.1A50.4 50.4 0 0 1 418.9 392.3A50.4 50.4 0 0 1 338.0 451.1A50.4 50.4 0 0 1 257.1 392.3A50.4 50.4 0 0 1 288.0 297.1ZM299.9 366.0A38.1 38.1 0 1 1 376.1 366.0A38.1 38.1 0 1 1 299.9 366.0Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+        </group>
+    </group>
+</vector>

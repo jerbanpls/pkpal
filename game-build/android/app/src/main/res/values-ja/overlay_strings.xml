@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PKPal app UI, Japanese. Same keys as values/. -->
+<resources>
+    <string name="overlay_menu_title">タッチ操作</string>
+    <string name="overlay_menu_touch_mode">タッチスクリーン: %1$s</string>
+    <string name="overlay_menu_hide">タッチ操作を隠す</string>
+    <string name="overlay_menu_show">タッチ操作を表示</string>
+    <string name="overlay_menu_edit">配置を編集</string>
+    <string name="overlay_menu_exit">終了してPKPalへ</string>
+    <string name="overlay_menu_close">ゲームに戻る</string>
+    <string name="overlay_edit_smaller">小さく</string>
+    <string name="overlay_edit_bigger">大きく</string>
+    <string name="overlay_edit_reset">リセット</string>
+    <string name="overlay_edit_done">完了</string>
+    <string name="overlay_edit_hint">ボタンをドラッグして移動します。サイズを変えるには、タップしてから「小さく」か「大きく」を押します。</string>
+</resources>

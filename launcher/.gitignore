@@ -1,0 +1,4 @@
+target/
+*.log
+# source, not build output: the repository's .gitignore leaves out every folder named build/
+!/app/src/build/

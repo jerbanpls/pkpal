@@ -1,0 +1,37 @@
+Tools and libraries that come in the packages unchanged or as build tools. None of them contains game code or data. Which system carries
+what is said with each; every other licence text and notice: README.txt in this folder.
+
+All computers (Linux, Windows, macOS)
+- nxrecomp lifter (tools/build/recomp): GPL-3.0-or-later (tools/build/recomp/LICENSE).
+- spirv_harness, the shader translator (tools/harness, on Windows tools/spirv_harness): built on Ryujinx's shader translator (MIT,
+  LICENSE.Ryubing.MIT) and the .NET runtime (MIT, LICENSE.dotnet-runtime.MIT.txt, NOTICE.dotnet-runtime-third-party.txt).
+- Keyboard and mouse prompt icons (kbm_icons) in the style of Kenney Input Prompts, and the button icons in assets/prompts (Kenney, CC0).
+
+- Python 3.13 with capstone 5.0.9 and lz4 4.4.5 (both BSD-3-Clause; their licences are in their *.dist-info folders): PSF License
+  (LICENSE.Python.PSF.txt, on Windows LICENSE.txt in tools/python). Windows has python.org's embeddable package. Linux (tools/linux/python)
+  and macOS (tools/macos/python) have the program and library of python-build-standalone 3.13.16+20261013, without Tk, the tests and pip;
+  the libraries built into it and their licences: NOTICE.Python-standalone.rst.
+
+Windows and Linux
+- Zig 0.17.0 (tools/linux/zig, on Windows tools/build/zig): MIT (LICENSE.zig.MIT.txt or LICENSE beside zig.exe). The clang, lld, libc++,
+  libunwind and compiler-rt inside it are LLVM projects, Apache-2.0 WITH LLVM-exception. mingw-w64 headers and CRT sources carry their own
+  notices (public domain / ZPL / MIT-style) in its lib/libc/mingw and lib/libc/include/any-windows-any.
+- LLVM 22.1.8 profile tools for the optimized build (tools/build/pgo/tools): llvm-profdata from the official LLVM 22.1.8 release package,
+  unchanged, and libclang_rt.profile.a built from compiler-rt 22.1.8 (lib/profile) (game-build/scripts/build-pgo-tools.sh): Apache-2.0 WITH
+  LLVM-exception (LICENSE.LLVM.Apache-2.0-LLVM-exception.txt).
+
+Windows only
+- AMD FidelityFX SDK v2.4.0 upscaler DLLs (upscalers/fsr3: amd_fidelityfx_loader_vk.dll, amd_fidelityfx_upscaler_vk.dll), unchanged and
+  AMD-signed: MIT (LICENSE.FidelityFX-SDK-v2.4.0.txt).
+- NVIDIA Streamline SDK v2.14.16 DLLs (upscalers/streamline: sl.interposer.dll, sl.common.dll, sl.dlss.dll), unchanged and NVIDIA-signed: MIT
+  (LICENSE.Streamline.MIT.txt, NOTICE.Streamline-3rd-party.md).
+- libusb 1.0.30 (libusb-1.0.dll, next to the runtime), the unchanged official Windows x64 build, loaded by the game at run time for
+  controllers over USB: LGPL-2.1-or-later (LICENSE.libusb.LGPL-2.1.txt). Any compatible build may replace the file. Its source,
+  libusb-1.0.30.tar.bz2, is on this version's release page, https://github.com/jerbanpls/pkpal/releases, and at
+  https://github.com/libusb/libusb/releases/tag/v1.0.30.
+- astcdec DLLs: the decoder of ARM's astc-encoder 5.7.0 (Apache-2.0, LICENSE.astc-encoder.Apache-2.0.txt), built by us.
+- NVIDIA's nvngx_dlss.dll (DLSS) is not in this package: its NVIDIA RTX SDKs LICENSE (LICENSE.NVIDIA-RTX-SDKs.txt) does not allow
+  redistribution under a GPL-3.0 package.
+
+macOS only
+- MoltenVK 1.4.2 (libvulkan.1.dylib), unchanged: Apache-2.0 (LICENSE-MoltenVK.txt beside it).

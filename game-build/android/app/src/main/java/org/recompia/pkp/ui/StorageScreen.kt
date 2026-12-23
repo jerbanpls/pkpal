@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package org.recompia.pkp.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.recompia.pkp.Paths
+import org.recompia.pkp.R
+import org.recompia.pkp.build.Copier
+import org.recompia.pkp.build.FileNode
+import org.recompia.pkp.build.Node
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/** A yes/no question; the safe answer has the focus. */
+@Composable
+fun Confirm(title: String, text: String, yes: String, onYes: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Rc.solidRaised,
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+        text = { Text(text, style = MaterialTheme.typography.bodyLarge, color = Rc.text2) },
+        confirmButton = { RcButton(yes, { onDismiss(); onYes() }, kind = Kind.DANGER) },
+        dismissButton = { RcButton(stringResource(R.string.ui_cancel), onDismiss, Modifier.initialFocus()) },
+    )
+}
+
+@Composable
+private fun SizeRow(label: String, size: String, detail: String? = null, action: (@Composable () -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = Rc.text, modifier = Modifier.weight(1f))
+            Text(size, style = MaterialTheme.typography.titleMedium, color = Rc.text2)
+        }
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = Rc.text3)
+        action?.invoke()
+    }
+}
+
+@Composable
+fun StorageScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val job by vm.job.collectAsStateWithLifecycle()
+    val s = ui.sizes
+    var ask by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.refreshSizes() }
+    Page(stringResource(R.string.ui_storage), onBack, side = {
+        GlassCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+            SectionTitle(stringResource(R.string.ui_storage_where))
+            SizeRow(stringResource(R.string.ui_storage_free_label), ctx.size(s.free), shown(Paths.dataRoot.path))
+            // a copy or unpack stopped part way is continued or deleted here too; with game files read in place, what PKPal's
+            // folder still holds is its own row
+            val stopped = ui.unpack?.takeIf { !it.done }
+            SizeRow(stringResource(R.string.ui_storage_dump), ctx.size(s.dump),
+                when {
+                    s.dumpInPlace -> stringResource(R.string.ui_storage_dump_in_place, shown(ui.report?.chosen?.path ?: "-"))
+                    !ui.report?.nup.isNullOrEmpty() -> stringResource(R.string.ui_storage_dump_nup, shown(Paths.dumpDir.path), shown(ui.report!!.nup))
+                    else -> shown(Paths.dumpDir.path)
+                }) {
+                if (!s.dumpInPlace) {
+                    if (stopped != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StoppedActions(vm, stopped, job.active, primary = false) { ask = "leftover" } }
+                    else if (s.dump > 0) RcButton(stringResource(R.string.ui_storage_delete_dump), { ask = "dump" }, icon = Icons.Rounded.Delete, enabled = !job.active)
+                }
+            }
+            if (s.dumpInPlace && (stopped != null || s.leftover > 0)) {
+                SizeRow(stringResource(when { stopped == null -> R.string.ui_storage_dump_leftover; stopped.copy -> R.string.ui_copy_stopped_title; else -> R.string.ui_nup_stopped_title }),
+                    ctx.size(s.leftover), shown(Paths.dumpDir.path)) {
+                    if (stopped != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StoppedActions(vm, stopped, job.active, primary = false) { ask = "leftover" } }
+                    else RcButton(stringResource(R.string.ui_dump_leftover_delete), { ask = "leftover" }, icon = Icons.Rounded.Delete, enabled = !job.active)
+                }
+            }
+        }
+    }) {
+        GlassCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+            SectionTitle(stringResource(R.string.ui_storage_own))
+            SizeRow(stringResource(R.string.ui_storage_build), ctx.size(maxOf(s.build, 0) + maxOf(s.library, 0)), stringResource(R.string.ui_storage_build_detail)) {
+                RcButton(stringResource(R.string.ui_storage_delete_build), { ask = "build" }, icon = Icons.Rounded.Delete, enabled = s.build > 0 || s.library > 0)
+            }
+            SizeRow(stringResource(R.string.ui_storage_shaders), ctx.size(s.shaders), stringResource(R.string.ui_storage_shaders_detail)) {
+                RcButton(stringResource(R.string.ui_storage_delete_shaders), { ask = "shaders" }, icon = Icons.Rounded.Delete, enabled = s.shaders > 0)
+            }
+            SizeRow(stringResource(R.string.ui_storage_logs), ctx.size(s.logs))
+            SizeRow(stringResource(R.string.ui_saves), ctx.size(s.saves), stringResource(R.string.ui_storage_saves_detail)) {
+                RcButton(stringResource(R.string.ui_storage_delete_saves), { ask = "saves" }, icon = Icons.Rounded.Warning, kind = Kind.QUIET, enabled = s.saves > 0)
+            }
+        }
+    }
+    when (ask) {
+        "build" -> Confirm(stringResource(R.string.ui_storage_delete_build), stringResource(R.string.ui_confirm_build), stringResource(R.string.ui_delete),
+            { vm.deleteBuild() }, { ask = null })
+        "shaders" -> Confirm(stringResource(R.string.ui_storage_delete_shaders), stringResource(R.string.ui_confirm_shaders), stringResource(R.string.ui_delete),
+            { vm.deleteShaders() }, { ask = null })
+        "leftover" -> DeleteLeftoversConfirm(vm, ui) { ask = null }
+        "dump" -> Confirm(stringResource(R.string.ui_storage_delete_dump), stringResource(R.string.ui_confirm_dump), stringResource(R.string.ui_delete),
+            { vm.deleteCopiedDump() }, { ask = null })
+        // saves: two separate questions, the second one names what is lost
+        "saves" -> Confirm(stringResource(R.string.ui_storage_delete_saves), stringResource(R.string.ui_confirm_saves_1), stringResource(R.string.ui_continue),
+            { ask = "saves2" }, { if (ask == "saves") ask = null })
+        "saves2" -> Confirm(stringResource(R.string.ui_confirm_saves_2_title), stringResource(R.string.ui_confirm_saves_2), stringResource(R.string.ui_confirm_saves_2_yes),
+            { vm.deleteSaves() }, { ask = null })
+    }
+}
+
+// ---- saves ------------------------------------------------------------------------------------------------------------------
+
+@Composable
+fun SavesScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var pendingImport by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }   // the picked zip or folder (true)
+    val stamp = remember { SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date()) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            result = withContext(Dispatchers.IO) {
+                runCatching { exportSaves(ctx, uri) }.fold({ true to ctx.getString(R.string.ui_saves_exported, it) }, { false to (it.message ?: "") })
+            }
+        }
+    }
+    val import = rememberLauncherForActivityResult(OpenDocumentInData()) { pendingImport = it?.let { u -> u to false } }
+    val importFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { pendingImport = it?.let { u -> u to true } }
+    LaunchedEffect(Unit) { vm.refreshSizes() }
+    Page(stringResource(R.string.ui_saves), onBack) {
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.ui_saves_body), style = MaterialTheme.typography.bodyLarge, color = Rc.text2)
+            Mono(Paths.saveDir.path + "  " + ctx.size(ui.sizes.saves))
+            RcButton(stringResource(R.string.ui_saves_export), { export.launch("pkpal-saves-$stamp.zip") }, Modifier.fillMaxWidth().initialFocus(),
+                icon = Icons.Rounded.Upload, kind = Kind.PRIMARY, big = true, enabled = ui.sizes.saves > 0)
+            RcButton(stringResource(R.string.ui_saves_import), { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                Modifier.fillMaxWidth(), icon = Icons.Rounded.Download, big = true)
+            RcButton(stringResource(R.string.ui_saves_import_folder), { importFolder.launch(DATA_ROOT_DOC) }, Modifier.fillMaxWidth(),
+                icon = Icons.Rounded.FolderOpen, big = true)
+            Text(stringResource(R.string.ui_saves_import_facts), style = MaterialTheme.typography.bodySmall, color = Rc.text3)
+            result?.let { (ok, msg) -> Banner(msg, if (ok) Rc.accent else Rc.danger, if (ok) Rc.tintAccent else Rc.tintDanger, if (ok) Icons.Rounded.Download else Icons.Rounded.Error) }
+        }
+    }
+    pendingImport?.let { (uri, folder) ->
+        Confirm(stringResource(R.string.ui_saves_import), stringResource(R.string.ui_saves_import_facts), stringResource(R.string.ui_saves_import_yes), {
+            scope.launch {
+                result = withContext(Dispatchers.IO) {
+                    runCatching { importSaves(ctx, uri, folder) }.fold({ true to ctx.getString(R.string.ui_saves_imported, it) }, { false to (it.message ?: "") })
+                }
+                vm.refreshSizes()
+            }
+        }, { pendingImport = null })
+    }
+}
+
+/** Zips the save folder; returns the number of files. */
+private fun exportSaves(ctx: Context, uri: Uri): Int {
+    val root = Paths.saveDir
+    var n = 0
+    (ctx.contentResolver.openOutputStream(uri) ?: error("cannot write $uri")).use { os ->
+        ZipOutputStream(os.buffered()).use { zip ->
+            root.walkTopDown().filter { it.isFile }.forEach { f ->
+                zip.putNextEntry(ZipEntry("save/" + f.relativeTo(root).invariantSeparatorsPath).apply { time = f.lastModified() })
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                n++
+            }
+        }
+    }
+    return n
+}
+
+/**
+ * Puts a save zip or save folder ([folder]: a picker tree; from this app or a PC) in place of the save folder. The source is only
+ * read: a zip is unpacked into <dataRoot>/save-import.tmp and then checked, a folder is checked and only its save copied there
+ * (one check, [saveRootIn]). Then the current save moves to <dataRoot>/save-backup-<time>, so nothing is lost. Zip entries that
+ * would land outside the folder are refused. Returns the backup folder.
+ */
+private fun importSaves(ctx: Context, uri: Uri, folder: Boolean): String {
+    val tmp = File(Paths.dataRoot, "save-import.tmp").apply { deleteRecursively(); mkdirs() }
+    try {
+        val content = if (folder) {
+            // copying only the save keeps a picked PKPal folder (which holds save-import.tmp) from copying into itself
+            val save = Copier.nodeOf(ctx, uri)?.let(::saveRootIn) ?: error(ctx.getString(R.string.ui_saves_bad_folder))
+            Copier.copy(save, tmp, { false }) {}
+            tmp
+        } else {
+            unzip(ctx, uri, tmp)
+            (saveRootIn(FileNode(tmp)) as FileNode?)?.file ?: error(ctx.getString(R.string.ui_saves_bad_zip))
+        }
+        val backup = File(Paths.dataRoot, "save-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
+        if (Paths.saveDir.exists() && !Paths.saveDir.renameTo(backup)) error("cannot move ${Paths.saveDir} to $backup")
+        if (!content.renameTo(Paths.saveDir)) { backup.renameTo(Paths.saveDir); error("cannot move the imported save into place") }
+        return backup.path
+    } finally { tmp.deleteRecursively() }
+}
+
+private fun unzip(ctx: Context, uri: Uri, dst: File) {
+    (ctx.contentResolver.openInputStream(uri) ?: error("cannot read $uri")).use { input ->
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val out = File(dst, e.name)
+                if (!out.canonicalPath.startsWith(dst.canonicalPath + File.separator)) error(ctx.getString(R.string.ui_saves_bad_zip))
+                if (e.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().use { zip.copyTo(it) } }
+            }
+        }
+    }
+}
+
+/**
+ * The save folder in [n]: its "save" folder or [n] itself, whichever holds a save. The runtime (fs.cpp) keeps each save as a
+ * folder with a <key>.meta file next to it: device.meta at the top, account/<user>.meta one level down. Null when neither does.
+ */
+private fun saveRootIn(n: Node): Node? {
+    fun Node.isMeta() = !isDir && name.endsWith(".meta", ignoreCase = true)
+    return listOfNotNull(n.child("save"), n).firstOrNull { r -> r.isDir && r.children().any { it.isMeta() || it.isDir && it.children().any { c -> c.isMeta() } } }
+}

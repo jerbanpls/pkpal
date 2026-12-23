@@ -1,0 +1,23 @@
+THIRD-PARTY NOTICES: RUST CRATES OF THE LAUNCHER
+
+PKPal's launcher is built from the crates below. Each one is listed with the licence terms it is used under.
+
+Overview of licences:
+{{#each overview}}
+  {{{name}}} ({{id}}): {{count}} crates
+{{/each}}
+
+{{#each licenses}}
+================================================================================
+{{{name}}} ({{id}})
+================================================================================
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+
+{{/each}}

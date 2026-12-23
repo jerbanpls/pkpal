@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PKPal app UI, German. Same keys as values/. -->
+<resources>
+    <string name="overlay_menu_title">Touch-Steuerung</string>
+    <string name="overlay_menu_touch_mode">Touchscreen: %1$s</string>
+    <string name="overlay_menu_hide">Touch-Steuerung ausblenden</string>
+    <string name="overlay_menu_show">Touch-Steuerung einblenden</string>
+    <string name="overlay_menu_edit">Layout bearbeiten</string>
+    <string name="overlay_menu_exit">Zurück zu PKPal</string>
+    <string name="overlay_menu_close">Zurück zum Spiel</string>
+    <string name="overlay_edit_smaller">Kleiner</string>
+    <string name="overlay_edit_bigger">Größer</string>
+    <string name="overlay_edit_reset">Zurücksetzen</string>
+    <string name="overlay_edit_done">Fertig</string>
+    <string name="overlay_edit_hint">Zieh ein Bedienelement, um es zu verschieben. Tippe eines an und dann Kleiner oder Größer, um die Größe zu ändern.</string>
+</resources>

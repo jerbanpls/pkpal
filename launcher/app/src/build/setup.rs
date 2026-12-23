@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PKPal contributors
+//! Set up from beginning to end, and what is left of it. Used by the Set up page and by `--set-up`.
+
+use super::checks::{self, Level};
+use super::game::{self, Built};
+use super::{shaders, translate, warmup};
+use crate::config::{self, Config};
+use crate::files::{dump, scan, unpack};
+use crate::jobs::Job;
+use crate::platform::{self, Priority};
+use crate::players::settings::{self, File, Key};
+use crate::{i18n, paths, Error, Result};
+use std::path::{Path, PathBuf};
+
+pub struct Request {
+    pub game_dir: PathBuf,
+    /// The package or folder the player chose. None: the files chosen before (`Config::dump_dir`).
+    pub source: Option<PathBuf>,
+    /// An add-on as a file of its own.
+    pub add_on: Option<PathBuf>,
+    pub cfg: Config,
+}
+
+/// How far the game in a folder is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stage {
+    /// No game files chosen yet, or they are gone.
+    NoFiles,
+    /// Files chosen, nothing built.
+    Fresh,
+    /// Begun and paused: Set up goes on from there.
+    Unfinished,
+    /// A new launcher version: "Finish update". `long`: the game's code is built again (up to an hour), else it is a relink (a minute).
+    Update { long: bool },
+    Ready,
+}
+
+/// Quick enough for the start of the window, but it runs `pkp_build.py --check`: use a `jobs::Loader`.
+pub fn stage(game_dir: &Path, cfg: &Config) -> Result<Stage> {
+    if cfg.dump_dir.is_empty() || dump::scan(&cfg.dump_dir).chosen.is_none() {
+        return Ok(Stage::NoFiles);
+    }
+    Ok(stage_of(game::state(game_dir)?, game_dir.join("build").is_dir(), shaders::complete(game_dir)))
+}
+
+/// The hidden first run is no condition for playing: it may fail, or meet no shader that is missing, and either way leaves nothing behind.
+fn stage_of(built: Built, begun: bool, shaders: bool) -> Stage {
+    match built {
+        Built::Never if begun => Stage::Unfinished,
+        Built::Never => Stage::Fresh,
+        Built::Outdated => Stage::Update { long: true },
+        Built::Relink => Stage::Update { long: false },
+        Built::Current if shaders => Stage::Ready,
+        Built::Current => Stage::Unfinished,
+    }
+}
+
+/// Checks, unpacking, the game's build, shaders, the hidden first run. Finished steps are passed over, so Pause and a later start are
+/// the same as never having stopped. Saves `Config::dump_dir` with `config::update` when a new source was unpacked. Never touches
+/// saves. Returns the sentence for the end.
+pub fn run(job: &Job, request: &Request) -> Result<String> {
+    let game_dir = &request.game_dir;
+    if platform::game_running() {
+        return Err(Error::new("build.game_running"));
+    }
+    let chosen_before = || (!request.cfg.dump_dir.is_empty()).then(|| PathBuf::from(&request.cfg.dump_dir));
+    let source = request.source.clone().or_else(chosen_before).ok_or_else(|| Error::new("files.none"))?;
+    job.phase(i18n::t("build.step_check"), 0.0..0.02);
+    // the files first: what is wrong with them is what the player should hear, and looking changes nothing
+    let found = scan::check(&source)?;
+    job.log(&format!("game files: {:?} {} {} bytes, add-ons {:?}", found.kind, found.version, found.bytes, found.add_ons));
+    let report = checks::run(game_dir, &request.cfg)?;
+    for check in &report.checks {
+        job.log(&format!("check {:?}: {} {}", check.level, check.title, check.advice));
+    }
+    if let Some(stop) = report.checks.iter().find(|c| c.level == Level::Blocked) {
+        return Err(Error::new("build.blocked").with("what", &stop.title).with("why", &stop.advice));
+    }
+    job.check()?;
+    job.phase(i18n::t("build.step_unpack"), 0.02..0.2);
+    let folder = unpack::import(job, game_dir, &source)?;
+    if request.source.is_some() {
+        keep_choice(&request.cfg, &folder)?;
+    }
+    if let Some(add_on) = &request.add_on {
+        unpack::import_add_on(job, game_dir, add_on)?;
+    }
+    let scanned = dump::scan(&folder.to_string_lossy());
+    let chosen = scanned.chosen.ok_or_else(|| Error::new(scanned.problem).detail(scanned.errors.join(" ")))?;
+    let (exefs, romfs) = (PathBuf::from(&chosen.exefs), PathBuf::from(&chosen.romfs));
+    let gentle = request.cfg.gentle_build;
+    let priority = if gentle { Priority::Idle } else { Priority::Low };
+    let (shader_jobs, build_jobs) = checks::jobs_for(shaders::cpus(), platform::this_pc::memory_total(), gentle);
+    if game::state(game_dir)? != Built::Current {
+        let had_build = game_dir.join("build").exists();
+        let built = game::build(job, game_dir, &exefs, build_jobs, gentle, 0.2..0.6);
+        if built.is_err() && job.cancelling() && !had_build {
+            let _ = std::fs::remove_dir_all(game_dir.join("build"));
+        }
+        built?;
+    }
+    let base = (!chosen.romfs_base.is_empty()).then(|| PathBuf::from(&chosen.romfs_base));
+    write_paths(game_dir, request.source.is_some(), &exefs, &romfs, base.as_deref(), &scanned.aoc_dir)?;
+    let main = exefs.join("main");
+    let source = translate::Source {
+        romfs: &romfs,
+        romfs_base: base.as_deref(),
+        main: &main,
+        build: dump::main_build_id(&main).unwrap_or_default(),
+    };
+    translate::cache(job, game_dir, &source, shader_jobs, priority, 0.6..0.97)?;
+    warmup::run(job, game_dir, 0.97..1.0)?;
+    Ok(i18n::t("build.done").into())
+}
+
+fn keep_choice(cfg: &Config, folder: &Path) -> Result<()> {
+    let file = paths::config_file().ok_or_else(|| Error::new("error.no_home"))?;
+    let folder = folder.to_string_lossy().into_owned();
+    config::update(&file, cfg, |c| c.dump_dir = folder).1
+}
+
+/// A path inside the game folder is written relative to it, so that the folder can be moved.
+fn portable(game_dir: &Path, path: &Path) -> String {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let inside = real(path).strip_prefix(real(game_dir)).map(Path::to_path_buf).ok().filter(|p| !p.as_os_str().is_empty());
+    inside.unwrap_or_else(|| path.to_path_buf()).to_string_lossy().replace('\\', "/")
+}
+
+/// Points pkp.ini at the game files and the shader cache. `new_files`: the player just chose them; else a value that names something
+/// that is there stays.
+fn write_paths(game_dir: &Path, new_files: bool, exefs: &Path, romfs: &Path, base: Option<&Path>, aoc: &str) -> Result<()> {
+    let key = |section, name| Key(File::Game, section, name);
+    let mut values: Vec<(Key, Option<String>)> = Vec::new();
+    for (name, path) in [("exefs", exefs), ("romfs", romfs)] {
+        let kept = settings::get(game_dir, key("fs", name))?.filter(|v| !v.trim().is_empty() && game_dir.join(v.trim()).exists());
+        if new_files || kept.is_none() {
+            values.push((key("fs", name), Some(portable(game_dir, path))));
+        }
+    }
+    if values.iter().any(|(k, _)| k.2 == "romfs") {
+        values.push((key("fs", "romfs_base"), base.map(|b| portable(game_dir, b))));
+    }
+    values.push((key("nvn", "shader_cache"), Some(shaders::SPIRV.into())));
+    if settings::get(game_dir, key("nvn", "dump_missing"))?.is_none() {
+        values.push((key("nvn", "dump_missing"), Some(shaders::MISSING.into())));
+    }
+    if !aoc.is_empty() && (new_files || settings::get(game_dir, key("fs", "aoc_dir"))?.is_none()) {
+        values.push((key("fs", "aoc_dir"), Some(portable(game_dir, Path::new(aoc)))));
+    }
+    let values: Vec<(Key, Option<&str>)> = values.iter().map(|(k, v)| (*k, v.as_deref())).collect();
+    settings::set(game_dir, &values)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_built_game_with_its_shaders_can_be_played() {
+        assert_eq!(stage_of(Built::Current, true, true), Stage::Ready);
+        assert_eq!(stage_of(Built::Current, true, false), Stage::Unfinished);
+        assert_eq!(stage_of(Built::Never, true, false), Stage::Unfinished);
+        assert_eq!(stage_of(Built::Never, false, false), Stage::Fresh);
+        assert_eq!(stage_of(Built::Relink, true, true), Stage::Update { long: false });
+    }
+}

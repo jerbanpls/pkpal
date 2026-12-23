@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/art/draw_icons.py: the flower icon in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.760" android:translateY="23.760" android:scaleX="0.11812" android:scaleY="0.11812">
+        <group>
+            <path android:pathData="M162.2 126.9A94.5 94.5 0 0 1 349.8 126.9A94.5 94.5 0 0 1 407.8 305.3A94.5 94.5 0 0 1 256.0 415.6A94.5 94.5 0 0 1 104.2 305.3A94.5 94.5 0 0 1 162.2 126.9ZM140.0 256.0A116.0 116.0 0 1 1 372.0 256.0A116.0 116.0 0 1 1 140.0 256.0Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+        </group>
+        <group>
+            <path android:pathData="M158.0 256.0A98.0 98.0 0 1 1 354.0 256.0A98.0 98.0 0 1 1 158.0 256.0ZM202.1 248.2A12.7 18.6 0 1 1 227.6 248.2A12.7 18.6 0 1 1 202.1 248.2ZM284.4 248.2A12.7 18.6 0 1 1 309.9 248.2A12.7 18.6 0 1 1 284.4 248.2ZM226.6 273.6Q256.0 293.2 285.4 273.6Q256.0 332.4 226.6 273.6Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+        </group>
+    </group>
+</vector>

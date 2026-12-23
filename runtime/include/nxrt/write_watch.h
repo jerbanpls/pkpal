@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Page write tracking of guest memory (S38). The owner of a region "arms" pages: they become read-only for the CPU, and the first
+// write to one of them faults; a vectored exception handler makes the page writable again, marks it written and lets the write go on.
+// The owner (the NVN back end keeps device-local copies of pool pages, nvn_gpu_pool.cpp) then knows which pages changed without reading
+// them. Only the CPU's view is protected: the GPU reaches the same physical pages through its own import and never faults.
+//
+// Limits, all handled here or by the callers named:
+//  * Regions lie in the heap's primary view (mem::kHeapBase). A page the guest can also reach through an alias view (svcMapMemory and
+//    friends, mem::heap_alias) is banned: a write through the alias would not fault. memory.cpp calls forget() for every change of
+//    mapping or protection it makes, so an armed page never ends up with a protection somebody else chose.
+//  * Writes by the operating system into guest memory (ReadFile into a buffer) do not raise an exception: the call fails instead. The file
+//    readers call before_os_write() on the destination first (services/fs_*.cpp).
+//  * Reads by the operating system from guest memory (WriteFile from a buffer, ReadProcessMemory) fail the same way on a guarded page
+//    (PAGE_NOACCESS, the read guards below). Callers hold an OsReadScope over the source first.
+//  * Granularity is the 4 KiB page.
+#pragma once
+#include <cstdint>
+#include <vector>
+
+namespace nxrt::mem::ww {
+
+struct Region;
+
+// A region over [addr, addr + size) (page aligned down/up). Null when the range is not inside the heap's primary view or the tracker is
+// unavailable. Any thread; the region has one owner thread for the calls below marked "owner".
+Region* region_create(uint64_t addr, uint64_t size);
+// Makes every armed page writable again and frees the region. Owner.
+void region_destroy(Region* r);
+uint64_t region_base(const Region* r);
+
+// Owner: arms pages [first, first + count): read-only, and valid until written. False when a page could not be protected (not committed
+// read-write, banned): nothing in the run is armed then.
+bool arm(Region* r, uint64_t first, uint64_t count);
+// Owner: true when every page of the run is armed and nobody wrote it since.
+bool all_valid(const Region* r, uint64_t first, uint64_t count);
+bool page_valid(const Region* r, uint64_t page);
+bool page_banned(const Region* r, uint64_t page);
+// Owner: the owner changed the pages itself (the GPU wrote them): no longer valid, still armed (the next arm() re-validates them).
+void invalidate(Region* r, uint64_t first, uint64_t count);
+// The owner writes pages of its region itself, with bytes its own copy of them holds too (the NVN back end copies GPU results from a
+// pool's shadow into guest memory), and wants them to stay valid. Any thread, but never beside region_destroy.
+// begin: returns how many pages from `first` on (at most `count`) are valid; 0 when the first one is not. Those become writable without
+// counting as written, and are neither armed nor valid until end. A CPU write to them between begin and end is not seen: the caller
+// compares what it must. Other regions over the same pages are not told: the caller reports the write to them with before_os_write.
+// end: the pages of a begin are armed and valid again. False: they could not be armed, and count as written.
+uint64_t owner_write_begin(Region* r, uint64_t first, uint64_t count);
+bool owner_write_end(Region* r, uint64_t first, uint64_t count);
+// Owner: appends the pages written by the CPU since the last call (page indices) and clears that record.
+void take_written(Region* r, std::vector<uint64_t>& out);
+// take_written reads only the words a summary bitmap marks (on, default) or every word of the region (off; [nvn] setup_coalesce = false).
+// Both give the same pages.
+void set_summary_scan(bool on);
+struct TakeStats { uint64_t calls = 0, empty = 0, pages = 0, words = 0; };   // take_written calls, calls that found none, pages, words read
+TakeStats take_stats();
+
+// Any thread: the operating system is about to write [p, p + n) (a file read into guest memory): armed pages in the range become writable
+// and count as written. Cheap when no region exists.
+void before_os_write(const void* p, uint64_t n);
+// The same for the lifetime of the object, and no page of the range is armed again until it ends: hold it around the ReadFile calls,
+// and memory.cpp holds it around every change of mapping or protection it makes.
+class OsWriteScope {
+public:
+    OsWriteScope(const void* p, uint64_t n);
+    ~OsWriteScope();
+    OsWriteScope(const OsWriteScope&) = delete;
+    OsWriteScope& operator=(const OsWriteScope&) = delete;
+private:
+    int slot_ = -1;
+};
+// Any thread: the operating system is about to read [p, p + n) (WriteFile from guest memory): guarded pages in the range are made
+// current by the guard handler and become readable. Armed pages stay armed. Cheap when no region exists.
+void before_os_read(const void* p, uint64_t n);
+// The same for the lifetime of the object, and no page of the range is guarded (or armed) again until it ends: hold it around the OS
+// call that reads guest memory.
+class OsReadScope {
+public:
+    OsReadScope(const void* p, uint64_t n);
+    ~OsReadScope();
+    OsReadScope(const OsReadScope&) = delete;
+    OsReadScope& operator=(const OsReadScope&) = delete;
+private:
+    int slot_ = -1;
+};
+// memory.cpp: the mapping or protection of [addr, addr + size) is about to change. Armed pages there are made read-write again and
+// forgotten (no longer valid or armed); memory.cpp then sets its own protection. ban: they can never be armed again (another view of
+// them exists).
+void forget(uint64_t addr, uint64_t size, bool ban);
+// Section offsets [offset, offset + size) got another view (memory.cpp, heap_alias): those pages are banned in every region.
+void ban_section(uint64_t offset, uint64_t size);
+
+// ---- read guards (the NVN back end's deferred compute results, nvn_gpu_pool.cpp) ----------------------------------------------
+// The owner's copy of guarded pages is newer than the CPU's: they are PAGE_NOACCESS, and the first CPU access of any kind (read or
+// write, any thread) calls the guard handler with the address before the access goes on. The handler makes the CPU's pages current and
+// calls unguard(); if a page is still guarded when it returns, it is unguarded here (the access then sees what the pages hold). Only
+// armed pages (read-only because of arm) can be guarded; unguard makes them read-only again (armed, not valid). A file read into guarded
+// pages (before_os_write) calls the handler first; a change of mapping or protection (forget) drops the guard without it.
+using GuardHandler = void (*)(uint64_t addr);
+void set_guard_handler(GuardHandler fn);
+// Owner: guards pages [first, first + count). False when a page is not armed (written since, never armed, banned) or a file read is
+// in progress there: nothing is guarded then. Pages already guarded stay so.
+bool guard(Region* r, uint64_t first, uint64_t count);
+// Any thread: the guarded pages among [first, first + count) become read-only (armed) again.
+void unguard(Region* r, uint64_t first, uint64_t count);
+// Owner: true when every page of the run is still armed (read-only or guarded: the CPU did not write it since it was armed).
+bool all_armed(const Region* r, uint64_t first, uint64_t count);
+uint64_t guard_faults();   // accesses that hit a guarded page (statistics)
+
+// Optional per-region write-fault policy (default nullptr = release page as writable and continue, NVN pool behavior).
+// When set on a region, called from the VEH on a write fault to an armed page before releasing it:
+//   Release  make the page writable and let the write proceed (caller may re-arm at frame end via take_written + arm)
+//   Abort    leave the page read-only and pass the exception to the crash handler (hard-fail, never skips instructions)
+enum class FaultAction : uint8_t { Release, Abort };
+using WriteFaultHandler = FaultAction (*)(uint64_t addr, uint64_t host_rip, void* ctx);
+void set_write_fault_handler(Region* r, WriteFaultHandler fn, void* ctx);
+
+uint64_t faults();     // write faults handled so far (statistics)
+
+}  // namespace nxrt::mem::ww

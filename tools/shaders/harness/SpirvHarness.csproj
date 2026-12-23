@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- Copyright (C) 2026 PKPal contributors -->
+
+  <!-- spirv_harness: translates the shader blocks of the player's own game files to SPIR-V. The translator it calls
+       (translator/, Ryujinx.Graphics.Shader) is third-party, MIT: see ../licenses/LICENSE.Ryubing.MIT. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>spirv_harness</AssemblyName>
+    <RootNamespace>SpirvHarness</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- numbers and texts look the same in every country -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- with workstation collection every collection stops all workers: about 4 times slower. DOTNET_gcServer=0 turns it off. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- nobody waits for a short pause here, so no extra collector threads -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- the phone build is compiled ahead of time and trimmed: warn here about code that cannot be -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- translator/ is a project of its own -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);translator/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="translator/Ryujinx.Graphics.Shader.csproj" />
+  </ItemGroup>
+
+</Project>

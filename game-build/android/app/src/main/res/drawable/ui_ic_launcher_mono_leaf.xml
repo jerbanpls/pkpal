@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/art/draw_icons.py: the leaf icon in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.760" android:translateY="23.760" android:scaleX="0.11812" android:scaleY="0.11812">
+        <group>
+            <path android:pathData="M116.0 432.0C0.4 269.2 149.5 65.4 386.0 110.3C471.2 335.3 296.4 517.6 116.0 432.0ZM285.2 212.1L333.8 154.2A11.8 11.8 0 0 1 351.8 169.3L303.2 227.2A11.8 11.8 0 0 1 285.2 212.1ZM174.4 273.0A14.6 21.3 0 1 1 203.5 273.0A14.6 21.3 0 1 1 174.4 273.0ZM268.5 273.0A14.6 21.3 0 1 1 297.6 273.0A14.6 21.3 0 1 1 268.5 273.0ZM202.4 302.2Q236.0 324.6 269.6 302.2Q236.0 369.4 202.4 302.2Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+        </group>
+    </group>
+</vector>

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PKPal contributors
+
+use super::Priority;
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+use windows::core::{Interface, PCWSTR};
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+use windows::Win32::Globalization::GetUserDefaultLocaleName;
+use windows::Win32::System::Console::{AttachConsole, SetConsoleCtrlHandler, ATTACH_PARENT_PROCESS};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+};
+use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS};
+
+pub const OS_NAME: &str = "Windows";
+pub const GAME_EXE: &str = "pkp.exe";
+pub const RUNTIME_LIB: &str = "pkp_rt.dll";
+pub const PYTHON: &str = "python/python.exe";
+pub const ZIG: Option<&str> = Some("build/zig/zig.exe");
+/// The shader translator of the package, and what the translator calls this system.
+pub const HARNESS: &str = "harness/spirv_harness.exe";
+pub const HARNESS_HOST: &str = "desktop";
+pub const OPENER: &str = "explorer.exe";
+
+pub fn tools_dir(program_dir: &Path) -> PathBuf {
+    program_dir.join("tools")
+}
+
+pub fn default_game_dir(program_dir: &Path) -> PathBuf {
+    program_dir.to_path_buf()
+}
+
+pub fn game_mode() -> bool {
+    false
+}
+
+pub fn system_language() -> Option<String> {
+    let mut name = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
+    // SAFETY: the crate passes the length along
+    let len = unsafe { GetUserDefaultLocaleName(&mut name) };
+    let len = usize::try_from(len).ok()?.checked_sub(1)?; // it counts the 0 at the end
+    Some(String::from_utf16_lossy(&name[..len])).filter(|n| !n.is_empty())
+}
+
+/// The program has no console of its own. An error means that it was not started from one.
+pub fn attach_console() {
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+pub fn catch_interrupt(flag: &'static AtomicBool) {
+    static FLAG: OnceLock<&AtomicBool> = OnceLock::new();
+    unsafe extern "system" fn on_event(_: u32) -> windows::core::BOOL {
+        if let Some(flag) = FLAG.get() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        true.into()
+    }
+    let _ = FLAG.set(flag);
+    // SAFETY: the handler stays for the life of the program
+    let _ = unsafe { SetConsoleCtrlHandler(Some(on_event), true) };
+}
+
+/// A job object: all a tool starts belongs to it, and Windows ends them when the last handle closes, also after a crash. None: Windows
+/// gave none, and only the tool itself is ended.
+pub struct Group(Option<HANDLE>);
+
+// SAFETY: a job's handle may be used from any thread
+unsafe impl Send for Group {}
+
+impl Group {
+    fn new() -> Group {
+        // SAFETY: plain system calls; the handle is ours until it goes
+        unsafe {
+            let Ok(job) = CreateJobObjectW(None, None) else { return Group(None) };
+            let group = Group(Some(job));
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let size = std::mem::size_of_val(&limits) as u32;
+            match SetInformationJobObject(job, JobObjectExtendedLimitInformation, std::ptr::from_ref(&limits).cast(), size) {
+                Ok(()) => group,
+                Err(_) => Group(None),
+            }
+        }
+    }
+
+    pub fn stop(&self, child: &mut Child) {
+        if let Some(job) = self.0 {
+            let _ = unsafe { TerminateJobObject(job, 1) };
+        }
+        let _ = child.kill();
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(job) = self.0 {
+            let _ = unsafe { CloseHandle(job) };
+        }
+    }
+}
+
+pub fn spawn(command: &mut Command, priority: Priority) -> std::io::Result<(Child, Group)> {
+    let class = match priority {
+        Priority::Normal => NORMAL_PRIORITY_CLASS,
+        Priority::Low => BELOW_NORMAL_PRIORITY_CLASS,
+        Priority::Idle => IDLE_PRIORITY_CLASS,
+    };
+    let group = Group::new();
+    let child = command.creation_flags((CREATE_NO_WINDOW | class).0).spawn()?;
+    if let Some(job) = group.0 {
+        // what the tool starts in the moment before this line stays outside; the tools take far longer for that
+        let _ = unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) };
+    }
+    Ok((child, group))
+}
+
+pub const STEAM_PROCESSES: [&str; 1] = ["steam.exe"];
+pub const CAN_REPLACE_ITSELF: bool = true;
+
+pub fn package_suffix() -> String {
+    "-windows-x64.zip".into()
+}
+
+pub fn pc_name() -> Option<String> {
+    std::env::var("COMPUTERNAME").ok().filter(|n| !n.is_empty())
+}
+
+/// The system's own, which reads zip; never one found on PATH.
+pub fn tar() -> Command {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    Command::new(PathBuf::from(root).join("System32").join("tar.exe"))
+}
+
+pub fn steam_roots(_home: &Path) -> Vec<PathBuf> {
+    let folders = ["ProgramFiles(x86)", "ProgramFiles"].into_iter().filter_map(std::env::var_os);
+    folders.map(|p| PathBuf::from(p).join("Steam")).collect()
+}
+
+/// In the Start menu of this player.
+pub fn menu_entry_path() -> Option<PathBuf> {
+    Some(dirs::data_dir()?.join("Microsoft\\Windows\\Start Menu\\Programs\\PKPal.lnk"))
+}
+
+/// The icon is the program's own.
+pub fn write_menu_entry(file: &Path, program: &Path, _icon: &Path) -> std::io::Result<()> {
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+    let (file, folder, program) = (wide(file), wide(program.parent().unwrap_or(Path::new(""))), wide(program));
+    // on a thread of its own, so that the window's use of COM is not changed
+    std::thread::spawn(move || -> windows::core::Result<()> {
+        // SAFETY: the texts end with 0 and live as long as the calls; the objects go before CoUninitialize
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+            let made = (|| {
+                let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                link.SetPath(PCWSTR(program.as_ptr()))?;
+                link.SetWorkingDirectory(PCWSTR(folder.as_ptr()))?;
+                link.cast::<IPersistFile>()?.Save(PCWSTR(file.as_ptr()), true)
+            })();
+            CoUninitialize();
+            made
+        }
+    })
+    .join()
+    .map_err(|_| std::io::Error::other("the shortcut's thread ended"))?
+    .map_err(std::io::Error::other)
+}

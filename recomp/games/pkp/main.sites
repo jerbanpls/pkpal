@@ -1,0 +1,1357 @@
+# hook sites of main (none yet)
+# bring-up trace probes (runtime [diag] trace_sites): game init checks in 0x7100ba3b80
+midhook 0x7100c98078
+midhook 0x7100c98250
+midhook 0x7100c98398
+midhook 0x7100c9846c
+midhook 0x7100c985b0
+# display init 0x71017953a0 exits
+midhook 0x71018dc0c4
+midhook 0x71018dc0dc
+midhook 0x71018dc0f4
+midhook 0x71018dc170
+midhook 0x71018dc1f8
+midhook 0x71018dc2c0
+midhook 0x71018dc330
+midhook 0x71018dc7c0
+# 0x71017c19a0 / 0x71017b1fe0 checks
+midhook 0x7101907c6c
+midhook 0x7101907ce8
+midhook 0x7101907d4c
+midhook 0x71018f8520
+midhook 0x71018f8578
+midhook 0x71018f8598
+midhook 0x71018f85cc
+midhook 0x71018f85f0
+midhook 0x71018f8a38
+midhook 0x71018f8a60
+# buffer creator 0x71017a18a0: alloc callback, object alloc, map
+midhook 0x71018e7cf8
+midhook 0x71018e7dc4
+midhook 0x71018e7fa0
+# nnMain after init, main-loop phases
+midhook 0x71000ad078
+midhook 0x7100cf0450
+midhook 0x7100cf0458
+midhook 0x7100cf0468
+# boot scene probes (work/re/boot_scene.md)
+midhook 0x7102176b40
+midhook 0x7100adb504
+midhook 0x71021763dc
+midhook 0x7102176b2c
+# resource dependency check 0x7101ff6d40 failure exits
+midhook 0x710213d07c
+midhook 0x710213d058
+# G2S load probes (work/re/g2s_load.md)
+midhook 0x71021363e0
+midhook 0x7102136940
+midhook 0x710213c594
+midhook 0x71018efa2c
+midhook 0x71018efda0
+midhook 0x71018efcb0
+midhook 0x71019ac760
+midhook 0x71019ac8f8
+midhook 0x71019acf80
+# resource queue light event: signal sites, wait sites, wait returns
+midhook 0x710211efe0
+midhook 0x710211f3fc
+midhook 0x710211f5e8
+midhook 0x710211f688
+midhook 0x710211ede4
+midhook 0x710211f2c4
+midhook 0x710211f358
+midhook 0x710211f2c8
+midhook 0x710211f35c
+# G2S request/poll/deferred-create probes (work/re/g2s_load.md §8-11)
+midhook 0x710213d420
+midhook 0x710213d428
+midhook 0x710213d4b8
+midhook 0x710213d498
+midhook 0x710213a39c
+midhook 0x710213a3bc
+midhook 0x710213a440
+midhook 0x710213a45c
+midhook 0x710213bf90
+midhook 0x710213c0f4
+midhook 0x710213c13c
+midhook 0x7102136708
+midhook 0x71021367ec
+midhook 0x71021367f0
+# +4 variants (entry midhooks may not fire) and deferred push
+midhook 0x710213e008
+midhook 0x7102189ee4
+midhook 0x710213bc04
+midhook 0x710213bc50
+# direct-load exits and unload paths (g2s_load.md part 3)
+midhook 0x710213c200
+midhook 0x710213c0fc
+midhook 0x710213bf1c
+midhook 0x710213befc
+midhook 0x710213c3f8
+midhook 0x710213c518
+midhook 0x710213c140
+midhook 0x7102136324
+midhook 0x7102136a7c
+# deferred CREATE_RES job internals
+midhook 0x710213b994
+midhook 0x710213ba7c
+midhook 0x710213ba84
+midhook 0x710213baac
+# play mode frame boundary (main loop 0x7100882c60 calls it once per frame)
+entryhook 0x7102123084
+# jump momentum (runtime games/pkp/pkp_jump.cpp, [pkp] jump_momentum): the character movement step setter (x0 = character, x1 = step;
+#   measures the local player's ground speed and air step), and the movement controller's air move add (virtual +0x40: x0 = controller,
+#   x1 = move; its x and z scaled to the take-off speed in the air)
+entryhook 0x710029e20c
+entryhook 0x7100790364
+# camera aim (runtime games/pkp/pkp_aim.cpp, [pkp] camera_aim): the shared command target query 0x71002e19a0 right after it read the
+#   character's heading (virtual +0x18, s0 = heading, x28 = character): the local player's heading is replaced by the follow camera's yaw
+midhook 0x71003101d4
+#   the swing tools (command-less actions 881..885: Rock Smash, Cut and their upgrades) place the attack's hit shape by the character's
+#   transform heading (virtual +0x38, +0x64): the preview shape 0x7100721e40 right after its load (s9 = heading, x22 = character) and the
+#   live hit shape 0x71006d9b40 right after its load (s8 = heading, x19 = character); both replaced by the follow camera's yaw
+midhook 0x71007a6cbc
+midhook 0x710075c4b0
+#   the row helper 0x71006f77b0 (the query, the swing shapes and the placement collectors ask it for the row offset) right after it
+#   wrapped the camera pitch (s5 = pitch, x22 = character, w21 = extremes allowed, s4/s2/s1/s3/s0 = the row angle bands): the pitch is
+#   replaced by one in the band of the row the camera ray hits in the forward cell
+midhook 0x710077ab38
+#   StartAction 0x710027da60 right before it records the started action (w28 = action id, x19 = action component): the character turns to the aim
+midhook 0x71002a54f8
+#   reach ([pkp] camera_aim_reach): the target query once its start cell is final (x26 = character, cell x29 - 0xb8 / - 0xb4), the swing
+#   preview right before its shape constructor call (x22 = character, position x29 - 0x60) and the live hit once its position is chosen
+#   (w22 = tool path, x27 = character, position x29 - 0x80): moved to the column of a farther camera ray hit
+midhook 0x71003105f4
+midhook 0x71007a729c
+midhook 0x710075cd50
+# over-the-shoulder camera (runtime games/pkp/render/pkp_shoulder_camera.cpp, [pkp] camera_shoulder_side / camera_shoulder_height): the
+#   follow camera's per-frame update 0x7100088aac writes its player's view block ([[main+0x3561758] + player * 0x260 + 0x49b0]: eye vec4 at
+#   +0x10, look-at at +0x20, up at +0x30); both of its branches (the normal copy and the strafe-style 0x27abc8 -> 0x8a6b4 branch) join at
+#   0x7100088e04, right before `bl 0x10f9270`, the view matrix update (x19 = follow camera, its player index = s8 at +8; x20 = the view block):
+#   the eye and look-at get the side / height offset
+midhook 0x710008e784
+# PC features (runtime games/pkp/pkp_play.cpp)
+#   Joy-Con 2 mouse mode (#367): the game's "mouse mode allowed" check 0x71002fa6ac right after it asked the pad style (w0 = style,
+#   1 = two Joy-Cons; x19 = character), its last step (w0 = the save's mouse option bit) and mouse mode turning on at the option test
+#   in 0x71002fa8b0 (w8 = the option byte): while the Mouse mode key is on, the local player counts as two Joy-Cons with the option on
+midhook 0x7100329900
+midhook 0x7100329ab0
+midhook 0x7100329afc
+#   its pointer sprite (#806): 0x7100ebf7e0 after it converted the mouse x, y to floats (s9, s8), before it places the sprite's pane
+midhook 0x7100fbae1c
+#   render resolution: the dynamic-resolution level table getters (level 30 = 1920x1080 is the docked full size) and their fallbacks,
+#   and the per-frame copy of the render-size parameters (forces the full size while the game's dynamic resolution is off)
+entryhook 0x710126fa70
+entryhook 0x710126fab0
+entryhook 0x710126fa60
+entryhook 0x710126faa0
+entryhook 0x7100247d40
+#   frame rate: the main loop's frame multiplier (dt * 60 clamped to [1, 3]); s0 = multiplier, s8 = dt at this join point
+midhook 0x7100cf0a7c
+#   frame rate: the main loop's 60 Hz Sync wait (0x710089def8): x22 = the frame period in ticks, right after the division
+midhook 0x7100958bdc
+#   frame rate: its fixed-step frame time (1 / s0, s0 = 60.0), before the division
+midhook 0x7100958cf8
+#   frame rate (#741, #743): the follow camera's target-follow factor 0x710007b024 (s0 = curve t, x1 = follow camera, s1 = dt),
+#   the airborne Y catch-up step in 0x710007b190 right before `fmul s2, s3, v2.s[1]` (s3 = step fraction, [sp] = saved dt), and
+#   the target dead-zone clamp 0x710007bca0 (s0 = horizontal, s1 = vertical, s2 = follow factor, x1 = out, x2 = prev, x3 = target,
+#   w4 = vertical on, w5 = slow horizontal, s8 = dt)
+entryhook 0x71000803a0
+inline 0x7100080a28
+entryhook 0x710008101c
+#   mouse camera: the follow camera's update (0x7100087840), right after it loaded the right stick's X (s0), x19 = the camera
+midhook 0x710008d6b0
+#   mouse camera: the same update past its scene-state check, before the turn gate (every frame the follow camera runs), x19 = the camera
+midhook 0x710008d650
+#   mouse camera: 0x7100249780 after its 120 Hz tick (0x7100249960): w0 bit 0 = run the follow placement 0x71000783c0 this frame
+midhook 0x7100266868
+#   photo camera mouse turn: the photo camera's turn function 0x710008ee4c right after it loaded the right stick's X (s10) and Y (s0);
+#   x19 = the photo camera, s8 = the frame time
+midhook 0x7100094ce8
+midhook 0x71000950ac
+#   render resolution: the render thread's pass-state replay (0x71017b69e0) right before nvnCommandBufferSetViewports: viewports as floats at
+#   sp+216, scissors as ints at sp+24, count w23 (stretches viewports sized for 1920x1080 to their render target)
+midhook 0x71018fcf38
+#   keyboard prompts: the text layout (0x7101f90ca0) calling the inline tag handler ([obj+0x108]): w1 tag type, x2 args (UTF-16), x0 layout
+midhook 0x71020d728c
+#   render resolution: the command context's SetViewport (0x71017b509c, x1 rect) and SetViewports (0x71017b5240, w1 count, x2 rects), after
+#   their prologues: rects sized for 1920x1080 on render-size targets become the target size (viewport and the 2/w, -2/h screen constants)
+midhook 0x71018fb34c
+midhook 0x71018fb4f4
+#   render resolution: the pass-state viewport recorder 0x71017c0420 (x0 = ctx + 0x10, w1 count, x2 rects; no screen constants of its own:
+#   0x71017b3000 and friends derive 2/w, -2/h from what it records): rects sized for 1920x1080 on render-size targets become the target size
+entryhook 0x71019066c0
+#   render resolution (#44): the KTGL 2D render-target create 0x7101796810 (x0 device, w1 width, w2 height, w4 format; x30 the caller).
+#   Call sites that pass a literal 1920x1080 (or a fraction of it) for a screen-relative target, among them the local-light buffer whose
+#   light volumes texelFetch the render-size G-buffer at gl_FragCoord, get the render size from a per-call-site table (pkp_play.cpp).
+#   (The terrain occlusion copy's mid hook 0x710073d824 is gone: the viewport recorder hook above already gives it the right source rect.)
+entryhook 0x71018dcab0
+#   render resolution: graphics memory for targets above 1920x1080 (pkp_gfx_heap.cpp): 0x710112ec80 calling the graphics init 0x7101793db0
+#   (x1 = sp+8, the pool config: general pool u64 at sp+0x40, render-target pool at sp+0xa0), and the memory-config callback 0x710112fae4
+#   branching on (x3 = the struct, the graphics arena size u64 at +0x48)
+midhook 0x71012754d8
+midhook 0x7101275fd8
+#   aspect ratio: the scene camera handed to the render view (0x71008cbe64, x20 = the camera), the KTGL camera's projection builder
+#   (0x7101f12114) after its prologue (x0 = the camera), the screen-layout camera (0x7101fbab60) after its prologue (x2 = int[2] size)
+midhook 0x7100986a24
+midhook 0x71020583d0
+midhook 0x7102100e38
+midhook 0x7102098d18
+#   wide text (#176): the text box settings copy 0x7101f77930 storing the character spacing (s0), divided by the widening on wide displays
+midhook 0x71020bdc70
+#   wide text (#176): the text writer style copy 0x7101f8775c after its stores (x19 = the writer; spacing at +0x38ec)
+midhook 0x71020cda50
+#   quality: the camera commit (0x71022a9f60) after it copied the staged blocks over the live fields and released the lock, x19 = the
+#   camera (pkp_quality.cpp: probe log of the quality fields)
+midhook 0x71023f3058
+#   engine TAA (pkp_taa.cpp, [pkp] game_taa): the camera block copy 0x7102123e80 before it reads the TAA enable +0x1a1c (x20 = source),
+#   and the jitter step of 0x71008b6254 before it reads +0x1a1c (x9 = the renderer's camera block)
+midhook 0x710226cd28
+midhook 0x71026bab98
+#   engine TAA probes (pkp_taa.cpp): TemporalAA3 pass slot setup and render (x0 = the pass, +0xc its switch), TemporalAA (v1) and KTSS slot setup
+entryhook 0x7101f999e8
+entryhook 0x7101f99b3c
+entryhook 0x7101f7fe04
+entryhook 0x7101f9da4c
+
+#   quality: model LOD setup (PartsLodDistance0/1 at x0+0x174/0x178, [pkp] lod_distance)
+entryhook 0x71024b7400
+entryhook 0x71024b7b2c
+entryhook 0x71024b7f00
+#   quality: LOD selection probes (pkp_quality.cpp, [pkp] quality_probe / lod_distance): placement instance LOD distance (s0) and
+#   its grid cell cull (s2 vs w0) in 0x710234fc20; the model screen-error threshold (s0) after 0x71022a0168 in 0x71023b7b60 and
+#   0x71023b8004; the model LOD select (vtable slot +0x460) and SetLodLevel 0x71008eb6e0
+midhook 0x71024966a0
+midhook 0x710249633c
+midhook 0x71024fdde8
+midhook 0x71024fe224
+entryhook 0x710250478c
+entryhook 0x71009a98a0
+#   quality: placed-object LOD switch in 0x71009b2140 ([pkp] lod_distance): s10 = squared switch distance x FOV factor before the
+#   compare with s8, and s0 = the squared switch distance handed to the batch update 0x71009b39c0
+midhook 0x71009b25c0
+midhook 0x71009b2428
+#   job workers' idle spin governor (core/pkp_job_spin.cpp, phones): the head of a worker's scan, x25 = the job system
+midhook 0x7102135bb4
+#   the same governor: a class's re-check after its queue was found empty (the scan's inner loop)
+midhook 0x7102135cc0
+#   the same governor: the waiting-job bitmap's pass, which loops back to itself while its class bit is set again
+midhook 0x7102135dec
+#   the parallel job pool (core/pkp_job_pool.cpp, phones): the wait for its workers and the start of its jobs, x0 = the pool
+entryhook 0x7101284d40
+entryhook 0x7101284de0
+#   menu mouse: every screen-layout pane class's draw (vtable slot +0x2b0) at its flag store `str wN, [x0, #0x104]` (pane in x0; x21 in
+#   0x7101f77fe0), the layouts drawn this frame (pkp_menu.cpp kDrawSites)
+midhook 0x71020a0f0c
+midhook 0x71020a150c
+midhook 0x71020a9334
+midhook 0x71020aa548
+midhook 0x71020b02c8
+midhook 0x71020b0b64
+midhook 0x71020bc408
+midhook 0x71020bc854
+midhook 0x71020be2d0
+midhook 0x71020be3c4
+midhook 0x71020c0ccc
+midhook 0x71020c60e8
+#   loading screen backdrop: the pane quad's half-size and local centre, just before vertex emission (pkp_loading_backdrop.cpp)
+midhook 0x71020dee38
+#   Link Play "Interact everywhere" (pkp_linkplay.cpp, [pkp] link_interact_everywhere): the permission-mask builder 0x71000b0f60, story-area
+#   online block at `movk x13, #1, lsl #32` (x13 = the pattern's bits 0-31, x22 = the session's Spectator flag)
+midhook 0x71000ba810
+#   Seamless co-op (pkp_coop.cpp, [pkp] coop; hooked only in a co-op launch). The shared story: the mask builder's `mov x19, x0` (it
+#   starts) and its online pattern (above, shared with Interact everywhere); the talk start 0x7100348880, the instruction right after
+#   its talk event call returns in its helper 0x710051d054 (w19 bit 0 clear: "no talk after all") and the end of a talk's event chain 0x710047bd00; the setters of a story quest's state (m_story,
+#   id, state) and flag (m_story, id, bool); one effect command of a completed quest; event-script commands 0x44
+#   (the name entry) and 0xbea (items); the wild-creature appearance 0x71001240dc (script command 0xc1e, quest effect 0x33)
+midhook 0x71000ba754
+entryhook 0x7100348880
+midhook 0x710051d0e0
+entryhook 0x71004cdee0
+#   the talk handler 0x71004c024c at `orr w8, w25, w0` (w0 = IsHost's answer): a member takes the host's path, not the visitor's stub
+#   (pkp_coop_talk.cpp; lifted since the retired Story co-op, so no new lift)
+midhook 0x7100520d58
+entryhook 0x71006474e0
+entryhook 0x7100647680
+entryhook 0x710012adb4
+entryhook 0x7100134f28
+entryhook 0x7100489620
+entryhook 0x710013ea14
+#   Seamless co-op, the story flags (pkp_coop_story_flags.cpp): contents action 0xbbd 0x710012c46c (x0 = its words: u8 the flag at
+#   +4, u32 1 to set at +8; reached only through the contents action table)
+entryhook 0x710013e73c
+#   Seamless co-op, catch-up (pkp_coop_catchup.cpp): the item of a character's reward list 0x71003bcbc0 (comp, &u16 item, &u16 count;
+#   only called through the reward command table 0x7103485400)
+entryhook 0x71003f9ba0
+#   Seamless co-op, the story lines (pkp_coop_story.cpp): step action 6 0x710010c270 (the town register and house arrival; no direct
+#   callers, row 6 of the step-action table 0x710322d658 that 0x710010afc0 calls through)
+entryhook 0x710011a19c
+#   Seamless co-op, the abilities (pkp_coop_abilities.cpp): script command 0x710012c35c (x0 = its words: +4 u32 the id, +8 u32 1 sets /
+#   2 clears; a member's is asked of the authority) and the story-line step actions 0x710010c0d0 (record *(x1 + 8): +4 the id, +6
+#   value 0 clears) and 0x710010c33c (row 8 of the step-action table 0x710322d658: the next id of a tier ladder); a member's write
+#   is held over the group record
+entryhook 0x710013e62c
+entryhook 0x7100119fb8
+entryhook 0x710011a268
+#   Seamless co-op, the requests (pkp_coop_requests.cpp): the bind gate of the unique request manager ("can this creature have requests
+#   here", the only caller 0x710061d068), which refuses every visitor
+entryhook 0x7100122d5c
+#   Seamless co-op, the requests (pkp_coop_outcomes.cpp): in a unique request's completion step 0x7100618304, the `cbz x0` before its
+#   town goal +1 (x0 = the challenge manager, x19 = the request's slot), and the friendship it adds 0x7100619410 (its two calls there
+#   return to 0x7100618710 / 0x7100618758)
+midhook 0x71006906ec
+entryhook 0x7100691f54
+#   The same completion step run by the authority for a member's hand-in (B-L14, co-op robustness R12y): the `cbz w8` before its UI
+#   trigger (w8 = GM+0x12; w8 = 0 skips it) and the `cmp w9, #1` of its follow-up offer (w9 = 2 skips the talk)
+midhook 0x7100690c4c
+midhook 0x71006920d8
+#   Seamless co-op, the requests (pkp_coop_requests.cpp): in a general request's completion 0x71006218e0, the `cbz x0` before its town
+#   goal +1 0x7100618b00 (x0 = the challenge manager, w21 = the replay flag)
+midhook 0x710069ae68
+#   Seamless co-op, the session: the title screen's result getter (pkp_coop_title.cpp), the simulation step, the five trip filers, the
+#   drop check, error 3103 (reserved: no handler yet), the PC's Link Play screen and the pause menu (pkp_coop_doors.cpp). The stage-entry
+#   initialiser 0xb0d74 is the journal's only (pkp_journal_travel.cpp): co-op never skips it
+entryhook 0x7100b6b53c
+entryhook 0x710024c9d0
+entryhook 0x71000c799c
+entryhook 0x71000c81cc
+entryhook 0x71000c8290
+entryhook 0x71005acc40
+entryhook 0x71000c8b70
+entryhook 0x71000c6fd4
+entryhook 0x71000ba534
+entryhook 0x71005abb18
+entryhook 0x710102563c
+entryhook 0x71010d2340
+#   Seamless co-op, group travel (pkp_coop_travel.cpp): the area-move filer by destination index (event callbacks 0x52 / 0x53, a
+#   travel object's step 0x71007cbc88), the moves that run no poll of their own; and the tail calls of event callbacks 0x52 (0x710049ba2c,
+#   `b 0x71000bda20` at 0x710049bad8) and 0x53 (0x710049badc, at 0x710049bb54), which name the move's source for the filer's entry
+entryhook 0x71000c7f80
+midhook 0x71004f12d8
+midhook 0x71004f1354
+#   the poll start 0x7100539408 (x0 poll, w1 kind, x2 &target; StartPoll's only opener): in a group the area poll (kind 1)
+#   opens no game poll, its script is held for the group's own vote (pkp_coop_vote.cpp)
+entryhook 0x710059dba8
+#   the poll's end 0x71005820bc (a game poll's result, every process) and the solo result 0x710046a788 of a poll that did not
+#   open (why it did not; pkp_coop_polls.cpp, kinds 2..5)
+entryhook 0x71005e9250
+entryhook 0x71004baea8
+#   Seamless co-op, the area entry (pkp_coop_entry.cpp): the stage play start 0x71000b4240 (x0 = the game state), loader state 0x13:
+#   game thread, once per stage entry on every process, after the loads and before the first contents tick. Also hooks the trip
+#   act step 0x71000bcde0, declared below with the journal's travel watchers
+entryhook 0x71000bdb40
+#   Seamless co-op, the group record (pkp_coop_group.cpp): loader state 0xc's step 0x71000b2874 (game thread, after the CMNDAT read,
+#   before the stage start), where the authority applies its record
+entryhook 0x71000bc0b4
+#   Seamless co-op, the save: the three save writers (the journal logs them): the save request 0x7100241324, where co-op stage mode's
+#   authority copies its Cloud fields into its own records (pkp_coop_stage.cpp); 0x7100245200 and 0x71005a8a34 reserved (no handler yet)
+entryhook 0x710025d82c
+entryhook 0x7100261710
+entryhook 0x7100611034
+#   Seamless co-op, the arrival event (pkp_coop_stage.cpp, #1200): the stage loader's `mov w3, #-1` at 0x710024319c, just before
+#   `bl 0x71002400e0` starts the event w1 = 0x1084 / 0x1085 (online area move); w1 = 0 there starts none
+midhook 0x710025f6bc
+#   Seamless co-op, member bags (pkp_coop_bag.cpp): in the join sync's bag piece 0x71005727c0, the host's (writer's) `ldr x0, [x19, #8]`
+#   right before it writes the found flag [x29 + 0x1c]; cleared there, the joiner keeps its own bag
+midhook 0x71005d9134
+#   Seamless co-op, the bag records (pkp_coop_bags.cpp, pkp_coop_bag.cpp): the host's fill of a joining visitor's working copy of its
+#   bag from the host's per-user table 0x7100575644 (member index; only caller the join step 0x7100542994, state 3 -> 4), the stage
+#   load's clear of the online bag 0x71005afee0, the stage load's and the GameShare end's move of the bag into the PC 0x71005affe0 /
+#   0x71005b0d60 (common block), the host's Cloud Island bag from that table 0x71005b0a60 and its pre-save store into it 0x71005af6a0
+entryhook 0x71005dc304
+entryhook 0x7100618c60
+entryhook 0x7100618d60
+entryhook 0x7100619aa0
+entryhook 0x71006197a0
+entryhook 0x7100618420
+#   and in the member's handler of the host's request answers 0x7100226280, the `cbz x0` after the bag selector 0x71002ecc04 in five
+#   refused-request bag resets (kinds 0xb, 0xf, 0x1a, 0x1d, 0x1f; kind 0x1e keeps the game's reset, see the stand trade below)
+midhook 0x7100242900
+midhook 0x7100242f58
+midhook 0x71002442f8
+#   and the sixth of the family, kind 0x19 (the container close's release): the `cbz x0` after the bag selector in 0x710022a0e0's
+#   refusal path (RE-Q14-Q16-Q23.md Q16: the bag selector's seven callers in the reply are kinds 0xb, 0xf, 0x19, 0x1a, 0x1d, 0x1e, 0x1f)
+midhook 0x7100244178
+#   and the host's stand trade 0x7100223760 (sender, request; kind 0x1e from the dispatch 0x7100216860): the member's working copy of
+#   its bag is set to the bag before the trade (pkp_coop_bags.cpp)
+entryhook 0x710023c3a0
+#   Seamless co-op, the shops (pkp_coop_purchases.cpp): a purchase's give 0x7100e889f8 (the shop's buy 0x7100e88868 tail-calls it; on a
+#   visitor the host's answer to its buy, 0x7100226280, calls it), and "this shop row is for offline play only" 0x7100e87260 (the bag
+#   upgrades; its callers, the listing tests 0x7100e86494 / 0x7100e87424, hide such rows whenever the game is online)
+entryhook 0x7100f7e278
+#   The same shops: a kit's placement 0x710078b740 reads the local player's cell with 0x7100084f64 and keeps it at x29 + 0x18 (u32) /
+#   + 0x1c (u16); this midhook is the `ldrh w9, [x29, #0x1c]` right after it (B-S06: the host's replay of a member's kit writes the
+#   buyer's cell there, so the kit goes next to its buyer)
+midhook 0x7100817dc8
+entryhook 0x7100f7cae0
+#   and the PC menu's "a visitor may open the shop" test 0x7100e8d428 (only caller the PC menu's tile test 0x7100eff7a0, entry 0)
+entryhook 0x7100f82e80
+#   Seamless co-op, the shared shop stock (pkp_coop_stock.cpp): the stock get 0x7100646864 and set 0x7100646ae8 (declared under
+#   journal services) and the daily lineup restock 0x7100632380 (CM; callers 0x710062fbb4, 0x710062fd3c, 0x710062fe48)
+entryhook 0x71006abaa0
+#   Seamless co-op, the PC menu's locks (pkp_coop_pclock.cpp): the contents' kind-28 notice 0x71001364f4 (SC, u8; only callers the
+#   PC's Shop pane 0x7100f0f9d4 and challenges pane 0x7100f056fc)
+entryhook 0x7100148c3c
+#   Seamless co-op, Life Coins (pkp_coop_money.cpp): the coins of a claimed challenge 0x7100637480 (CM, id); its callers are the PC's
+#   claim 0x7100645c90 (not on a visitor) and, on a visitor, the host's goal update 0x71006355c0
+entryhook 0x71006b1540
+#   Seamless co-op, the discoveries (pkp_coop_discovery.cpp): the "registered in the Pokédex" scene 0x71003b9060 (slot, &actor id; the
+#   talk-end registration 0x71003b88b4 calls it) and the "new habitat" scene 0x710045f2a0 (slot, habitat, placed habitat, flag; the
+#   habitat build 0x7100957588 and 0x71009598c0 call it)
+entryhook 0x71003f5e60
+entryhook 0x71004add60
+#   Seamless co-op, held story events (pkp_coop_held.cpp): the visitor's "every Link Play request answered" test 0x7100313418, which
+#   the event queue's ready test 0x7100479c60 asks for events with flag bit 22
+entryhook 0x7100343244
+#   Seamless co-op, Link Play's request queue (pkp_coop_linkqueue.cpp): the talk-end record's send 0x71002159c0 (q, record, entries; one
+#   caller, the talk-end walk 0x7100480b60) and the visitor's queue reset at session start 0x7100214954 (q = world +0x9218378; only
+#   caller 0x7100534c74)
+entryhook 0x710022d700
+entryhook 0x710022c698
+#   Seamless co-op, the placement notice (pkp_coop_placement.cpp): the "object placed" notice to the contents 0x710013596c (scheduler,
+#   object, x, y, z, dir; the placement 0x7100593120 calls it right after 0x7100594da0, which on a visitor only sends the placement to
+#   the host)
+entryhook 0x7100147fec
+#   Seamless co-op, area gates (pkp_coop_unlocks.cpp): in the gate record's setter 0x71005c059c (w0 gate id; only caller the door's
+#   record 0x71007b1040, for the gate and its paired gate), the `tbnz w0, #0` after IsOnline 0x71000207b0 that skips the write in a
+#   session (w20 the id, already tested < 0x20)
+midhook 0x7100629eb4
+#   Seamless co-op, the cleaning count (pkp_coop_requests.cpp): the `tbz w0, #0` after IsOnline 0x71000207b0 in the count's writers
+#   0x71006520e0 and 0x7100652880 (save root +0x4a4401, unique request type 0x2c); online the count needs game state +0x11 bit 0
+midhook 0x71006cd56c
+midhook 0x71006cdbc0
+#   Seamless co-op, contents scenes (pkp_coop_contents.cpp): a content record's "play scene" command 0x710012b544 (cmd; scene u16 at
+#   cmd +4), which queues the scene through 0x71002e6ce0 and does not see the queue refuse it
+entryhook 0x710013d808
+#   Seamless co-op, a gate a content refused (pkp_coop_travel.cpp): the refusal scenes above, then the group's poll; also hooks the
+#   gate press 0x71007b0420 (declared with journal travel below) and the chain end 0x710047bd00 (declared above)
+#   Seamless co-op, the role answers (pkp_coop_role.cpp): one midhook per row of runtime/games/pkp/core/pkp_coop_role_table.inc, at the
+#   instruction after a `bl` to IsVisitor 0x71000376c4 or IsHost 0x71000a40bc (the getters themselves are not hooked: a thousand and more
+#   call sites each, many every frame), or at the `tbz / tbnz` of an inline read of the session bits (GM+0x90); ascending. Rows
+#   declared in other blocks: 0x710047720c / 0x7100477264 (event setup), 0x71004c06d8 (talk kind), 0x7100643938 (the
+#   "buy items" challenge count, below with the challenges)
+midhook 0x7100017200
+midhook 0x71000172d4
+midhook 0x7100033cd4
+midhook 0x7100036f0c
+midhook 0x7100042310
+midhook 0x71000423a0
+midhook 0x7100042464
+midhook 0x710004a97c
+midhook 0x710004b3f8
+midhook 0x710004b648
+midhook 0x710004d000
+midhook 0x710004d098
+midhook 0x710004d110
+midhook 0x710004d184
+midhook 0x710004d440
+midhook 0x710004d894
+midhook 0x710004da50
+midhook 0x710004da80
+midhook 0x710004dc0c
+midhook 0x7100054cb4
+midhook 0x7100055204
+midhook 0x71000565dc
+midhook 0x7100122b8c
+#   the visitor tests of the notice posters 0x71001355ec, 0x7100135ed8, 0x71001363dc (a member's own notices, slice R14)
+midhook 0x7100147cb0
+midhook 0x71001485a8
+midhook 0x7100148aa0
+midhook 0x710014cfb4
+midhook 0x710014d074
+midhook 0x710014d134
+midhook 0x710014d378
+midhook 0x710014d3e8
+midhook 0x710014d688
+midhook 0x710014d7c0
+midhook 0x710014dad4
+midhook 0x7100207884
+midhook 0x71002c7260
+#   the talk event step 0x7100481e2c's friendship gain gate (`tbnz w0, #0` after IsHost at 0x7100482214): a member skips the +0x178 test
+midhook 0x71004d4f58
+midhook 0x71004f7550
+midhook 0x7100520a64
+midhook 0x71006aa6cc
+midhook 0x71006b8670
+midhook 0x71007e14b4
+#   the room entry 0x71007b25a0 / exit 0x71007b3ca0 and the room sequences 0x710095a608 / 0x710095b258 (#1220: a member enters and
+#   leaves a house / the Center locally, no AccessRoom round trip)
+midhook 0x710083fb74
+midhook 0x7100841290
+midhook 0x710088ff6c
+midhook 0x71008906f0
+midhook 0x7100890bf8
+midhook 0x7100891558
+midhook 0x710089197c
+midhook 0x71008919a0
+midhook 0x71008b56a8
+midhook 0x71008b76b0
+midhook 0x71008b76d0
+midhook 0x7100a1b6b0
+midhook 0x7100a24ad8
+midhook 0x7100a24e04
+midhook 0x7100a253f4
+midhook 0x7100a257e4
+midhook 0x7100a53aac
+midhook 0x7100b9b358
+midhook 0x7100b9ebbc
+midhook 0x7100f7b68c
+midhook 0x7100f7bda0
+midhook 0x71010c1c80
+midhook 0x71010c38e0
+midhook 0x71010d4034
+midhook 0x71010df168
+midhook 0x71010df9ec
+midhook 0x71010dfa6c
+#   ---- end of the role answers ----
+#   Seamless co-op, the party answers (pkp_coop_party_answers.cpp): one line per row of pkp_coop_party_table.inc, ascending. An
+#   entry hook per fact row (a condition handler that checks one player for what the party has), a midhook per off row (the
+#   instruction after the `bl` whose result decides a refusal a session does not have, or after the `bl` that counted an item in
+#   this player's bag: quest condition 0x11 at 0x710011d118, contents conditions 0x7da / 0x7e4 at 0x7100126e44 / 0x7100126f58,
+#   the request checker's two counts for request type 0xd at 0x7100614028 / 0x7100614560; the count of items by category, contents
+#   condition 0x7e5: a midhook on the `bl 0x71006161e0` at 0x7100127038 and one after it at 0x710012703c), an entry hook per predicate row (the
+#   game's own-creature test 0x7100284ef4: x0 the creature's component, x30 the caller), a midhook per leader row (the compare
+#   of a creature's leader with this player in the move-in talk option, 0x71004dbcbc: w8 the leader, w9 this player), a midhook per
+#   where row (after the `bl 0x7100117838` that wrote this player's cell: quest condition 5 at 0x710011cdec, contents condition
+#   0xbb8 at 0x7100129d54), and the authority's "where the players are" leaves: the near predicate 0x71001106f0 (w0 the data id,
+#   s0 the radius, x30 the caller) and the condition handlers 0x71001280b4 (0xa41) and 0x7100128aa4 (0xb62)
+entryhook 0x710011ed94
+midhook 0x710012cb2c
+midhook 0x710012ce5c
+midhook 0x7100138f64
+midhook 0x7100139078
+midhook 0x7100139158
+midhook 0x710013915c
+entryhook 0x7100139620
+entryhook 0x7100139700
+entryhook 0x710013a334
+entryhook 0x710013ad6c
+midhook 0x710013c018
+entryhook 0x71002ac158
+midhook 0x71004f03d0
+midhook 0x71004f0d84
+midhook 0x710053dccc
+midhook 0x710068b0a8
+midhook 0x710068b778
+midhook 0x710083deb8
+midhook 0x710083def8
+midhook 0x710083e1ec
+midhook 0x7100859f4c
+midhook 0x710085a080
+midhook 0x710085a3a8
+midhook 0x71010d319c
+#   ---- end of the party answers ----
+#   Seamless co-op, the party identity (pkp_coop_party_self.cpp): one line per row of pkp_coop_party_self_table.inc, ascending. A
+#   midhook on each compare of a world stamp with this player's user id (the request list's own-creature test 0x71002ce468, the
+#   creature AI's reaction compares 0x710031e7a0 / 0x710031ea14 / 0x710031f210 / 0x710031f240, the job user compares 0x71004c5fe4 /
+#   0x71004c8aac, the ring list builder 0x71004ea630, the request owner gate 0x7100613d94: x9 the request row), and an entry hook
+#   on the own-creature test with a passed id 0x7100332c80 (x0 the creature's component, x1 &the id, x30 the caller)
+midhook 0x71002fa230
+midhook 0x710034fc20
+midhook 0x710034fe94
+midhook 0x7100350690
+midhook 0x71003506c0
+entryhook 0x71002e3004
+midhook 0x7100526efc
+midhook 0x710052986c
+midhook 0x710054d110
+midhook 0x710068ade8
+#   ---- end of the party identity ----
+#   Seamless co-op, creature jobs (pkp_coop_jobs.cpp): in the item-making tick 0x71003b38f0, the `tbz w0, #0` after the actor's
+#   IsMine (vt+0x478) that returns when another member holds the creature (x19 = the job component)
+midhook 0x71003f0718
+#   Seamless co-op, friendship (pkp_coop_friendship.cpp): every friendship gain with a creature 0x71003a89fc (comp, amount, flag), in
+#   script callback slot 175 0x71004ab268 the `tbz w0, #0` after the Cloud Island test before its friend record flag +0x17a (w19 the
+#   chara), and in the name tag's friendship test 0x71003b7bd8 the `tbz w0, #0` after the Cloud Island test that returns false on a
+#   visitor
+entryhook 0x71003dfb74
+midhook 0x7100501278
+midhook 0x71003f4a30
+#   Seamless co-op, challenges (pkp_coop_money.cpp, and a role row of pkp_coop_role_table.inc): in the PC's claim 0x7100645c90, the
+#   `tbnz w0, #0` after the visitor test 0x71000376c4 that skips the coins 0x7100637480 on a visitor; in the "buy items" count
+#   0x71006438c0 (callers the shop's buy 0x7100e88868 and the host's request case 0x710021f38c), the `tbnz w0, #0` after the same test
+#   that returns before the pending add
+midhook 0x71006bff38
+midhook 0x71006bdb58
+#   Seamless co-op, creature events (pkp_coop_feed.cpp): the "fed" notice 0x7100136548 (SC, &actor id, item; only caller the field
+#   feed 0x7100597820, held-item command kind 9's execute)
+entryhook 0x7100148c90
+#   only caller the A press 0x710031347c after a claimed talk), declared below under journal roles
+#   Seamless co-op, gimmick ownership (pkp_coop_owner.cpp): the `tbz w0, #0` after a gimmick use posts its press to the contents
+#   (0x7100765b54, or 0x71007659c8 that returns its answer), whose false (a content took it) returns without giving the object back, in class 0x32688e0 0x71007c0be0, 0x3265b20
+#   0x710079cf40, 0x327a3b8 0x7100848860, 0x3265668 0x710079aa80 and 0x326dc98's use 0x71007e77a4 (x19 = the gimmick)
+midhook 0x710084eb20
+midhook 0x710082a3ec
+midhook 0x71008fb130
+midhook 0x7100827ddc
+midhook 0x71008775b4
+#   and the same `tbz w0, #0` in class 0x3268000 0x71007b9460 and its deferred use 0x71007b7860, 0x32762f8 0x710082b4e0,
+#   0x326d7e0 0x71007e3fa0, 0x3271340 0x7100808640, 0x3278b08 0x710083ca20 and the 0x327cf68 classes' use 0x710085e600 (x19 = the gimmick)
+midhook 0x7100847044
+midhook 0x71008455d8
+midhook 0x71008c46f0
+midhook 0x7100874340
+midhook 0x710089c84c
+midhook 0x71008ef1d4
+midhook 0x7100918a9c
+#   Not hooked now (the retired Story co-op's sites, kept so a co-op part that needs one does not need another lift): talk conditions
+#   0x19 (`mov w8, #1` after IsOnline) and 0x60 (`tbnz w0, #0` after IsOnline), and condition 0x22, the one instruction `b IsOnline`;
+#   the quest pump 0x710011b600 at `tbz w0, #0` after the flag read; the pickup 0x71009cdba0 and the removal 0x71009cb680 of an item
+#   lying in the world; in the request handler 0x7100222a20, `bl 0x71009cb680` and the end of its memory-piece branch
+midhook 0x7100530c10
+midhook 0x7100535614
+entryhook 0x71005312dc
+midhook 0x710012b364
+entryhook 0x7100aac460
+entryhook 0x7100aa9f40
+midhook 0x710023b930
+midhook 0x710023b7e0
+#   Link Play, no Dream Island trip from a story area (pkp_link_trips.cpp): the poll's "this player goes" byte in w9, between its load
+#   and its `cbz`, in the three event callbacks 0x710049cc40, 0x710049d040, 0x710049d7c0; and the request for the island
+midhook 0x71004f24c4
+midhook 0x71004f2b38
+midhook 0x71004f3254
+entryhook 0x7100a6fc4c
+#   Link Play, the host's story dig spots (pkp_link_digspots.cpp): the dig-spot manager's frame 0x710097d184, at `bl 0x710097d660`
+#   (the glows' refresh; x0 = the manager)
+midhook 0x7100a47404
+# general value tween f_7100e51624: the frame counter steps by (u32)(multiplier + 0.5) once per frame (fadd s0, s0, s1 before the
+# fcvtzu), which is 0 above 120 fps with the frame-time fix; one site per counter (+0xc, +0x14). pkp_play.cpp hook_tween_step
+# replaces the step with whole 60 Hz frames.
+midhook 0x7100f45c28
+midhook 0x7100f45c90
+midhook 0x7100f45cdc
+midhook 0x7100f45d28
+#   In-game Options (pkp_options.cpp, [pkp] options_menu): the screen's open, commit, value store and tab change; option get/set; a choice row's
+#   value names; after a row's value widget (x19 = the row) and a slider's number; the description text; and in the tab bar: the list size, the
+#   list fill, the layout for the tab count, the icons and the title
+entryhook 0x710111fae8
+entryhook 0x71011227e0
+entryhook 0x7101125100
+entryhook 0x710112773c
+entryhook 0x7101127924
+entryhook 0x7100f7713c
+entryhook 0x7101129780
+inline 0x7101124a74
+inline 0x7101128c54
+entryhook 0x7100fb5100
+inline 0x710112c500
+inline 0x710112ce14
+inline 0x710112ce3c
+inline 0x710112cebc
+# Options slot ids past the game's on 3.0.0 (pkp_options_ids.cpp): the value vector's and the row list's id walks, the redraw's and the
+# row widget's id tests
+inline 0x7101120240
+inline 0x7101120620
+inline 0x7101120b38
+inline 0x7101125a08
+entryhook 0x7100fa9780
+#   Title screen (pkp_title.cpp, [pkp] title_quit) and inventory sort (pkp_sort.cpp, [pkp] inventory_sort), one hook each on the same two
+#   sites (the runtime runs both; each returns 0 and acts only on its own set / key guide row): the key guide widget takes a set (x0 widget,
+#   w1 set; the title's 152 gets a Quit Game guide), and the end of a key guide part's fill (x19 part, x21 its table row, w20 text slot; the
+#   caller's widget at [x29 + 0x38]): the Quit Game text; the Sort button's icon and the part's layout for the menu pointer
+entryhook 0x7100fc11c0
+inline 0x7100fc1d94
+#   Inventory sort (pkp_sort.cpp, [pkp] inventory_sort / inventory_autosort): the bag / container screen's per-frame virtual (x0 = the screen,
+#   UI class 0x8d): Y sorts the panel under the cursor and refreshes the panels; the key guide widget's layout pass (x0 widget: the browsing
+#   set's "Hold to Sort" entry becomes "Sort"); with the two shared sites above
+entryhook 0x71011081f8
+entryhook 0x7100fc0880
+#   Storage box tabs (pkp_box_tabs.cpp, [pkp] box_tabs): page-selector request, open-container removal lookup, cabinet allocator and the
+#   bulk transfer after the Store All / Retrieve All dialog (it goes over every tab), the container grid's rebuild (a tab crossing switches
+#   the id there), the count behind "already stored here", the move of one stack and the sort of one panel (all over the whole box), and
+#   which panel L / R page. The bag / container screen's frame is shared with inventory sort above.
+entryhook 0x7100f8dd00
+entryhook 0x7101109c3c
+entryhook 0x7100801220
+entryhook 0x7101110380
+entryhook 0x7101107b54
+entryhook 0x7100f659d4
+entryhook 0x710110bf90
+entryhook 0x7100f64ad0
+entryhook 0x710110868c
+#   Crafting search (pkp_craft.cpp, [pkp] craft_search): the crafting screen's per-frame virtual (x0 = the screen, UI class 0xe3): Y or a click
+#   on the Search key guide asks for a word on the game's keyboard and refills the recipe grid; its open virtual (x0 = the screen: the search
+#   ends when the screen opens); in the grid fill 0x7100ef0b80, after the recipe ids come from 0x7100e634e0 (u16 ids at [sp + 8], count at
+#   [sp + 0x10], w21 tab, w20 station kind): the ids whose result item name does not hold the word are dropped
+entryhook 0x7100fe84e0
+entryhook 0x7100fe6c94
+inline 0x7100fecab8
+# the time of day as text (hour w0, minute w1, out x2): [tweaks] clock_format (pkp_options.cpp)
+entryhook 0x7100fa44f8
+# the cross key guide (pkp_cross_guide.cpp): the prompt beside the player, a face button with the other three around it. Where its widget
+# stores the set it shows (w8: 0 none, 1 A, 2 Y, 3 X; x19 the widget), in the two functions that fill it (0x7100e77900, 0x7100e77dc0):
+# the set follows where the button sits on the player's pad
+inline 0x7100f6c670
+inline 0x7100f6cd04
+
+# ==== the journal's watchers (runtime/games/pkp/core/pkp_journal_*.cpp): read-only hooks; each site is checked on its own ====
+
+# ---- journal events (pkp_journal_events.cpp) ----
+#   Also hooks co-op's 0x710012b544 (play scene) and 0x710047bd00 (chain end), declared above.
+# the event queue's enqueue (x0 queue, w1 slot, x2 record): every talk / scene / event offer, its refusal reason computed at entry
+entryhook 0x71004ac100
+# a contents script record leaves its trigger list (x0 list, x1 record, w2): a one-shot record is gone for good
+entryhook 0x7100145560
+# the contents notifier (x0 scheduler, x1 list, w2, w3): the notice kind at scheduler +0x11aae0 and its payload
+entryhook 0x7100147a20
+# the contents condition evaluator's default case (`ldr w8, [x19]`, x20 = the condition's words): a kind it has no case for
+midhook 0x7100137f94
+#   Seamless co-op, a record the authority runs for a member's notice (pkp_coop_behalf.cpp, pkp_coop_feed.cpp): the scheduler's run
+#   queue insert 0x71001350c0 (x1 the run slot), a queued record's run 0x7100131200 (x0 the run slot), and the content actions on
+#   the acting player besides play scene: the warps 0x710012af00 / 0x710012b108 and the push 0x710012dbb8
+entryhook 0x7100147740
+entryhook 0x7100143860
+entryhook 0x710013d1c0
+entryhook 0x710013d3c8
+entryhook 0x71001401cc
+#   Seamless co-op, a member does not step its quests (pkp_coop_memberhold.cpp): the quest pump 0x710011b600 (x0 the quest lists)
+#   and the flagged quests' walk of list C 0x7100119f60 (x0 the quest lists; calls 0x71000b2b78, 0x710011b628). (The content
+#   matcher 0x7100133020 and the contents arm 0x710011a2c0 run on a member since slice R14: the record claims decide.)
+entryhook 0x710012b2c0
+entryhook 0x71001299e0
+# event runner state 4 (x0 runner): the end writes of an event (played bit, rows, story bus, notices)
+entryhook 0x71004d05c0
+# ---- end of journal events ----
+
+# ---- journal talk (pkp_journal_talk.cpp) ----
+# 0x71003180e0, 0x71003181cc, 0x71004c06d8, 0x710047bd00 and the conditions 0x71004cfe20 / 0x71004d4860 / 0x71004d04fc are declared above
+# condition set of a candidate talk row (0x4c8ba0's candidates): entry (w1 slot, w2 set id, x3 &actor id)
+entryhook 0x710052cf68
+# its first ldrb w11, [x9, #0xc] (x9 the set record, w10 the key byte)
+midhook 0x710052d040
+# its cmp w21, #0 after cond B (w21 cond A, w0 cond B)
+midhook 0x710052d93c
+# its cmp w21, #0 before the return (w21 the set's result)
+midhook 0x710052d948
+# condition set read by the selector stage 0x4be0a4: entry (w1 slot, w2 set id, x3 &actor id)
+entryhook 0x710052e2d8
+# its first ldrb w11, [x9, #0x13] (x9 the set record, w10 the key byte)
+midhook 0x710052e3b0
+# its cmp w21, #0 after cond B
+midhook 0x710052ecac
+# its cmp w21, #0 before the return
+midhook 0x710052ecb8
+# talk selector stage 2: after each condition call (w19 the id - 1, w0 the result)
+midhook 0x71005256e0
+# ---- end of journal talk ----
+
+# ---- journal roles (pkp_journal_roles.cpp) ----
+# shop buy: `tbnz w0` on IsVisitor's answer, the bought bit skipped on a visitor
+midhook 0x7100f7e22c
+# area-visit writer: returns at once on a visitor
+entryhook 0x71006a8ee0
+# house arrival (w0 character): refused on a visitor
+entryhook 0x7100a974b0
+# create NPC: a visitor sends RequestCreateNPC instead
+entryhook 0x71002ec940
+# spawn character: a visitor sends a create message instead
+entryhook 0x71002ed340
+# party NPC: a visitor sends RequestPartyNPC instead
+entryhook 0x71006d4da8
+# party invite (mgr, &leader id, &creature id): a visitor sends the join instead
+entryhook 0x71006d3220
+# the story's attach (mgr, &leader id, &creature id, flag): to this process's own player
+entryhook 0x71006d4aa0
+# general progress type 3: returns on a visitor before counting
+entryhook 0x71006a4ac0
+# general progress type 9: returns on a visitor before counting
+entryhook 0x71006a4e0c
+# general progress type 0x2d: returns on a visitor before counting
+entryhook 0x71006a553c
+# contents feed (GM+0xd8, &actor id): skipped on a visitor
+entryhook 0x7100147c6c
+# ---- end of journal roles ----
+
+# ---- journal quests (pkp_journal_quests.cpp) ----
+#   also hooks 0x71005d865c, 0x71005d8774, 0x710011b214 (entry) and 0x710011b6a4 (mid), declared above for co-op
+#   a story line's step actions 0x710010afc0 (x0 the bus entry, +0 the line; callers 0x710010aaa8 line start, 0x710010b580 step advance)
+entryhook 0x7100118f00
+#   the story bus told a scene ended 0x710010d260 (bus GM+0xd0, w1 scene; caller runner state 4 0x710047e140)
+entryhook 0x710011b900
+#   a closed quest's follow-ups into list C 0x710011c220 (QL, w1 the closed quest; caller the pump 0x710011b600)
+entryhook 0x710012bf60
+#   the story update 0x71000ba660's "slot 0 is busy" test, `tbnz w0, #0, 0x71000ba764` right after `bl 0x71001186ec` (w0 = 0):
+#   set, the quest pump 0x710011b600 is skipped this frame
+midhook 0x71000c4728
+# ---- end of journal quests ----
+
+# ---- journal items (pkp_journal_items.cpp) ----
+#   No line of its own: every site it watches is declared above (no duplicate lines). The bag / container screen frame 0x7100feee78 and
+#   the cabinet allocator 0x7100776540 (box tabs), the world item pickup 0x71009cdba0 and removal 0x71009cb680 (the retired sites),
+#   the reward list give 0x71003bcbc0 and script give 0x710012c734 (co-op catch-up), the join bag piece midhook 0x71005728b4 (co-op bag)
+# ---- end of journal items ----
+
+# ---- journal interact (pkp_journal_interact.cpp) ----
+# the player's interaction claim: the call of the object's interaction handler (vtable slot 5, kind 4)
+midhook 0x7100343eb0
+# ---- end of journal interact ----
+
+# ---- journal travel (pkp_journal_travel.cpp) ----
+# area-move filer by stage
+entryhook 0x71000c7ae0
+# StageMove sender
+entryhook 0x71000c7dac
+# trip act step (fills the trip request)
+entryhook 0x71000c7320
+# trip manager: submit a sequence
+entryhook 0x7101281800
+# trip manager: submit a sequence with a parameter
+entryhook 0x7101281830
+# stage loader sequence entry
+entryhook 0x710025de70
+# self-disconnect funnel
+entryhook 0x710059baa8
+# fade out
+entryhook 0x7100b842c4
+# fade in
+entryhook 0x7100b84034
+# map move end (event callback 0x7b)
+entryhook 0x710050fa78
+# map poll result (event callback 0x7c)
+entryhook 0x71004f9b20
+# area gates (AREA-GATE-RE): door interact, open test, rank test, gate record, opening event, gate entry
+entryhook 0x710083d900
+entryhook 0x710083e400
+entryhook 0x71001237f0
+entryhook 0x7100629e90
+entryhook 0x71004b2700
+entryhook 0x710083e260
+#   the gate and the presser's followers: the can-enter test 0x71007b0c50 (refuses on a story follower), and in 0x71007b0690 the
+#   `ldr x8, [x0, #8]` after `bl 0x710028ebb0` (x0 = the presser's invited followers, walked next)
+entryhook 0x710083e140
+midhook 0x710083de94
+#   and a content record that took the gate's press (RE-Q17-Q22.md Q18): in 0x71007b0420, the `tbz w0, #0` after `bl 0x71007659c8`
+#   (w0 bit 0 clear: a record took the press, so the gate's go-through never runs); co-op follows the refusal
+#   or hint scene that record plays (pkp_coop_travel.cpp)
+midhook 0x710083dbdc
+# ---- end of journal travel ----
+
+# ---- journal rooms (pkp_journal_rooms.cpp, #1220) ----
+# room entry, room exit, the host's AccessRoom_Request handler, a member's AccessRoom_Response apply, the room answer setter
+entryhook 0x710083fa80
+entryhook 0x7100841180
+entryhook 0x71005b2844
+entryhook 0x71005b2b0c
+entryhook 0x7100a274e0
+# ---- end of journal rooms ----
+
+# ---- journal services (pkp_journal_services*.cpp) ----
+# Sites co-op already declares (0x2159c0, 0x61858c, 0x621be8, 0x619410, 0xe889f8, 0xe87260, 0x1240dc, 0x13596c) are watched without a line here.
+# Link Play's request queue: the receive-side sequence check (q, msg, &sender), the send (q, rec), the host's apply of a talk-end record (q, sender, rec)
+entryhook 0x710022c5e4
+entryhook 0x710022c6b8
+entryhook 0x71002315e0
+# creature work: the talk-end walk (runner), service script callbacks 25 (offer) and 76 (start), the job start (comp, count, item, &user, flag)
+entryhook 0x71004d3280
+entryhook 0x71004e52ac
+entryhook 0x71004edc40
+entryhook 0x7100381b24
+# general request state store in 0x628ec0 (`strb w21, [x8, #8]`): own / mirror copies, then the stage-0x11 copy
+midhook 0x71006a25c4
+midhook 0x71006a266c
+# the shop's stock: get (M, entry) and set (M, entry, n)
+entryhook 0x71006c0a84
+entryhook 0x71006c0d08
+# the dex setters (creature in w0): bits 0, 1, 2, 3; the habitat's found and scene-shown setters (hab in w0)
+entryhook 0x7100b7c084
+entryhook 0x7100b7c1a8
+entryhook 0x7100b7c2b8
+entryhook 0x7100b7c39c
+entryhook 0x7100b7acbc
+entryhook 0x7100b7be00
+# recipe learn (player, id, quiet, ..), move learn (R+0x108, id, notice), emote learn (player, id, force, quiet, alt), building set (id, on)
+entryhook 0x7100315e20
+entryhook 0x71003f9cb0
+entryhook 0x71003248e0
+entryhook 0x7100629dc8
+# ---- end of journal services ----
+#   Seamless co-op, the ability check (pkp_coop_abilities.cpp): in 0x7100113f10(id, member), the `tbz w8, #2, 0x7100114048` (w8 = GM+0x90)
+#   of the member-0xff branch, where a visitor goes on to read the host's join-time member record (0x71000b19d8) instead of its own bits
+midhook 0x7100122ae8
+#   Seamless co-op, a member's talk gift (pkp_coop_friendship.cpp): in the host's talk-end apply 0x71002197a0, the `and w3, w0, #0x1`
+#   after the Cloud Island test that becomes the gift re-run 0x710046e308's w3 (its friendship part) at 0x710021c484
+midhook 0x7100234b8c
+#   Seamless co-op, a newly met creature moving in (pkp_coop_newcomer.cpp): in the talk event's end step 0x7100481e2c, its
+#   `bl 0x71003b9674` (the befriend: x0 = the creature's component, x1 = &own user id), which on a member never reaches the host
+midhook 0x71004d509c
+#   Seamless co-op, a shared object a member was using when it left (pkp_coop_gimmicks.cpp): the "member left" step vt+0x228 of the
+#   multi-user classes 0x3262c80 0x710074cc60 and 0x3263160 0x71007568f0 (x0 the object, w1 the member index; from MemberDelete 0x7100535c80
+#   through 0x710077ece0)
+entryhook 0x71007d48e0
+entryhook 0x71007de6a8
+#   Seamless co-op, a member's later talks with a resident (pkp_coop_talk.cpp): in the talk handler 0x71004c024c, the
+#   `tbz w0, #0, 0x71004c059c` after 0x7100332c80 ("this player is the creature's own"), false on a member for every resident
+midhook 0x7100520bf4
+#   Seamless co-op, gimmick ownership, a grant that starts no use (pkp_coop_owner.cpp): in the member's grant reply 0x7100539620, the
+#   `tbz w0, #0` after the grant's data apply (vt+0x2f8; x23 = the gimmick, x19 = the reply), whose false skips the use, and after
+#   which class 0x326dc98 runs none
+midhook 0x710059e2e4
+#   Seamless co-op, gimmick ownership, the host's own use of the story's materials drop ends (pkp_coop_owner.cpp): class 0x326dc98's
+#   close 0x71007e67c0 (x0 the gimmick; from its slot 22 0x71007e633c, and a tail from 0x71007e6680), after which nothing frees the
+#   host's take
+entryhook 0x7100876460
+#   Seamless co-op, the talk conditions inside a member's talk (pkp_coop_talk.cpp): in talk condition 0x52 0x71004d3368, the
+#   `eor w8, w0, #1` after its IsHost call (x19 = the parent terms, w21 = the data id, w22 = the row term), and talk condition 0x25
+#   0x71004d0620 (`b IsVisitor`, reached through the condition table)
+midhook 0x7100534340
+entryhook 0x7100531400
+#   Seamless co-op, a gimmick's release on a member's busy request queue (pkp_coop_linkqueue.cpp): the `tbz w0, #0` after the
+#   "every request answered" test 0x7100313418 that skips a close's release record, in 0x71007b8960 (class 0x3268000),
+#   0x710082a460 (0x32762f8), 0x71007e2030 (0x326d7e0), 0x710083bc40 and 0x710083c228 (0x3278b08), 0x710083e1c0; the generic
+#   request send 0x7100214974 is declared above (journal services)
+midhook 0x7100846068
+midhook 0x71008c3360
+midhook 0x7100871d40
+midhook 0x71008edfe0
+midhook 0x71008ee3a8
+midhook 0x71008f0430
+#   Seamless co-op, the ownership log (pkp_coop_owner.cpp): the ownership apply 0x7100538f60 (&kind, x, y, z, &idx, take, quiet,
+#   slot), the message log's post 0x7100a8fba0 (the busy line) and the member's grant reply 0x7100539620 (reply, granted: a refused
+#   take); the press 0x7100313eb4 is declared above (journal interact)
+entryhook 0x710059d700
+entryhook 0x7100b737c0
+entryhook 0x710059ddc0
+#   Seamless co-op, a member's take-out of its Ordered Items and Gifts (pkp_coop_takeout.cpp): in the shared move 0x71002ee774, the
+#   `and w3, w0, #0x1` after IsVisitor that picks the store the taken item is removed from (w21 = the container kind)
+midhook 0x710031d7b0
+#   Seamless co-op, a member's deposit into the story's materials drop (pkp_coop_deposit.cpp): the container slice 0x71005b1c84
+#   (holder, type, id, temp, &first, &count; every reader and writer of a container's slots), and in the drop's close 0x71007e67c0
+#   the `tbz w0, #0` after the screen's confirm flag 0x7100a94bbc (x19 = the gimmick, w20 = the container record's local id)
+entryhook 0x710061a9c4
+midhook 0x71008765dc
+#   Seamless co-op, a story follow on a member (pkp_coop_follow.cpp): the contents' "follow this player" attach 0x71002a1ed4
+#   (&npc actor id, flag; only caller 0x7100117b18, command 0xdac mode 3): on a member it is made on the authority instead
+entryhook 0x71002cb0f4
+#   Seamless co-op, a member's party leave on the authority (pkp_coop_follow.cpp): the host's RequestPartyNPC handler 0x71005519bc
+#   (x0 the message; only caller the receive entry 0x7100547980, whose w21 is the sender's member index), whose leave arm takes
+#   the creature from whoever leads it: refused when the asker is not its leader
+entryhook 0x71005b651c
+#   Seamless co-op, the escorts (pkp_coop_follow.cpp): the story's own leave 0x7100659bf8 (mgr, &leader id, &creature id; callers
+#   0x71002a1f44 and the escort end 0x7100617d98) releases an escort; the leave 0x7100659588 (declared under journal roles) keeps one
+entryhook 0x71006d5418
+#   ... and the scripted release 0x71002a1f44 (&creature id; reaches 0x7100659bf8 only for a creature with a leader): an escort that
+#   follows nobody is released there
+entryhook 0x71002cb164
+#   Seamless co-op, a member's story orders (pkp_coop_orders.cpp): the contents interpreter 0x710012f690's actions that order a
+#   character (x0 = the action's words; each ends in the NPC command sink 0x710029205c, whose order only the authority's AI carries
+#   out): 0x4b1 0xdb4 0xdb7 0xdc3 0xdc4 0xdc6 0xdca 0xdcd 0xdd0 0xdd4 0xded 0xdf4 0xdf6 0xe02. On a member, one of a record of its
+#   own claims is made on the authority instead
+entryhook 0x710013d55c
+entryhook 0x710013ec6c
+entryhook 0x710013eec0
+entryhook 0x710013eef0
+entryhook 0x710013ef74
+entryhook 0x710013f4dc
+entryhook 0x710013f510
+entryhook 0x710013f54c
+entryhook 0x710013f630
+entryhook 0x710013f7a0
+entryhook 0x710013fcec
+#   Seamless co-op, a creature's talk record flag a member's talk arms (pkp_coop_talkrec.cpp): in script callback slot 195
+#   0x71004ae68c, the `bl 0x77ecb0` after its store of the talk record's +0x10 outside Cloud Island (w23 = the chara)
+midhook 0x7100504764
+#   Seamless co-op, co-op stage mode (pkp_coop_stage.cpp): one midhook per row of runtime/games/pkp/core/pkp_coop_stage_table.inc, at
+#   the instruction after a `bl` to the Cloud Island test 0x710077ecb0 (the test itself is not hooked: 2884 call sites, many every
+#   frame), ascending; then the pre-save fixups 0x71005aa8b8, the stage data load job 0x71005a8748 and the post-STGDAT-load fix-up
+#   0x71005af540 (the save request 0x7100241324 is declared above, with the save writers)
+midhook 0x71002d6850
+midhook 0x71002d6940
+midhook 0x71002d835c
+midhook 0x71002d844c
+midhook 0x71002d847c
+midhook 0x71002d84d8
+midhook 0x71002f8770
+midhook 0x710036de24
+midhook 0x71003e7fb8
+midhook 0x71003e8614
+midhook 0x71003e86b8
+midhook 0x71003e8d80
+midhook 0x71003e8db4
+midhook 0x71003e8e14
+midhook 0x71003e9844
+midhook 0x71003e9f88
+midhook 0x71003ec2ac
+midhook 0x71003ec360
+midhook 0x71003ed230
+midhook 0x71003ed290
+midhook 0x71003ed2a8
+midhook 0x71003ed314
+midhook 0x71003ed350
+midhook 0x71003ed414
+midhook 0x71003ed474
+midhook 0x71003ed48c
+midhook 0x71003ed4f8
+midhook 0x71003ed534
+midhook 0x71003ed590
+midhook 0x71003efdbc
+midhook 0x71003efe70
+midhook 0x71003effd0
+midhook 0x71004fae40
+midhook 0x71004faea0
+midhook 0x71004faeb8
+midhook 0x71004faefc
+midhook 0x7100501364
+midhook 0x71005013c4
+midhook 0x71005013dc
+midhook 0x7100501438
+midhook 0x7100501484
+midhook 0x71005014b8
+midhook 0x7100504684
+midhook 0x71005046ec
+midhook 0x710050470c
+midhook 0x7100504768
+midhook 0x7100504784
+midhook 0x7100504810
+midhook 0x7100504844
+midhook 0x710051c3bc
+midhook 0x710051ce4c
+midhook 0x710051cec4
+midhook 0x710051cf3c
+midhook 0x710051cf84
+midhook 0x710051cfa0
+midhook 0x710051db04
+midhook 0x710051db40
+midhook 0x710051dbd0
+midhook 0x710051dbec
+midhook 0x710051dc14
+midhook 0x7100523a14
+midhook 0x7100551a4c
+midhook 0x7100551a98
+midhook 0x7100551b1c
+midhook 0x7100551b30
+midhook 0x7100551b58
+entryhook 0x7100612ee4
+entryhook 0x7100610d48
+entryhook 0x71006182c0
+#   ---- end of co-op stage mode ----
+#   Seamless co-op, the Star Piece swap in a member's talk (pkp_coop_talk.cpp): in script callback slot 119 0x71004a17fc, the
+#   `orr w24, w22, w8` that joins its row and parent terms (w24 = the data id off Cloud Island)
+midhook 0x71004f74bc
+#   Seamless co-op, event setup off the game's character ownership (pkp_coop_charown.cpp): in the event setup 0x7100476100 its
+#   two IsHost rows 0x710047720c and 0x7100477264, and the `tbz w28, #0` after its per-character ownership loop (w28 = every
+#   character ready, x19 = the runner); in the talk-end apply 0x71002197a0 the `tbz w0, #0` after the owner test 0x71002cb7ec
+#   (sp+0x240 &actor id) and the `tbz w8, #26` on the entry's flag word (applied with no owner test)
+midhook 0x71004c93ec
+midhook 0x71004c9444
+midhook 0x71004c96c4
+midhook 0x7100233fd8
+midhook 0x7100233fe4
+#   Seamless co-op, the keeper characters' containers in one world store (pkp_coop_containers.cpp): in the container pick
+#   0x71002876a4 the `and w9, w20, #0xff` after both owner reads, before the type split (w20 = type, w22 = owner index, w8 = record
+#   +0x178); both paths join here
+midhook 0x71002af0e4
+#   Seamless co-op, a member's building kit start (pkp_coop_buildstart.cpp): entry 0x71008603dc (vt+0x4e0 of class 0x327cf68, the
+#   apply of request kind 0x1a), entry 0x710086bc20 (the requirement check vt+0x7d8), in 0x7100862ee0 the `blr` to SetBuildState at
+#   0x710086322c, and in the authority's apply 0x7100221d00 the return from vt+0x4e0 0x71002227b0, the `cbz x0` after the object
+#   lookup 0x7100222778, the `tbz` after the owner check 0x7100221d84 and on the bag balance 0x710022292c, the refusal 0x71002229a8
+entryhook 0x710091a45c
+entryhook 0x7100925cc0
+midhook 0x710091d2a4
+midhook 0x710023b3f0
+midhook 0x710023b3b8
+midhook 0x710023a9c4
+midhook 0x710023b56c
+midhook 0x710023b5e8
+#   Seamless co-op, a member's world actions (pkp_coop_worldaction.cpp): script command 0x4e 0x710043e7d8 (x0 = the script context),
+#   the build confirm; on a member it does not run and the authority runs the building's completer 0x7100863d48
+entryhook 0x710048aac8
+#   Seamless co-op, the Link Play health lines (pkp_coop_linkhealth.cpp): entries counted, nothing changed. The ChangeBlock builder
+#   0x7100202760 (a member's block send), the host's apply handlers ChangeBlock 0x7100549d8c, AddParts 0x710054a62c, RemoveParts
+#   0x710054a97c, ReplaceParts 0x710054b1c0, the pick up of placed parts 0x71005545b0 and SyncPartsActivate 0x710054ecc4, BlockReplication's
+#   receive 0x710020ea80 and the host's cell queue 0x71003f4344, create-an-NPC 0x71002c2480 (a visitor's is RequestCreateNPC) with the host's
+#   handler 0x710054bacc, and SyncGimmickParam's apply 0x710054d7e4
+entryhook 0x7100219b60
+entryhook 0x71005ae5ec
+entryhook 0x71005aee8c
+entryhook 0x71005af1dc
+entryhook 0x71005afa28
+entryhook 0x71005b93fc
+entryhook 0x71005b3734
+entryhook 0x71002267c0
+entryhook 0x7100438c24
+entryhook 0x71002ec940
+entryhook 0x71005b0334
+entryhook 0x71005b2244
+#   Seamless co-op, the history census lines (pkp_coop_census.cpp): entries logged, nothing changed. Building vt+0x4b8 0x71008739f8
+#   (state 0xa) and 0x710085ec8c (state 0xc), the authority's state apply vt+0x428 0x7100862ee0, m_cropHistory's writer
+#   0x71001f21b8 and the honey gift claim 0x71009a8fc8
+entryhook 0x710092e044
+entryhook 0x7100918c48
+entryhook 0x710091cf60
+entryhook 0x7100208ab8
+entryhook 0x7100a74248
+#   Seamless co-op, the give log (pkp_coop_gives.cpp): the entry of the funnel of an item entering a player's bag 0x71002e49c0
+#   (player, stack, ...) and of its three wrappers 0x71002e4970 (quiet), 0x71002e4ea4 (message and notice), 0x71002e4ed8 (notice); log only
+entryhook 0x71003132e0
+entryhook 0x7100313290
+entryhook 0x7100313880
+entryhook 0x71003138b0
+#   Seamless co-op, the ground items (pkp_coop_ground.cpp): a world item's touch 0x710093f348 (a member's walk-over is off, the part
+#   asks the host), the host's apply of a take request 0x7100218758, a member's answer 0x7100227b08, a world item's update apply
+#   0x7100947a88, fall 0x710093e2f0 and create 0x71007ab170, the crop plant's drop 0x7100803698, the drop manager's spawn 0x710074f7a0
+entryhook 0x7100a048a8
+entryhook 0x7100230548
+entryhook 0x7100241928
+entryhook 0x7100a0e028
+entryhook 0x7100a03850
+entryhook 0x7100838630
+entryhook 0x7100897138
+entryhook 0x71007d7440
+#   World server Gate 0 G0.4 / G0.5 (test/pkp_ws_live_probe.cpp, test-only): "logic off" switches of a client. The whole actor
+#   update 0x710026b0f0 (x0 = actor, s0 dt; players, residents, kinds 3/4), the resident's own update 0x7100298b20 (vt 0x322f7f8 +0x108, x0 = actor, from the actor update 0x710026b0f0 on the job workers), its component
+#   update 0x71003cc8d0 (x0 = actor+0x2d30), the population driver 0x71000ba8c0 (spawners, traces, respawn), the character manager
+#   frame 0x71002ca740 (comfort tally, Environment Level) and the three unnamed environment sub-ticks after the clock in the stage
+#   frame 0x71000b8400: 0x71001e5c48 (Env+0x110), 0x71001ef1c0 (Env+0x11058), 0x71001f7ce0 (Env+0x14f98)
+entryhook 0x7100291898
+entryhook 0x71002bdc38
+entryhook 0x710040fbf0
+entryhook 0x71000c4940
+entryhook 0x71002f5660
+entryhook 0x71001fc528
+entryhook 0x7100205aa0
+entryhook 0x710020e5e0
+#   World server P2d (world/client/pkp_world_logic_off.cpp): the creature AI state tick 0x710031bc10 (vt 0x32500a8 slot 5, on the AI
+#   thread; carries out AIState orders, starts the behaviours' actions and bubbles). It returns at once on a visitor; a logic-off client
+#   returns the same way.
+entryhook 0x710034cb80
+#   World server P4 (world/client/pkp_world_cuts.cpp: the client's cut points, where a player action becomes an intent for the server):
+#   the block break leaf 0x71009c0810 (all value arguments: member?, x, y, z, ...; it calls 0x17f818), the block placement 0x7100593e9c
+#   (x1 item stack, x2 cell s16[3]; read only, for the item word) and the cell writer it calls 0x7100137e20 (cut when called from
+#   0x593e9c), the bag drop 0x71002ebe0c (x0 player, w1 count; the selected bar slot at player+0x5a39), the dig-spot reward 0x7100980ca0
+#   (its only caller is 0x137e20; a client never runs it).
+entryhook 0x7100a99c70
+entryhook 0x71005fb190
+entryhook 0x710014a5a0
+entryhook 0x710031ab6c
+entryhook 0x7100a4af20
+#   World server P4b (world/server/pkp_world_dirty.cpp, world/client/pkp_world_cuts.cpp): the dirty-cell mark 0x710020d240 (world,
+#   &u32 cell word, w2 kind < 6, w3, w4, x5; every cell writer reaches it through 0x3f4344; the server turns each mark into a delta),
+#   the part add 0x7100211de0 (cut when called from the placement 0x594da0 at LR 0x5966d0), the part remove 0x7100137620 (cut when
+#   called from 0x594da0 at LR 0x596684), the placed-part pick-up 0x71001a921c (x0 pool record, w1 lane), the player placement
+#   0x7100593120 (logged on the client, to see the button path).
+entryhook 0x7100224f80
+entryhook 0x7100229b20
+entryhook 0x7100149d80
+entryhook 0x71001bd808
+entryhook 0x71005fa400
+#   World server P4c (world/client/pkp_world_own_player.cpp): the player input component update 0x71003128a0 (virtual, x0 = component,
+#   component+8 = the player): logs the own player's pad bytes, hold timers and the pad gate (the button path; P4-NOTES.md P4c).
+entryhook 0x7100342520
+#   World server P5a (world/server/pkp_world_talks.cpp, pkp_world_talk_window.cpp; the client's talk start cut 0x71003180e0 is declared
+#   above): an event lane's runner tick 0x7100475fb8 (x0 = runner) and queue dispatch 0x7100479380 (x0 = Q, w1 = lane), run in the
+#   causer's acting scope; the script dispatcher 0x710044f6e8 (x0 track, x1 command; census and cues); the message window calls of
+#   the message body 0x44f820 (w0 = the window slot = the lane), answered by the server for a lane that runs a player's talk: can-open
+#   0x7100aa2e64, open 0x7100aa1324, timed open 0x7100aa1600, can-next 0x7100aa2d8c, next 0x7100aa1438, showing 0x7100aa1e6c, auto
+#   0x71000bf270, choices 0x7100aa1510, choice arg 0x7100aa31c0, picked 0x7100aa237c, picked index 0x7100aa21cc, choice done / close
+#   0x7100aa2f40 / 0x7100aa2a30 and 0x7100aa3298 / 0x7100aa30ec, up 0x7100aa2bdc, up-closable 0x7100aa2454, close 0x7100aa2604, close
+#   style 0x7100aa26dc.
+entryhook 0x71004c8058
+entryhook 0x71004cb5c0
+entryhook 0x710049def0
+entryhook 0x7100b87cc4
+entryhook 0x7100b8619c
+entryhook 0x7100b86460
+entryhook 0x7100b87bec
+entryhook 0x7100b862b0
+entryhook 0x7100b86ccc
+entryhook 0x71000c9810
+entryhook 0x7100b86388
+entryhook 0x7100b88020
+entryhook 0x7100b871dc
+entryhook 0x7100b8702c
+entryhook 0x7100b87da0
+entryhook 0x7100b87890
+entryhook 0x7100b880f8
+entryhook 0x7100b87f4c
+entryhook 0x7100b87a3c
+entryhook 0x7100b872b4
+entryhook 0x7100b87464
+entryhook 0x7100b8753c
+#   The client's A press 0x710031347c (x0 = the player's action component, x1 = the player): what it holds when pressed is logged
+#   (world/client/pkp_world_talk.cpp), which settles why a press reaches the talk start or not.
+entryhook 0x71003432a8
+#   World server P5b (world/client/pkp_world_talk_text.cpp): the text tag expansion 0x7100e97160 (x1 slot, x2 in, x3 size, x4 out): a
+#   talk's texts the server resolved for its causer replace what this PC would resolve (names, numbers, items).
+entryhook 0x7100f8cda0
+#   World server P6a (world/client/pkp_world_menu_cuts.cpp): the menu operations a client sends as intents instead of running: the
+#   shop's buy 0x7100e88868 (w0 screen player, w1 entry, w2 count, w3 flag; returns bit 0 = bought), the challenge claim 0x7100645c90
+#   (x0 the challenge manager, w1 id), the bag commit 0x7100e707c0 and the container commit 0x7100e709c0 (w0 player, w1 kind, x2 the
+#   screen's temp vector {data, length} of 16-byte slots, w3 type, w4 id; the container screen's commit 0xff3be8 calls both).
+entryhook 0x7100f7e0e8
+entryhook 0x71006bfeb0
+entryhook 0x7100f651e0
+entryhook 0x7100f653e0
+#   World server P6c (world/server/pkp_world_requests.cpp): the general requests' met checker 0x710061f800 (x0 the request manager; 3 <-> 4
+#   from the game's own player's bag): skipped per frame on the server, run in each acting player's scope.
+entryhook 0x7100698a80
+#   World server P6e (world/client/pkp_world_cuts.cpp): the placed-part break leaf 0x71009c1590 (the swing tools' hit on a placed part,
+#   from 0x42c8a0 / 0x42f77c; value arguments w0 lane, w1 x, w2 y, w3 z, x5, w6, w7 and seven stack words; it calls the broken notice
+#   0x135b00 and the break core 0x17f818, which removes the part with its drops and contents): cut on a client, run by the server.
+entryhook 0x7100a9a9f0
+#   World server P6e: the swing tool's drop of what it broke, 0x710042cd5c (only caller 0x42c3dc in the tool hit 0x42b188, right after
+#   the block break leaf or the part break leaf: the block's or the part's item; x0 drop manager, x1 &item slot, x2 &position, w3 w5 w6,
+#   s0, [sp] u8; it spawns through 0x9c1df8 -> kDropSpawn): cut on a client after its break was cut, run by the server after the leaf.
+entryhook 0x710047851c
+#   World server H6 (world/client/pkp_world_building_cuts.cpp): building kits and construction ticks.
+#   0x710085b430: building kit deposit / start screen close (x0 = building); cut on client when 0xa93d44() && 0xa93d78(), sent as BuildKit::Start.
+#   0x71008739f8: class 0x327cf68/0x327e248 state-9 kit press (worker recall -> 0xa); cut on client, sent as BuildKit::Recall.
+#   0x710086adb0 / 0x710086b3e0: state-7 / state-8 construction ticks (s0 = dt, x0 = building); skipped on client so only the server advances construction.
+#   (0x710085ec8c, class 0x327d8d8 state-9 completion -> 0xc, is already hooked above.)
+entryhook 0x710091538c
+entryhook 0x710092e044
+entryhook 0x7100924e50
+entryhook 0x7100925480
+#   World server P7 (world/client/pkp_world_travel.cpp; modding-docs world-server/re/R11-AREAS.md T1): the map page's departures, which
+#   play the departure event before the filer: the event start 0x7100243820 (w0 player, w1 event 0xeb1 / 0xed8, w2 flag, w3 stage; also
+#   called with other events from the loader and callbacks) and the departures with a follower 0x7100465840 (w0 player, x1 &chara, w2
+#   flag, w3 stage) and 0x71004656e0 (w0 player, w1 flag, w2 stage): cut on a client, the press goes to the server as a travel request.
+entryhook 0x710025fd40
+entryhook 0x71004b4580
+entryhook 0x71004b4420
+#   World server P7 (world/shared/pkp_world_trip.cpp): the move's progress for the logs (R11-A, the first-visit stall): the leave
+#   sequence's step 0x7100240460 and the stage loader's step 0x7100241f00 (x0 the sequence, u32 state at +0xc), the visited-bit writer
+#   0x71000b12a0 (loader state 4).
+entryhook 0x710025c960
+entryhook 0x710025e420
+entryhook 0x71000baa80
+#   World server P7w (world/server/pkp_world_domain_writers.cpp, world/client/pkp_world_logic_off.cpp; modding-docs world-server/
+#   P7W-NOTES.md): the world-state writers. The habitat / home recompute 0x71001cad60 (writes m_Home through 0x2c6bc0, spawns and
+#   removes residents) and the population batch 0x71001caa60, the m_Home writer 0x71002c6bc0 (w0 chara, w1 type, w2 house, w3 stage),
+#   a placed habitat's detection 0x7100957630 (x0 the habitat manager, w2 the placed index) and the weather tick 0x71001fbbf4 (W:
+#   applies a pending weather, rolls every 1800 s of game time): logged on the server, cut on a client while its logic is off.
+entryhook 0x71001e1160
+entryhook 0x71001e0e40
+entryhook 0x71002f17a0
+entryhook 0x7100a219d0
+entryhook 0x71002127e4
+#   World server P7 people (world/server/pkp_world_passcode.cpp; modding-docs world-server/P7F-NOTES.md): the user-id getter
+#   0x71002cfc88 (x0 &16-byte out, x1 player; offline the save's own id for everyone). Its passcode-box callers (return 0x7100778530 in
+#   the placement 0x71007784a0, 0x71007848c0 in the owner test 0x7100784800) get the asked player's UUID on the server.
+entryhook 0x71002fbc28
+#   World server H8 (world/server/pkp_world_travel.cpp, world/client/pkp_world_travel.cpp; DREAM-ISLAND-WS-RE.md):
+#   Dream Island leave entry 0x71009a5260 (x0 islandState, w1 requester; 0x71009a50ac enter and 0x7100241324 save request are declared above).
+entryhook 0x7100a6fe00
+#   World server H14 (world/client/pkp_world_craft.cpp): craft executor 0x710074df80 (x0 workbench, w1 recipe_id, w2 count, w3 consume,
+#   w4 skip_online): observed on the client (never skipped) to send CraftResult (kind 29) so the server replays world-state writes.
+entryhook 0x71007d5c00
+#   World server H15 (world/client/pkp_world_photo.cpp): history report 0x7101136580 (w0 kind 4 = photo subject, w1 subject id)
+#   and island photo slot writer 0x7100610d14 (x0 R+0x1232b40, w1 slot 0..39, x2 image ptr, x3 size <= 0x6400).
+entryhook 0x710127cc80
+entryhook 0x7100687514
+#   World server #1267 (world/server/pkp_world_acting.cpp): the local class's is-local vt+0x200 0x71002e3d9c (true for PM slot 0's body
+#   only) answers true for the acting body inside an acting scope; its local-pad test vt+0x1f8 0x71002e3d5c keeps the fields' answer.
+entryhook 0x71003126e0
+entryhook 0x71003126a0
+#   World server H16 (world/client/pkp_world_logic_off.cpp): periodic challenge evaluator 0x7100631220 (steps 15 active challenges/frame
+#   and calls 0x637040 to write 0x01 into R+0x6fb0ae+id*0xd8 when 0x6371b0 says a challenge regressed; o.client-challenge-history-writer):
+#   skipped on a logic-off client so the server's challenge states stay authoritative.
+entryhook 0x71006aa920
+#   World server H17 (world/server/pkp_world_followers.cpp): dismiss-all-followers helper 0x7100472460 (reads [PM+0x30]+0x27fe and calls
+#   0x551b40 -> 0x659588 at 0x551e60 on every entry in the offline solo party list PG+0x148; callers: 0xb6254, 0xbd1f4, 0x45596c via talk
+#   commands 0x21/0x3c, and SM states 5/6 at 0xe7be40/0xe7c050/0xe7d120/0xe7d22c): cut outside a player acting scope so boot/background
+#   calls never wipe seated players' followers.
+entryhook 0x71004c3e60
+#   World server #1269 (world/client/pkp_world_logic_off.cpp): the fruit tree tick's two save-slot stores after a failed fruit create
+#   (0x71007a7678 +16, 0x71007a772c +40) and the fruit fall 0x71007a82a0. They write fruit slots in R+0xa27b98..0xa2c670 (266 x 72 B) on
+#   an offline client (IsVisitor is 0), causing drift reverts and H13 resyncs. The tick itself runs (it grows and shows fruit).
+midhook 0x7100834b18
+midhook 0x7100834bcc
+entryhook 0x7100835740
+#   World client (world/client/pkp_world_outcomes.cpp): the PC's stamp rally screen update 0x7100fce300 (vtable slot 0x710333a7e8; per
+#   frame while the screen is up): seen; its card bytes and the exchange's coins go to the server as one outcome.
+entryhook 0x71010e6b20
+#   World client (world/client/pkp_world_follow_call.cpp): the player's follow call 0x7100404e34 (w0 lane, x1 &u16 creature id, w2, w3;
+#   from the d-pad Up path 0x3fc460 at return 0x3fc808): sent as a Follow intent, not invited on the client.
+entryhook 0x710044c8f4
+#   Terminal client F3 (world/terminal/pkp_terminal_frame.cpp, pkp_terminal_wall.cpp):
+#   Zero-up client frame (0x71000b8400, 0x71000b8180) and outside-frame cut-roots (0x71000bb244 GM post-frame / placed-object vt+0xb8,
+#   0x71002de8d4 target scan, 0x71003fb9e0 auto-pickup, 0x71002d9b20 player vt+0x108).
+entryhook 0x71000c21c0
+entryhook 0x71000c1f40
+entryhook 0x71000c52e4
+entryhook 0x710030ba30
+entryhook 0x7100443220
+entryhook 0x7100306960
+#   Terminal client F4 (world/terminal/pkp_terminal_wall.cpp):
+#   Remaining R writers found in F3 Census: camera save-sync 0x7100083b40, m_mapSaveData minimap writer 0x7101047704,
+#   arrival save-flag syncs 0x71004edf60 / 0x71004ee360, and party/follower save-restore 0x71006571a0.
+entryhook 0x71000893a0
+entryhook 0x71011619c0
+entryhook 0x7101166ba4
+entryhook 0x7100551940
+entryhook 0x7100551ea0
+entryhook 0x71006d29a0
+#   Terminal client F9+ follow-up census (world/terminal/pkp_terminal_wall.cpp):
+#   Leaf R writers observed with 0x300080/vt+0x60/0x1e31c0 active and on live deck-world joins.
+entryhook 0x71003509c0
+entryhook 0x7100429d88
+entryhook 0x7100356444
+entryhook 0x71002e29a4
+entryhook 0x71002d02c0
+entryhook 0x710054e3a0
+entryhook 0x7100aa96d8
+entryhook 0x7100681fb8
+entryhook 0x7100308ff0
+entryhook 0x7100317340
+#   World server M4 (world/shared/pkp_world_title.cpp & world/terminal/pkp_terminal_wall.cpp):
+#   Title name-missing check (0x7100f71250): wholesale replacement for world-client join identity.
+#   Stage-enter daily spawn-date R writer (0x7100993460 -> R+0x13d3344..0x13d3424): wholesale client cut.
+entryhook 0x71010848b0
+entryhook 0x7100a5df20
+#   World server M6 (world/terminal/pkp_terminal_wall.cpp):
+#   Wholesale off-R replacements for SetPosition/GetPosition/SetHeading/GetHeading (0x2e3e1c/0x2e4084/0x2e4314/0x2e4420,
+#   eliminating the lr-range check in on_is_local_pad) and wholesale client cut of ability setter (0x2f85f0).
+entryhook 0x71003277c0
+entryhook 0x7100312760
+entryhook 0x71003129c8
+entryhook 0x7100312c58
+entryhook 0x7100312d64
+#   World server M7 (world/terminal/pkp_terminal_wall.cpp):
+#   Drop spawn event/tutorial notice (0x710030c9ec inside 0x74f7a0->0x9cb190): wholesale client cut.
+entryhook 0x710033c634
+#   World server M8 (world/terminal/pkp_terminal_wall.cpp):
+#   Native Bag (0x8d) R-writer cuts (hotbar/equip 0x2eff9c/0x2ec198, item-history/acquire-notice
+#   0x2e51d8/0x2e5f30) and native Bag drop intercept (0xe70334). 0xe6e828 is kStagedTake (stays unhooked).
+entryhook 0x710031ecb4
+entryhook 0x710031aef8
+entryhook 0x7100f64cd4
+entryhook 0x7100f631c8
+entryhook 0x7100313bb0
+entryhook 0x7100314970
+#   World server M9 (world/terminal/pkp_terminal_wall.cpp):
+#   PC (0x10a/0x12d), Challenges (0x110), Shop (0x111/0x10f), and Pokedex leaf R-writer cuts.
+entryhook 0x7100863f10
+entryhook 0x7100ff9ed0
+entryhook 0x7100ffc8fc
+entryhook 0x7100ffcd30
+entryhook 0x7101002840
+entryhook 0x71010154b4
+entryhook 0x710104bdf4
+entryhook 0x710104d808
+entryhook 0x7100fea884
+entryhook 0x7101088ff0
+entryhook 0x710109b4a8
+#   World server M10 (world/terminal/pkp_terminal_wall.cpp):
+#   Native coin setter intercept (0x645ebc -> Stamp Rally exchange) and stamp-card R-writer cuts (0x650400/0x650c34/0x650e2c).
+entryhook 0x71006c00dc
+entryhook 0x71006cada0
+entryhook 0x71006cb5d4
+entryhook 0x71006cb78c
+#   World server root-cause fixes (3.0.0 [2.0.1a]):
+#   - 0x7100764f00 [0x71006e25c0] (kMoveIsLocalControlled): returns 0 on terminal client for non-own movement indices so puppets keep streamed motion.
+#   - 0x7100474520 [0x7100428ea0] (kAbilityActorHit): intercepts ability hits on residents on client, forwards IntentType::ActorHit to server.
+#   - 0x7100a0f920 [0x7100948dc0] (kRoomInteriorWrite): visitor cut on terminal client (eliminates R+0xa4fabc write-wall violation on room enter).
+#   - 0x71004c0410 [0x710046eb30] (kBagPickEligible): client hook answering from server eligibility bitmask during remote BagPicker (0x42).
+#   - 0x7100753d38 [0x71006d17b8] (kMoveGraphEval): skips offline per-frame motion-graph transition eval for puppets (matches native Link Play).
+#   - 0x7100328880 [0x71002f9680] (kAbilityUseSave): cuts client R+0x250c58/R+0x6d82ec ability PP/use-count save writer on terminal client.
+entryhook 0x7100764f00
+entryhook 0x7100474520
+entryhook 0x7100a0f920
+entryhook 0x71004c0410
+entryhook 0x7100753d38
+entryhook 0x7100328880
+# Walk speed (input/pkp_walk_speed.cpp): the fmul that applies the character's own speed factor to its ground move.
+midhook 0x710075d994
+# Text speed (ui/pkp_text_speed.cpp): the store of the letters a message shows per frame.
+midhook 0x7100f8b254

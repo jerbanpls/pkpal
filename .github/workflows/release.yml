@@ -1,0 +1,956 @@
+# The packages of a PKPal version for four systems: Windows x64, Linux x64, macOS arm64 and Android arm64. Started by hand only
+# (Actions, Release, Run workflow), and it never publishes anything: a run gives artifacts, and with "draft" ticked also a DRAFT
+# pre-release that only the owner sees until the owner publishes it.
+#
+# Every package is put together from a runtime (pkp_rt), the shader translator, the launcher and this checkout, each built in its own
+# job on its own runner. No game file is in any of them: the game is built on the player's device from the player's own dump.
+# The Android app made here carries a debug key and is a test artifact, never part of the draft: the public APK is signed on the owner's
+# PC (tools/android/release/build-apk.sh with RECOMPIA_SIGNING_DIR) and added to the draft by hand, then
+# .github/scripts/release-sums.sh writes SHA256SUMS.txt again over all files.
+#
+# The launcher program is pkpal, of the Rust workspace in launcher/; each package holds it as PKPal.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without v: 1.0.0, or a test version like 1.0.0-pre1'
+        required: true
+        type: string
+      draft:
+        description: 'Also put the packages into a draft pre-release (not public)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LLVM_VERSION: 23.1.4
+  LLVM_WIN64_SHA256: 15e49aca3540991a6f28a0e57babab67da82155c4f73f79dd5e8666a851f9127
+  RYUBING_COMMIT: a82350bb774f70fcbd41c9987bf67a3775409963
+  # MoltenVK, the Vulkan driver of the macOS package: the release archive the runtime links against and the package ships
+  MOLTENVK_VERSION: v1.4.2
+  MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+
+jobs:
+
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          printf '%s' "$INPUT_VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+(-pre[1-9][0-9]?)?' \
+            || { echo "::error::'$INPUT_VERSION' is not x.y.z or x.y.z-preN"; exit 1; }
+          grep -qE "^## PKPal ${INPUT_VERSION//./\\.}([[:space:]]|\$)" CHANGELOG.md \
+            || { echo "::error::CHANGELOG.md has no section '## PKPal $INPUT_VERSION'"; exit 1; }
+          echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+
+  # The optimized build's profile tools for the Windows x64 and Linux x64 packages (tools/build/pgo/tools, pkp_build.py --optimize):
+  # LLVM's profile runtime built with Zig 0.17.0 from the pinned compiler-rt 22.1.8 sources, and llvm-profdata from the pinned
+  # official LLVM 22.1.8 packages, every download checked by sha256 (game-build/scripts/build-pgo-tools.sh). Cached by that script.
+  pgo-tools:
+    needs: version
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read   # runs downloaded (sha-pinned) tools: no write access
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Profile tools (cache)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: build/pgo-tools
+          key: pgo-tools-${{ hashFiles('game-build/scripts/build-pgo-tools.sh') }}
+
+      - name: Profile tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: PGO_DL="$RUNNER_TEMP/pgo-dl" bash game-build/scripts/build-pgo-tools.sh build/pgo-tools
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgo-tools
+          path: build/pgo-tools
+          if-no-files-found: error
+
+  # The shader translator as a self-contained win-x64 publish: Set up runs it to translate the shaders of the player's dump.
+  windows-payload:
+    needs: version
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Ryujinx sources cache
+        uses: actions/cache@v4
+        with:
+          path: refs/ryubing
+          key: ryujinx-${{ env.RYUBING_COMMIT }}
+
+      - name: Shader translator
+        run: |
+          if (-not (Test-Path refs/ryubing/.git)) { git clone --filter=blob:none https://git.ryujinx.app/ryubing/ryujinx.git refs/ryubing }
+          git -C refs/ryubing checkout -f $env:RYUBING_COMMIT
+          ./tools/shaders/scripts/setup_ryujinx.ps1
+          dotnet publish -c Release -r win-x64 --self-contained true tools/shaders/harness/SpirvHarness.csproj -o build/harness
+          if ($LASTEXITCODE) { exit 1 }
+          ./build/harness/spirv_harness.exe --help > $null
+          if ($LASTEXITCODE) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-payload
+          path: build/harness
+          compression-level: 6
+
+  # The Windows runtime: clang-cl against the MSVC SDK, the long pole of the platform.
+  windows-runtime:
+    needs: version
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Third-party sources cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps
+          key: nxrt-deps-win-v1
+
+      # The MSI is a 400 MB download and install every run; the extracted tree is the same for a given version.
+
+      - name: LLVM ${{ env.LLVM_VERSION }} (cache)
+        id: llvm
+        uses: actions/cache@v4
+        with:
+          path: C:\Program Files\LLVM
+          key: llvm-${{ env.LLVM_VERSION }}-win64-v1
+
+      - name: LLVM ${{ env.LLVM_VERSION }}
+        if: steps.llvm.outputs.cache-hit != 'true'
+        run: |
+          $msi = "$env:RUNNER_TEMP\llvm.msi"
+          Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.msi" -OutFile $msi -MaximumRetryCount 5 -RetryIntervalSec 30   # GitHub answers this large download with a 504 now and then
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $env:LLVM_WIN64_SHA256) { throw 'the LLVM installer is not the pinned file' }
+          Start-Process msiexec -Wait -ArgumentList '/i', $msi, '/qn'
+          & 'C:\Program Files\LLVM\bin\clang-cl.exe' --version
+
+      - name: LLVM on PATH
+        run: |
+          'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Ninja
+        run: choco install ninja -y --no-progress
+
+      - name: libvpx cache
+        id: vpx
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg\installed
+          key: vcpkg-libvpx-x64-windows-static-v1
+
+      - name: libvpx
+        if: steps.vpx.outputs.cache-hit != 'true'
+        run: C:\vcpkg\vcpkg.exe install libvpx:x64-windows-static
+
+      - name: Texture tools (astc2bc7, astcdec DLLs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/textures/scripts/fetch_third_party.ps1
+          ./tools/textures/scripts/build.ps1
+
+      # github.com's direct release-asset downloads answered 504 for hours on 2026-11-08 while the release API kept working. CMake's FetchContent
+      # reuses a file in NXRT_DEPS_DIR (%LOCALAPPDATA%\nxrt\deps) when its SHA-256 matches, so the two release assets are put there first through the API.
+      # A failure here is not fatal: CMake then downloads them itself, as before.
+
+      - name: Pre-fetch release assets (API route)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $d = Join-Path $env:GITHUB_WORKSPACE 'build\deps'
+          New-Item -ItemType Directory -Force $d | Out-Null
+          gh release download release-3.4.18 -R libsdl-org/SDL -p SDL3-3.4.18.tar.gz -D $d --clobber
+          if ($LASTEXITCODE) { Write-Warning 'SDL3 pre-fetch failed; CMake will download it' }
+          gh release download v1.5.7 -R facebook/zstd -p zstd-1.5.7.tar.gz -D $d --clobber
+          if ($LASTEXITCODE) { Write-Warning 'zstd pre-fetch failed; CMake will download it' }
+          exit 0
+
+      # The four archive dependencies (runtime/cmake/gfx_deps.cmake) come from codeload.github.com, which kept working while github.com/.../archive
+      # answered 503 on 2026-11-08. Each is checked against the same SHA-256 that CMake pins, extracted, and handed to CMake as its source
+      # (FETCHCONTENT_SOURCE_DIR_*). Any problem here leaves that dependency to CMake's own download, as before.
+
+      - name: Pre-fetch dependency sources (codeload)
+        run: |
+          $root = Join-Path $PWD 'build/depsrc'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $deps = @(
+            @{ n = 'VULKAN_HEADERS'; u = 'https://codeload.github.com/KhronosGroup/Vulkan-Headers/zip/refs/tags/vulkan-sdk-1.4.363.0'; h = 'f4be95220ff0ee0b1c620301ff4fe9ae48592d71f4c30f2d5c571351a153ae81' },
+            @{ n = 'VOLK'; u = 'https://codeload.github.com/zeux/volk/zip/refs/tags/vulkan-sdk-1.4.363.0'; h = '889b90fdcbe9cee7b118339d640c6895b7be5c920d309c44b744692063275b3d' },
+            @{ n = 'VMA'; u = 'https://codeload.github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/zip/refs/tags/v3.4.0'; h = 'ce9a61ea5e72284ac9ccc152c214eef381ab57bfd7383f20232e5a652e3afda6' },
+            @{ n = 'IMGUI'; u = 'https://codeload.github.com/ocornut/imgui/zip/refs/tags/v1.92.9b'; h = 'e1c46d676c2bcb7ced847ba27f50553e33a19db97b3cadaec7f8be64449139f8' }
+          )
+          $dargs = @()
+          foreach ($d in $deps) {
+            $zip = Join-Path $root "$($d.n).zip"
+            curl.exe -fL --retry 5 --retry-delay 15 --retry-all-errors -o $zip $d.u
+            if ($LASTEXITCODE -ne 0) { Write-Warning "$($d.n): download failed, CMake will fetch it"; continue }
+            if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $d.h) { Write-Warning "$($d.n): checksum differs, CMake will fetch it"; continue }
+            $out = Join-Path $root $d.n
+            Expand-Archive $zip $out -Force
+            $inner = Get-ChildItem $out -Directory | Select-Object -First 1
+            if (-not $inner) { Write-Warning "$($d.n): nothing extracted"; continue }
+            $dargs += "-DFETCHCONTENT_SOURCE_DIR_$($d.n)=$($inner.FullName -replace '\\', '/')"
+          }
+          "CMAKE_DEP_ARGS=$($dargs -join ' ')" >> $env:GITHUB_ENV
+          Write-Output "dependency overrides: $($dargs.Count) of $($deps.Count)"
+          exit 0
+
+      - name: sccache (the GitHub Actions cache)
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: pkp_rt.dll
+        run: |
+          $depArgs = @()
+          if ($env:CMAKE_DEP_ARGS) { $depArgs = @($env:CMAKE_DEP_ARGS -split ' ' | Where-Object { $_ }) }
+          cmake -S game-build -B build/rtdll -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl `
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
+                -DPKP_RT_DLL=ON -DPKP_RELEASE=ON "-DPKP_VERSION=$env:VERSION" `
+                "-DNXRT_DEPS_DIR=$env:GITHUB_WORKSPACE\build\deps" @depArgs
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build/rtdll --target pkp_rt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-rt
+          path: |
+            build/rtdll/pkp_rt.dll
+            build/rtdll/pkp_rt.lib
+            build/rtdll/libusb-1.0.dll
+            build/rtdll/astcdec-*-shared.dll
+          if-no-files-found: error
+          compression-level: 6
+
+  # The launcher: the program itself, one build per system. Linux on Ubuntu 22.04, so it starts wherever glibc 2.35 is.
+  launcher:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, runner: ubuntu-22.04, file: pkpal }
+          - { system: windows, runner: windows-2025, file: pkpal.exe }
+          - { system: macos, runner: macos-latest, file: pkpal }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+
+      - name: Packages (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends g++ pkg-config libudev-dev
+
+      - name: Launcher
+        working-directory: launcher
+        run: |
+          # the version is the one in launcher/app/Cargo.toml, changed in the same commit as the changelog
+          grep -qxE "version = \"${VERSION//./\\.}\"[[:space:]]*" app/Cargo.toml \
+            || { echo "::error::launcher/app/Cargo.toml does not say version $VERSION"; exit 1; }
+          cargo build --release --locked -p pkpal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.system }}
+          path: launcher/target/release/${{ matrix.file }}
+          if-no-files-found: error
+
+  # The Windows zip (make-release.ps1).
+  windows-package:
+    needs: [version, windows-payload, windows-runtime, launcher, licenses, pgo-tools]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runtime from windows-runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: win-rt
+          path: build/rtdll
+
+      - name: Launcher
+        uses: actions/download-artifact@v4
+        with:
+          name: launcher-windows
+          path: build/launcher
+
+      - name: Shader translator from windows-payload
+        uses: actions/download-artifact@v4
+        with:
+          name: win-payload
+          path: build/harness
+
+      - name: Licence notices from licenses
+        uses: actions/download-artifact@v4
+        with:
+          name: release-licenses
+          path: build/licenses
+
+      - name: Profile tools from pgo-tools
+        uses: actions/download-artifact@v4
+        with:
+          name: pgo-tools
+          path: build/pgo-tools
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Third-party files (cache)
+        uses: actions/cache@v4
+        with:
+          path: build/parts-downloads
+          key: parts-windows-${{ hashFiles('game-build/scripts/fetch_parts.py') }}
+
+      # Zig, Python, FSR 3 and Streamline from their makers, each pinned by address, size and sha256
+      - name: Third-party files
+        run: |
+          python -I game-build/scripts/fetch_parts.py windows-x64 build/parts --cache build/parts-downloads
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pip install --upgrade pillow
+          python tools/kbm_icons.py
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Package
+        run: |
+          ./game-build/scripts/make-release.ps1 -Version $env:VERSION -Parts build/parts -RtDir build/rtdll `
+              -Launcher build/launcher/pkpal.exe -Harness build/harness `
+              -Crates build/licenses/THIRD_PARTY_CRATES.txt -PgoTools build/pgo-tools/windows-x64 -Out build/rel
+
+      - name: Check the package
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $a = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "build/rel/PKPal-$env:VERSION-windows-x64.zip").Path)
+          try { $names = $a.Entries.FullName -replace '\\', '/' } finally { $a.Dispose() }
+          foreach ($f in 'PKPal.exe', 'pkp_rt.dll', 'README.txt', 'LICENSE.txt', 'fonts/DejaVuSans.ttf', 'assets/kbm_icons/keyboard_0.png',
+                      'tools/build/pkp_build.py', 'tools/build/zig/zig.exe', 'tools/python/python.exe', 'tools/spirv_harness/spirv_harness.exe',
+                      'tools/python/Lib/site-packages/capstone/__init__.py', 'upscalers/fsr3/amd_fidelityfx_loader_vk.dll',
+                      'upscalers/streamline/sl.interposer.dll', 'licenses/LICENSE.NVIDIA-RTX-SDKs.txt',
+                      'tools/build/pgo/pkp_pgo.py', 'tools/build/pgo/tools/llvm-profdata.exe', 'tools/build/pgo/tools/libclang_rt.profile.a') {
+            if ("PKPal-$env:VERSION/$f" -notin $names) { throw "missing $f in the package" }
+          }
+          Get-ChildItem build/rel/*.zip | ForEach-Object { "{0}  {1:N0} MiB" -f $_.Name, ($_.Length / 1MB) }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PKPal-${{ env.VERSION }}-windows-x64
+          path: build/rel/*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  # The shader translator as a self-contained linux-x64 publish.
+  linux-payload:
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Ryujinx sources cache
+        uses: actions/cache@v4
+        with:
+          path: refs/ryubing
+          key: ryujinx-${{ env.RYUBING_COMMIT }}
+
+      - name: Shader translator
+        run: |
+          [ -d refs/ryubing/.git ] || git clone --filter=blob:none https://git.ryujinx.app/ryubing/ryujinx.git refs/ryubing
+          git -C refs/ryubing checkout -f "$RYUBING_COMMIT"
+          bash tools/shaders/scripts/setup_ryujinx.sh
+          dotnet publish -c Release -r linux-x64 --self-contained true tools/shaders/harness/SpirvHarness.csproj -o build/harness
+          build/harness/spirv_harness --help > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-payload
+          path: build/harness
+          compression-level: 6
+
+  # The Linux runtime, plus the check of the exports the game program links against.
+  linux-runtime:
+    needs: version
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Third-party sources cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps
+          key: nxrt-deps-linux-v1
+
+      # 22.04 ships Python 3.10 and CMake 3.22; nxrecomp needs 3.11+ (find_package(Python3 3.11) in recomp/cmake/NxRecomp.cmake)
+      # and the runtime needs CMake 3.25 (docs/linux-port.md §4).
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends g++ ninja-build pkg-config libvulkan-dev libx11-dev libxext-dev \
+            libxrandr-dev libxi-dev libxcursor-dev libxfixes-dev libxss-dev libxtst-dev libwayland-dev libwayland-bin \
+            libxkbcommon-dev libdrm-dev libudev-dev libasound2-dev libpulse-dev libgbm-dev libdbus-1-dev \
+            libgl1-mesa-dev libfribidi-dev libthai-dev fonts-dejavu-core glslang-tools
+
+      - name: CMake
+        run: |
+          python3 -m pip install --upgrade "cmake>=3.28" pillow
+          cmake --version
+          python3 --version
+
+      - name: sccache (the GitHub Actions cache)
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Runtime (libpkp_rt.so)
+        run: |
+          cmake -S game-build -B build/rtdll -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+                -DPython3_EXECUTABLE="$(command -v python3)" \
+                "-DNXRT_DEPS_DIR=$PWD/build/deps" \
+                -DPKP_RT_DLL=ON -DPKP_RELEASE=ON -DNXRT_UPSCALER_FSR3=ON "-DPKP_VERSION=$VERSION"
+          cmake --build build/rtdll --target pkp_rt
+          file build/rtdll/libpkp_rt.so
+          # the exe resolves its exports through this list; a missing one links nothing at the player's Set up. The symbols carry
+          # the version script's default version (pkp_rt_main@@PKP_RT_1), so the suffix comes off before comparing. The list is a
+          # Mach-O one: two comment lines, a leading underscore per symbol, and CRLF line ends (git stores it that way).
+          nm -D --defined-only build/rtdll/libpkp_rt.so | awk '{print $NF}' | sed 's/@.*//' | sort -u > build/exports.txt
+          while IFS= read -r s; do
+            s=${s%$'\r'}
+            case "$s" in ''|'#'*) continue ;; esac
+            grep -qx "${s#_}" build/exports.txt || { echo "::error::libpkp_rt.so does not export $s"; exit 1; }
+          done < game-build/src/pkp_rt.exports
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-rt
+          path: build/rtdll/libpkp_rt.so
+          compression-level: 6
+
+  # The Linux tar.gz (launcher/scripts/make-linux.sh).
+  linux-package:
+    needs: [version, linux-payload, linux-runtime, launcher, licenses, pgo-tools]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python packages
+        run: python3 -m pip install --upgrade pillow   # make-linux.sh draws the keyboard and mouse prompt icons with it
+
+      - name: Runtime from linux-runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-rt
+          path: build/rtdll
+
+      - name: Shader translator from linux-payload
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-payload
+          path: build/harness
+
+      - name: Launcher
+        uses: actions/download-artifact@v4
+        with:
+          name: launcher-linux
+          path: build/launcher
+
+      - name: Licence notices from licenses
+        uses: actions/download-artifact@v4
+        with:
+          name: release-licenses
+          path: build/licenses
+
+      - name: Profile tools from pgo-tools
+        uses: actions/download-artifact@v4
+        with:
+          name: pgo-tools
+          path: build/pgo-tools
+
+      - name: Restore executable bits   # an artifact carries no modes, and the launcher runs this program itself
+        run: chmod +x build/launcher/pkpal build/harness/spirv_harness
+
+      # Zig, and Python with lz4 and capstone, from their makers, each pinned by address, size and sha256
+      - name: Third-party files (cache)
+        uses: actions/cache@v4
+        with:
+          path: build/parts-downloads
+          key: parts-linux-${{ hashFiles('game-build/scripts/fetch_parts.py') }}
+
+      - name: Third-party files
+        run: python3 -I game-build/scripts/fetch_parts.py linux-x64 build/parts --cache build/parts-downloads
+
+      - name: Package
+        run: |
+          mkdir -p build/rel launcher/target/release
+          mv build/launcher/pkpal launcher/target/release/pkpal
+          sh launcher/scripts/make-linux.sh build/rel "$VERSION"
+
+      - name: Check the package
+        run: |
+          mkdir -p build/check
+          tar -C build/check -xzf "build/rel/PKPal-$VERSION-linux-x86_64.tar.gz"
+          pkg="build/check/PKPal-$VERSION"
+          for f in PKPal libpkp_rt.so README.txt LICENSE.txt tools/build/pkp_build.py tools/build/dump_hashes.json \
+                   tools/build/sdk/libpkp_rt.so tools/build/sdk/pkp_stub.cpp tools/build/sdk/pkp_rt_api.h \
+                   tools/build/sdk/fonts/DejaVuSans.ttf tools/build/sdk/kbm_icons tools/build/recomp/nxrecomp/__main__.py \
+                   tools/harness/spirv_harness tools/shaders/extract_corpus.py assets/prompts/prompt_icons.pak \
+                   tools/linux/zig/zig tools/linux/python/bin/python3 \
+                   licenses/README.txt licenses/THIRD_PARTY_CRATES.txt licenses/THIRD_PARTY_NOTICES.md \
+                   tools/build/pgo/pkp_pgo.py tools/build/pgo/tools/llvm-profdata tools/build/pgo/tools/libclang_rt.profile.a; do
+            test -e "$pkg/$f" || { echo "::error::missing $f in the package"; find "$pkg" -maxdepth 3 | head -40; exit 1; }
+          done
+          for f in PKPal tools/harness/spirv_harness tools/build/pgo/tools/llvm-profdata tools/linux/zig/zig tools/linux/python/bin/python3; do
+            test -x "$pkg/$f" || { echo "::error::$f is not executable"; exit 1; }
+          done
+          # what the launcher asks of them before Set up (launcher/app/src/build/tools.rs)
+          "$pkg/tools/linux/python/bin/python3" -I -B -c "import lz4.block, capstone"
+          "$pkg/tools/linux/zig/zig" version
+          # PKPal starts on every system with glibc 2.35 or newer
+          newest=$(objdump -T "$pkg/PKPal" "$pkg/libpkp_rt.so" | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+          echo "needs $newest"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -1)" = GLIBC_2.35 ] || { echo "::error::needs $newest"; exit 1; }
+          ls -la build/rel
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PKPal-${{ env.VERSION }}-linux-x86_64
+          path: build/rel/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  # Everything the macOS package carries except the two files only macOS can build.
+  macos-payload:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Ryujinx sources cache
+        uses: actions/cache@v4
+        with:
+          path: refs/ryubing
+          key: ryujinx-${{ env.RYUBING_COMMIT }}
+
+      - name: Shader harness (self-contained osx-arm64)
+        run: |
+          mkdir -p work
+          [ -d refs/ryubing/.git ] || git clone --filter=blob:none https://git.ryujinx.app/ryubing/ryujinx.git refs/ryubing
+          git -C refs/ryubing checkout -f "$RYUBING_COMMIT"
+          bash tools/shaders/scripts/setup_ryujinx.sh          # the same staging the Linux package uses
+          dotnet publish -c Release -r osx-arm64 --self-contained true tools/shaders/harness/SpirvHarness.csproj -o work/harness
+          test -x work/harness/spirv_harness                   # a macOS binary: it cannot run here, only the publish can be checked
+
+      - name: MoltenVK
+        run: |
+          curl -fsSL --retry 3 --retry-delay 5 -o work/moltenvk.tar \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK_VERSION/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  work/moltenvk.tar" | sha256sum -c -
+          tar -xf work/moltenvk.tar -C work
+          mkdir -p work/moltenvk
+          cp work/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib work/MoltenVK/LICENSE work/moltenvk/
+          test -s work/moltenvk/libMoltenVK.dylib
+
+      - name: Prompt icons
+        run: |
+          python3 -m pip install --user --break-system-packages pillow   # tools/kbm_icons.py draws them
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-dejavu-core
+
+      # Python with lz4 and capstone, from their makers, each pinned by address, size and sha256
+      - name: Third-party files
+        run: python3 -I game-build/scripts/fetch_parts.py macos-arm64 work/parts --cache work/parts-downloads
+
+      - name: Payload
+        run: sh launcher/scripts/make-payload.sh work/payload work/harness work/moltenvk work/parts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-payload
+          # work/moltenvk rides along: the macOS runner links the runtime against it, so it never downloads MoltenVK itself
+          path: |
+            work/payload
+            work/moltenvk
+          compression-level: 6
+
+  # The macOS runtime against the SDK's frameworks and MoltenVK.
+  macos-runtime:
+    needs: version
+    runs-on: macos-latest          # arm64, the port's target (macos-14 was x64 and its image was retired on 2 November 2026)
+    timeout-minutes: 60
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Third-party sources cache
+        uses: actions/cache@v4
+        with:
+          path: work/deps
+          key: nxrt-deps-macos-v1
+
+      # The dylib links MoltenVK; the cache keeps the download off every run after the first.
+      - name: MoltenVK cache
+        id: mvk
+        uses: actions/cache@v4
+        with:
+          path: work/moltenvk
+          key: moltenvk-${{ env.MOLTENVK_VERSION }}-v1
+
+      - name: MoltenVK
+        if: steps.mvk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p work/mvk-src work/moltenvk   # not work/MoltenVK: macOS volumes are case-insensitive
+          curl -fsSL --retry 3 --retry-delay 5 -o work/moltenvk.tar \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK_VERSION/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  work/moltenvk.tar" | shasum -a 256 -c -
+          tar -xf work/moltenvk.tar -C work/mvk-src
+          cp work/mvk-src/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib work/mvk-src/MoltenVK/LICENSE work/moltenvk/
+          test -s work/moltenvk/libMoltenVK.dylib
+
+      - name: sccache (the GitHub Actions cache)
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Runtime dylib (libpkp_rt.dylib)
+        run: |
+          cmake -S game-build -B work/build/rtb -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+                "-DNXRT_DEPS_DIR=$PWD/work/deps" "-DNXRT_MOLTENVK_DIR=$PWD/work/moltenvk" \
+                -DPKP_RT_DLL=ON -DNXRT_BUILD_GFX=ON -DNXRT_GAMES=pkp
+          cmake --build work/build/rtb --target pkp_rt -j 4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-rt
+          path: work/build/rtb/libpkp_rt.dylib
+          compression-level: 6
+
+  # The macOS zip (launcher/scripts/make-mac.sh). Not notarized by Apple.
+  macos-package:
+    needs: [version, macos-payload, macos-runtime, launcher, licenses]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Payload (built on Linux)
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-payload
+          path: work          # restores work/payload and work/moltenvk
+
+      - name: Runtime dylib from macos-runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-rt
+          path: work/build/rtb
+
+      - name: Launcher
+        uses: actions/download-artifact@v4
+        with:
+          name: launcher-macos
+          path: work/play
+
+      - name: Licence notices from licenses
+        uses: actions/download-artifact@v4
+        with:
+          name: release-licenses
+          path: work/licenses
+
+      - name: Package
+        run: |
+          chmod +x work/play/pkpal   # an artifact carries no modes
+          sh launcher/scripts/make-mac.sh work/play work/payload "$VERSION"
+
+      - name: Check the package
+        run: |
+          zip="work/play/PKPal-$VERSION-macos-aarch64.zip"
+          test -s "$zip"
+          for f in pkp_build.py sdk/libpkp_rt.dylib sdk/libvulkan.1.dylib; do
+            unzip -Z1 "$zip" | grep -q "tools/build/$f\$" || { echo "::error::missing $f in the package"; unzip -Z1 "$zip" | head -40; exit 1; }
+          done
+          for f in LICENSE.txt licenses/README.txt licenses/THIRD_PARTY_CRATES.txt PKPal.app/Contents/MacOS/PKPal PKPal.app/Contents/Info.plist; do
+            unzip -Z1 "$zip" | grep -q "$f\$" || { echo "::error::missing $f in the package"; exit 1; }
+          done
+          # unpacked as a player does it: the seal holds, the program starts, and Python has what the launcher asks of it
+          mkdir -p work/check
+          ditto -x -k "$zip" work/check
+          app="work/check/PKPal-$VERSION/PKPal.app"
+          codesign --verify --strict "$app"
+          "$app/Contents/MacOS/PKPal" --version
+          "$app/Contents/Resources/tools/macos/python/bin/python3" -I -B -c "import lz4.block, capstone"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PKPal-${{ env.VERSION }}-macos-aarch64
+          path: work/play/PKPal-${{ env.VERSION }}-macos-aarch64.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  # The phone's own compiler: clang + lld + llvm-ar for aarch64-linux-android as one executable (tools/android/ondevice/build-llvm.sh),
+  # which the Android app runs to build the game library from the player's dump. A full LLVM cross build, cached on its script and versions.
+  android-toolchain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      ANDROID_NDK_VERSION: 28.2.13676358   # r28c, as game-build/android/app/build.gradle.kts ndkVersion
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: LLVM cache
+        id: llvm
+        uses: actions/cache@v4
+        with:
+          path: build/android-llvm
+          key: android-llvm-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('tools/android/ondevice/build-llvm.sh') }}
+
+      - name: LLVM for the phone (clang, lld, llvm-ar)
+        if: steps.llvm.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # the cross build's tree needs more room than a runner has free: tools no job here uses go first
+          sudo rm -rf /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ANDROID_NDK_VERSION" > /dev/null
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          D="$RUNNER_TEMP/llvm" JOBS="$(nproc)" bash tools/android/ondevice/build-llvm.sh
+          mkdir -p build/android-llvm/llvm/bin build/android-llvm/llvm-android/lib/clang/19
+          cp "$RUNNER_TEMP/llvm/llvm/bin/llvm" build/android-llvm/llvm/bin/llvm
+          cp -a "$RUNNER_TEMP/llvm/llvm-android/lib/clang/19/include" build/android-llvm/llvm-android/lib/clang/19/
+
+      - name: Check
+        run: |
+          file build/android-llvm/llvm/bin/llvm
+          test -f build/android-llvm/llvm-android/lib/clang/19/include/arm_neon.h
+          tar -C build/android-llvm -cf build/android-llvm.tar .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-llvm
+          path: build/android-llvm.tar
+          compression-level: 6
+
+  # The Android app (arm64-v8a) by tools/android/release/build-apk.sh, which also checks that no game file is in the APK or in the kit.
+  android-apk:
+    needs: [version, android-toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ANDROID_NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Third-party sources cache
+        uses: actions/cache@v4
+        with:
+          path: build/deps
+          key: nxrt-deps-android-v1
+
+      - name: Ryujinx sources cache
+        uses: actions/cache@v4
+        with:
+          path: refs/ryubing
+          key: ryujinx-${{ env.RYUBING_COMMIT }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-llvm
+          path: build
+
+      - name: Packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build pkg-config flex bison patchelf zip unzip binutils glslang-tools
+          python3 -m pip install --upgrade "cmake>=3.28" pillow meson mako pyyaml packaging
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ANDROID_NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
+      # signed with a throw-away debug key: the PKPal key is never on GitHub. The owner builds or signs the public APK on his own PC.
+      - name: APK (debug key)
+        run: |
+          set -euo pipefail
+          [ -d refs/ryubing/.git ] || git clone --filter=blob:none https://git.ryujinx.app/ryubing/ryujinx.git refs/ryubing
+          git -C refs/ryubing checkout -f "$RYUBING_COMMIT"
+          export D="$RUNNER_TEMP/android"
+          mkdir -p "$D"
+          tar -C "$D" -xf build/android-llvm.tar
+          chmod +x "$D/llvm/bin/llvm"
+          ALLOW_DEBUG_SIGNED=1 DOTNET="$(command -v dotnet)" RYUBING="$PWD/refs/ryubing" NXRT_DEPS_DIR="$PWD/build/deps" PYTHON="$(command -v python3)" \
+            bash tools/android/release/build-apk.sh
+          mkdir -p build/apk
+          cp "$D/out/PKPal-$VERSION-android-arm64.apk" "build/apk/PKPal-$VERSION-android-arm64-debug-key.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PKPal-${{ env.VERSION }}-android-arm64-debug-key
+          path: build/apk/*.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  # The licence notices of the Rust crates the launcher is built from, generated with a pinned cargo-about (launcher/about.toml).
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cargo-about
+        run: cargo install cargo-about --locked --version 0.9.3 --features cli
+
+      # NEW LAUNCHER: the crates of launcher/app
+      - name: Crate notices
+        run: |
+          mkdir -p work/licenses
+          cargo about generate --locked -c launcher/about.toml --manifest-path launcher/app/Cargo.toml \
+              launcher/about.hbs -o work/licenses/THIRD_PARTY_CRATES.txt
+          test -s work/licenses/THIRD_PARTY_CRATES.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-licenses
+          path: work/licenses
+          compression-level: 6
+
+  # The draft pre-release, only when asked for. It fails instead of touching a release that is already public.
+  draft:
+    needs: [version, windows-package, linux-package, macos-package, android-apk]
+    if: inputs.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      # the source of the LGPL library the Windows package carries unchanged (libusb-1.0.dll)
+      LIBUSB_VERSION: 1.0.30
+      LIBUSB_SHA256: fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PKPal-*
+          path: build/all
+          merge-multiple: true
+
+      - name: Files and notes
+        run: |
+          set -euo pipefail
+          mkdir -p build/draft
+          cp build/all/PKPal-"$VERSION"-windows-x64.zip build/all/PKPal-"$VERSION"-linux-x86_64.tar.gz build/all/PKPal-"$VERSION"-macos-aarch64.zip build/draft/
+          curl -fsSL --retry 3 -o "build/draft/libusb-$LIBUSB_VERSION.tar.bz2" "https://github.com/libusb/libusb/releases/download/v$LIBUSB_VERSION/libusb-$LIBUSB_VERSION.tar.bz2"
+          echo "$LIBUSB_SHA256  build/draft/libusb-$LIBUSB_VERSION.tar.bz2" | sha256sum -c -
+          awk -v h="## PKPal $VERSION" '{ sub(/\r$/, "") } $0 == h || index($0, h " ") == 1 { on = 1; next } on && /^## / { exit } on { print }' CHANGELOG.md > build/notes.md
+          grep -q '[^[:space:]]' build/notes.md || { echo "::error::the changelog section is empty"; exit 1; }
+
+      - name: Draft pre-release
+        run: |
+          set -euo pipefail
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate -q ".[] | select(.tag_name == \"v$VERSION\") | .draft")
+          case "$state" in
+            '') gh release create "v$VERSION" --draft --prerelease --target "$GITHUB_SHA" --title "PKPal $VERSION" --notes-file build/notes.md ;;
+            true) gh release edit "v$VERSION" --draft --prerelease --target "$GITHUB_SHA" --title "PKPal $VERSION" --notes-file build/notes.md ;;
+            *) echo "::error::v$VERSION is already public: this workflow never changes a public release"; exit 1 ;;
+          esac
+          gh release upload "v$VERSION" build/draft/* --clobber
+          GITHUB_REPOSITORY="$GITHUB_REPOSITORY" bash .github/scripts/release-sums.sh "v$VERSION"
+          echo "The draft waits for the APK signed on the owner's PC; run release-sums.sh again after adding it." >> "$GITHUB_STEP_SUMMARY"

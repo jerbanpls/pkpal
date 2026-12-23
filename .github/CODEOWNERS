@@ -1,0 +1,24 @@
+# Paths that belong to the owner, jerbanpls (PROJECT.md section 6). GitHub marks the owner on changes to them.
+# Every other path has no code owner.
+
+# Owner rules and AI instruction files (6.3)
+/PROJECT.md                                       @jerbanpls
+/AGENTS.md                                        @jerbanpls
+/GEMINI.md                                        @jerbanpls
+/.claude/CLAUDE.md                                @jerbanpls
+
+# GitHub checks, templates and this file (6.2)
+/.github/                                         @jerbanpls
+
+# Scripts and build switches the checks rely on (6.2)
+/launcher/scripts/check-package.sh                @jerbanpls
+/launcher/app/src/tests.rs                        @jerbanpls
+/launcher/app/src/ui/settings_tests.rs            @jerbanpls
+/runtime/scripts/gen_settings_doc.ps1             @jerbanpls
+/runtime/games/pkp/CMakeLists.txt                 @jerbanpls
+/game-build/CMakeLists.txt                        @jerbanpls
+
+# Extras' defaults and the release check on them (6.1)
+/runtime/games/pkp/core/pkp_settings_table.h      @jerbanpls
+/runtime/games/pkp/core/pkp_settings_table.cpp    @jerbanpls
+/runtime/games/pkp/core/pkp_settings.h            @jerbanpls
