@@ -6,7 +6,7 @@
 [![Website](https://img.shields.io/badge/website-pkpal.recompia.com-informational)](https://pkpal.recompia.com)
 [![License: GPL v3 or later](https://img.shields.io/badge/license-GPLv3%2B-blue)](LICENSE)
 
-**Pokémon Pokopia, running natively on Linux, Android, Windows and macOS, built on your own device from your own copy of the game.**
+**Pokopia, running natively on Linux, Android, Windows and macOS, built on your own device from your own copy of the game.**
 
 PKPal, by a co-creator of Recompia. An independent project, not the official Recompia.
 
