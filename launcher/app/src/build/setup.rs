@@ -4,7 +4,7 @@
 
 use super::checks::{self, Level};
 use super::game::{self, Built};
-use super::{shaders, translate, warmup};
+use super::{prepare, shaders, translate, warmup};
 use crate::config::{self, Config};
 use crate::files::{dump, scan, unpack};
 use crate::jobs::Job;
@@ -109,8 +109,9 @@ pub fn run(job: &Job, request: &Request) -> Result<String> {
         main: &main,
         build: dump::main_build_id(&main).unwrap_or_default(),
     };
-    translate::cache(job, game_dir, &source, shader_jobs, priority, 0.6..0.97)?;
-    warmup::run(job, game_dir, 0.97..1.0)?;
+    translate::cache(job, game_dir, &source, shader_jobs, priority, 0.6..0.93)?;
+    warmup::run(job, game_dir, 0.93..0.96)?;
+    prepare::run(job, game_dir, shader_jobs, priority, 0.96..1.0)?;
     Ok(i18n::t("build.done").into())
 }
 

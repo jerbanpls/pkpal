@@ -90,7 +90,7 @@ struct Frame {
     // Host-visible memory valid until the submission has completed: small per-draw data (support buffer, driver constants,
     // inline uniform data). align is a power of two.
     UploadAlloc upload(VkDeviceSize size, VkDeviceSize align);
-    // Like upload, from the slot's own upload memory only: empty when it is full (no staging buffer is made).
+    // Like upload, from the slot's own ring only: empty when it is full (no large or staging buffer is taken).
     UploadAlloc upload_ring(VkDeviceSize size, VkDeviceSize align);
     // Device-local, host-visible memory valid until the submission has completed: upload_ring when the slot's upload memory is in video
     // memory, else a small ring of the slot's own in video memory made on first use. Empty when full or when no video memory was left for
@@ -123,7 +123,7 @@ bool wait_serial_run(uint64_t serial);   // nvn_gpu.cpp: blocks until the GPU ha
 // `gp:<label>` (arg = draws or 0) with [prof] gpu_passes and the frame trace, and a row of the performance report's pass sample when it
 // samples this frame. gpass_on(): the submission being recorded is stamped; both no-ops otherwise.
 bool gpass_on();
-void gpass_stamp(Frame& f, const char* label, uint32_t arg = 0);
+void gpass_stamp(Frame& f, const char* label, uint32_t arg = 0, uint64_t verts = 0);
 
 // ---- descriptors ([nvn] set_reuse; read once, nvn_gpu.cpp) ---------------------------------------------------------------------
 bool set_reuse_on();              // a descriptor set whose bindings did not change since the last draw is not resolved again (build_set)
@@ -540,8 +540,16 @@ inline PoolReason pool_reason() { return t_pool_reason; }
 // one about to wait in the frame limiter). No-ops when one_submit is off.
 void present_take_parked();
 void present_give_back();
-// The slots' upload rings (nvn_gpu_upload_ring.cpp): the ring size ([nvn] upload_slot_kb), its buffer usage, the use of a slot's ring at
-// each acquire (peak, histogram, a log line every 5000), and an upload that missed the ring and took a staging buffer (count, then time).
+// nvn_gpu_memory.cpp: called once per present; every 30 s one log line with the graphics memory by kind. Render thread.
+void memory_report_tick();
+// The slots' upload memory (nvn_gpu_upload_ring.cpp): the ring size ([nvn] upload_slot_kb), its buffer usage, the upload bytes of a slot at
+// each acquire (peak, histogram, a log line every 5000), and an upload larger than a large buffer, which took a staging buffer (count, then
+// time). upload_large_*: the stock of buffers of kUploadLarge bytes for uploads that miss the ring. take: null handle when none can be made;
+// give: the GPU is done with it; trim: destroys spare ones over `keep`. Render thread.
+constexpr VkDeviceSize kUploadLarge = 8ull << 20;
+gfx::Buffer upload_large_take();
+void upload_large_give(gfx::Buffer b);
+void upload_large_trim(size_t keep);
 VkDeviceSize upload_ring_bytes();
 VkBufferUsageFlags upload_ring_usage();
 void upload_ring_note(VkDeviceSize used);

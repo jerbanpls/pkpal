@@ -39,7 +39,7 @@ bool read_file(const std::string& path, std::string& out) {
     if (!f) return false;
     std::ostringstream s;
     s << f.rdbuf();
-    out = s.str();
+    out = std::move(s).str();
     return true;
 }
 
@@ -161,8 +161,8 @@ bool read_at(void* file, uint64_t off, void* dst, uint32_t n) {
 
 }  // namespace
 
-// open(), lock_ held: results_ and lines_ are in place.
-void ShaderCache::pack_open() {
+// open(), lock_ held: lines_ is in place, `rows` is the text it points into.
+void ShaderCache::pack_open(std::string_view rows) {
     if (!pack_enabled()) return;
     const std::wstring path = widen(pack_path(dir_, "")), fresh = widen(pack_path(dir_, ".new"));
     if (GetFileAttributesW(fresh.c_str()) != INVALID_FILE_ATTRIBUTES && !MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
@@ -190,7 +190,7 @@ void ShaderCache::pack_open() {
         const uint32_t this_slot = slot++;
         std::string hash(e.hash, sizeof e.hash);
         auto ln = lines_.find(hash);
-        if (ln == lines_.end() || fnv1a64(std::string_view(results_.data() + ln->second.first, ln->second.second)) != e.line_hash ||
+        if (ln == lines_.end() || fnv1a64(rows.substr(ln->second.offset, ln->second.length)) != e.line_hash ||
             e.offset < sizeof h || e.csize == 0 || e.offset + e.csize > h.index_offset || e.usize == 0 || e.usize % 4 || e.usize > (64u << 20)) {
             stale++;
             continue;
@@ -249,6 +249,7 @@ bool ShaderCache::read_spv(const std::string& hash, std::string& out, SpirvFrom*
 void ShaderCache::keep_recent(const TranslatedShader* s, SpirvWords w) {
     const size_t bytes = w->size() * 4;
     std::lock_guard lk(recent_mu_);
+    recent_at_ = now_ms();
     for (const auto& [k, v] : recent_)
         if (k == s) return;
     recent_.emplace_back(s, std::move(w));
@@ -256,6 +257,14 @@ void ShaderCache::keep_recent(const TranslatedShader* s, SpirvWords w) {
     size_t drop = 0;
     while (drop + 1 < recent_.size() && recent_bytes_ > kRecentBytes) recent_bytes_ -= recent_[drop++].second->size() * 4;
     recent_.erase(recent_.begin(), recent_.begin() + static_cast<std::ptrdiff_t>(drop));
+}
+
+void ShaderCache::drop_idle_words() {
+    std::vector<std::pair<const TranslatedShader*, SpirvWords>> gone;   // freed after the lock
+    std::lock_guard lk(recent_mu_);
+    if (recent_.empty() || now_ms() - recent_at_ < kRecentIdleMs) return;
+    gone.swap(recent_);
+    recent_bytes_ = 0;
 }
 
 void ShaderCache::drop_words(TranslatedShader& info) {
@@ -270,6 +279,7 @@ SpirvWords ShaderCache::words(const TranslatedShader* s) {
         std::lock_guard lk(recent_mu_);
         for (size_t i = recent_.size(); i-- > 0;)
             if (recent_[i].first == s) {
+                recent_at_ = now_ms();
                 SpirvWords w = recent_[i].second;
                 if (i + 1 != recent_.size()) {   // used again: to the back, so it is dropped last
                     auto e = std::move(recent_[i]);
@@ -343,7 +353,7 @@ std::vector<std::string> list_names(const std::string& dir, const wchar_t* patte
 
 }  // namespace
 
-// open(), lock_ held: results_ and lines_ are in place.
+// open(), lock_ held: lines_ is in place.
 void ShaderCache::archive_open() {
     if (!archive_enabled()) return;
     const std::string adir = archive_dir_of(dir_);
@@ -503,7 +513,7 @@ void ShaderCache::pack_build(size_t missing) {
     std::vector<PackDiskEntry> idx;
     idx.reserve(pre_list_.size());
     std::unordered_set<std::string> seen;
-    std::string raw, comp;
+    std::string raw, comp, row;
     size_t reused = 0, compressed = 0, skipped = 0;
     ZSTD_CCtx* cc = ZSTD_createCCtx();
     for (const std::string& hash : pre_list_) {
@@ -515,15 +525,16 @@ void ShaderCache::pack_build(size_t missing) {
         if (hash.size() != sizeof(PackDiskEntry::hash) || !seen.insert(hash).second) continue;
         PackDiskEntry e = {};
         std::memcpy(e.hash, hash.data(), sizeof e.hash);
+        RowPlace at;
         {
             std::lock_guard lk(lock_);
-            auto ln = lines_.find(hash);
-            if (ln == lines_.end()) {
-                skipped++;
-                continue;
-            }
-            e.line_hash = fnv1a64(std::string_view(results_.data() + ln->second.first, ln->second.second));
+            if (auto ln = lines_.find(hash); ln != lines_.end()) at = ln->second;
         }
+        if (!read_row(hash, at, row)) {
+            skipped++;
+            continue;
+        }
+        e.line_hash = fnv1a64(row);
         if (auto it = pack_.find(hash); it != pack_.end() && !pack_stale(hash)) {   // still current in the old pack: its frame as it is
             comp.resize(it->second.csize);
             if (!read_at(pack_file_, it->second.offset, comp.data(), it->second.csize)) {
@@ -581,50 +592,52 @@ bool ShaderCache::open(const std::string& dir) {
     std::lock_guard lk(lock_);
     if (open_) return false;  // one directory per cache: loaded ShaderInfos keep their addresses
     std::string text;
-    if (!read_file(dir + "/results.tsv", text)) {
+    rows_file_ = CreateFileW(widen(dir + "/results.tsv").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (rows_file_ == INVALID_HANDLE_VALUE) rows_file_ = nullptr;
+    if (!rows_file_ || !read_file(dir + "/results.tsv", text)) {
         NXLOG_W("nvn", "shader cache %s: no readable results.tsv", dir.c_str());
+        close_rows();
         return false;
     }
-    results_ = std::move(text);
     int resources_col = -1;
     bool header = true;
     size_t pos = 0;
-    while (pos < results_.size()) {
-        size_t nl = results_.find('\n', pos);
-        size_t next = nl == std::string::npos ? results_.size() : nl + 1;
-        size_t end = nl == std::string::npos ? results_.size() : nl;
-        if (end > pos && results_[end - 1] == '\r') end--;
-        std::string_view line(results_.data() + pos, end - pos);
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        size_t next = nl == std::string::npos ? text.size() : nl + 1;
+        size_t end = nl == std::string::npos ? text.size() : nl;
+        if (end > pos && text[end - 1] == '\r') end--;
+        std::string_view line(text.data() + pos, end - pos);
         if (header) {
             header = false;
             int col = 0;
             for (size_t start = 0;; col++) {
                 size_t tab = line.find('\t', start);
-                if (line.substr(start, tab == std::string_view::npos ? std::string_view::npos : tab - start) ==
-                    "resources") {
-                    resources_col = col;
-                    break;
-                }
+                const std::string_view name = line.substr(start, tab == std::string_view::npos ? std::string_view::npos : tab - start);
+                if (name == "resources") resources_col = col;
+                if (name == "stage") stage_col_ = col;
                 if (tab == std::string_view::npos) break;
                 start = tab + 1;
             }
             if (resources_col < 0) {
                 NXLOG_W("nvn", "shader cache %s: results.tsv has no resources column", dir.c_str());
-                results_.clear();
+                close_rows();
                 return false;
             }
         } else if (!line.empty()) {
             std::string hash(line.substr(0, line.find('\t')));
             // a shader translated again gets a second row (the launcher appends it): the last row is its current translation
-            if (!hash.empty()) lines_.insert_or_assign(std::move(hash), std::make_pair(pos, end - pos));
+            if (!hash.empty()) lines_.insert_or_assign(std::move(hash), RowPlace{pos, end - pos});
         }
         pos = next;
     }
+    rows_end_ = text.size();
     resources_col_ = resources_col;
     dir_ = dir;
     open_ = true;
     NXLOG_I("nvn", "shader cache %s: %zu records", dir.c_str(), lines_.size());
-    pack_open();
+    pack_open(text);
     archive_open();
     start_preload();
     if (const int ms = static_cast<int>(nxrt::config_get_int("nvn", "shader_rescan_ms", 1000)); ms > 0)
@@ -632,12 +645,36 @@ bool ShaderCache::open(const std::string& dir) {
     return true;
 }
 
+// The file only grows while the game runs (its writers append), and a file put in its place leaves the open one as it was: a place stays true.
+bool ShaderCache::read_row(const std::string& hash, RowPlace at, std::string& row) {
+    if (!at.length) return false;
+    row.resize(at.length);
+    if (read_at(rows_file_, at.offset, row.data(), static_cast<uint32_t>(at.length)) && row.starts_with(hash) &&
+        (row.size() == hash.size() || row[hash.size()] == '\t'))
+        return true;
+    static std::atomic<bool> told{false};
+    if (!told.exchange(true)) NXLOG_E("nvn", "shader %s: its row of results.tsv could not be read again: used without its record (logged once)", hash.c_str());
+    return false;
+}
+
+bool ShaderCache::read_record(const std::string& hash, RowPlace at, std::string& record) {
+    std::string row;
+    if (!read_row(hash, at, row)) return false;
+    record = column_text(row, resources_col_);
+    return true;
+}
+
+void ShaderCache::close_rows() {
+    if (rows_file_) CloseHandle(static_cast<HANDLE>(rows_file_));
+    rows_file_ = nullptr;
+}
+
 size_t ShaderCache::rescan() {
     size_t known;
     {
         std::lock_guard lk(lock_);
         if (!open_) return 0;
-        known = results_.size();   // results_ holds the file's bytes up to here: a row's offset in it is its offset in the file
+        known = rows_end_;
     }
     std::string tail = read_new_rows(dir_ + "/results.tsv", known);
     if (tail.empty()) return 0;
@@ -646,14 +683,14 @@ size_t ShaderCache::rescan() {
     size_t forgotten = 0;
     {
         std::lock_guard lk(lock_);
-        if (results_.size() != known) return 0;   // another rescan appended meanwhile: the next one reads from its end
-        results_ += tail;
+        if (rows_end_ != known) return 0;   // another rescan appended meanwhile: the next one reads from its end
+        rows_end_ += tail.size();
         for (RowRef& r : rows) {
             if (pack_.count(r.hash)) {   // translated again while the game runs: the pack's frame is the old translation
                 std::lock_guard lk2(loose_mu_);
                 pack_stale_.insert(r.hash);
             }
-            lines_.insert_or_assign(std::move(r.hash), std::make_pair(r.offset, r.length));
+            lines_.insert_or_assign(std::move(r.hash), RowPlace{r.offset, r.length});
         }
         // Every miss that has a row now, not only the new rows' hashes: a find() that was loading when the row arrived may have
         // recorded its miss after the row was indexed.
@@ -682,11 +719,12 @@ void ShaderCache::rescan_worker(int interval_ms) {
     while (!rescan_cv_.wait_for(lk, std::chrono::milliseconds(interval_ms), [this] { return rescan_stop_; })) {
         lk.unlock();
         rescan();
+        drop_idle_words();
         lk.lock();
     }
 }
 
-// Called from open() with lock_ held: reads the order file and starts the workers (they take lock_ only to read results_).
+// Called from open() with lock_ held: reads the order file and starts the workers (they take lock_ only to look into the maps).
 void ShaderCache::start_preload() {
     order_path_ = nxrt::config_get_str("nvn", "shader_order", "shader_order.txt");
     if (order_path_.empty()) return;
@@ -757,15 +795,14 @@ void ShaderCache::preload_worker() {
 std::unique_ptr<ShaderCache::Preloaded> ShaderCache::preload_one(const std::string& hash) {
     NXFT("shader.preload");
     std::string record;
-    bool have_record = false, taken;
+    RowPlace at;
+    bool taken;
     {
         std::lock_guard lk(lock_);
         taken = by_hash_.count(hash) != 0;   // the game got there first
-        if (auto it = lines_.find(hash); !taken && it != lines_.end()) {
-            record = column_text(std::string_view(results_.data() + it->second.first, it->second.second), resources_col_);
-            have_record = true;
-        }
+        if (auto it = lines_.find(hash); !taken && it != lines_.end()) at = it->second;
     }
+    const bool have_record = read_record(hash, at, record);
     // The game's own load reflected it without noting it: still reflected once here while the catalogue lacks it, for the next run.
     if (taken && (!cat_on_ || !pack_.count(hash) || cat_has(hash))) return nullptr;
     if (!taken)
@@ -843,6 +880,7 @@ ShaderCache::~ShaderCache() {
         if (t.joinable()) t.join();
     if (pack_prefetch_thread_.joinable()) pack_prefetch_thread_.join();
     if (pack_build_thread_.joinable()) pack_build_thread_.join();
+    close_rows();
     if (pack_file_) CloseHandle(static_cast<HANDLE>(pack_file_));
     for (void* f : archive_files_) CloseHandle(static_cast<HANDLE>(f));
     if (!order_pending_.empty() && !order_path_.empty()) {
@@ -865,23 +903,22 @@ const TranslatedShader* ShaderCache::find(const uint8_t* code, const uint8_t* co
         return nullptr;
     }
     std::string hash = block_key(code, c.block_size);  // a pass over the block: outside the lock
-    std::string record;
-    bool have_record = false, is_open;
+    RowPlace at;
+    bool is_open;
     {
         std::lock_guard lk(lock_);
         is_open = open_;
         if (is_open) {
             if (auto it = by_hash_.find(hash); it != by_hash_.end()) return it->second.get();
-            if (auto ln = lines_.find(hash); ln != lines_.end()) {
-                record = column_text(std::string_view(results_.data() + ln->second.first, ln->second.second), resources_col_);
-                have_record = true;
-            }
+            if (auto ln = lines_.find(hash); ln != lines_.end()) at = ln->second;
         }
     }
     if (!is_open) {   // no cache at all: every block is missing, and still goes to [nvn] dump_missing
         dump_missing_block(hash, code, control, c.block_size);
         return nullptr;
     }
+    std::string record;
+    const bool have_record = read_record(hash, at, record);
     return load(hash, code, control, c.block_size, have_record ? &record : nullptr);
 }
 
@@ -987,17 +1024,15 @@ const TranslatedShader* ShaderCache::load(const std::string& hash, const uint8_t
 }
 
 const TranslatedShader* ShaderCache::load_stub(const std::string& hash) {
-    std::string record;
-    bool have_record = false;
+    RowPlace at;
     {
         std::lock_guard lk(lock_);
         if (!open_) return nullptr;
         if (auto it = stubs_.find(hash); it != stubs_.end()) return it->second.get();
-        if (auto ln = lines_.find(hash); ln != lines_.end()) {
-            record = column_text(std::string_view(results_.data() + ln->second.first, ln->second.second), resources_col_);
-            have_record = true;
-        }
+        if (auto ln = lines_.find(hash); ln != lines_.end()) at = ln->second;
     }
+    std::string record;
+    const bool have_record = read_record(hash, at, record);
     std::string bytes;
     SpirvFrom from = SpirvFrom::Memory;
     std::unique_ptr<TranslatedShader> info;
@@ -1015,6 +1050,8 @@ const TranslatedShader* ShaderCache::load_stub(const std::string& hash) {
         }
         if (info) {
             info->stage = info->layout.stage;
+            if (info->stage == StageKind::Compute)
+                for (int i = 0; i < 3; i++) info->workgroup[i] = std::max(info->layout.workgroup[i], 1u);
             info->spirv_words = static_cast<uint32_t>(words.size());
             info->spirv_from = from;
             info->spirv = std::move(words);
@@ -1024,6 +1061,21 @@ const TranslatedShader* ShaderCache::load_stub(const std::string& hash) {
     auto r = stubs_.emplace(hash, std::move(info));   // another thread made the stub first: theirs stays, ours is dropped
     if (r.second && r.first->second) drop_words(*r.first->second);
     return r.first->second.get();
+}
+
+std::vector<std::string> ShaderCache::ordered_compute() {
+    std::vector<std::string> out;
+    if (!is_open() || stage_col_ < 0) return out;
+    std::string row;
+    for (const std::string& hash : pre_list_) {   // written by open() only
+        RowPlace at;
+        {
+            std::lock_guard lk(lock_);
+            if (auto it = lines_.find(hash); it != lines_.end()) at = it->second;
+        }
+        if (read_row(hash, at, row) && column_text(row, stage_col_) == "compute") out.push_back(hash);
+    }
+    return out;
 }
 
 size_t ShaderCache::loaded() const {

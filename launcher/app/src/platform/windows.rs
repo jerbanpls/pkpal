@@ -24,6 +24,7 @@ use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_W
 pub const OS_NAME: &str = "Windows";
 pub const GAME_EXE: &str = "pkp.exe";
 pub const RUNTIME_LIB: &str = "pkp_rt.dll";
+pub const LINK_LIB: &str = "pkp_rt.lib";
 pub const PYTHON: &str = "python/python.exe";
 pub const ZIG: Option<&str> = Some("build/zig/zig.exe");
 /// The shader translator of the package, and what the translator calls this system.
@@ -33,6 +34,12 @@ pub const OPENER: &str = "explorer.exe";
 
 pub fn tools_dir(program_dir: &Path) -> PathBuf {
     program_dir.join("tools")
+}
+
+pub fn beside_game(program_dir: &Path) -> Vec<(PathBuf, &'static str)> {
+    let decoders = ["astcdec-avx2-shared.dll", "astcdec-sse4.1-shared.dll", "astcdec-sse2-shared.dll"];
+    let names = [RUNTIME_LIB, "libusb-1.0.dll", "assets", "fonts", "upscalers"].into_iter().chain(decoders);
+    names.map(|name| (program_dir.join(name), name)).collect()
 }
 
 pub fn default_game_dir(program_dir: &Path) -> PathBuf {

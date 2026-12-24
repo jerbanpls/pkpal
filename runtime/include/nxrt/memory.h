@@ -105,7 +105,8 @@ bool heap_alias_unmap(uint64_t view_addr);      // unmap a view returned by heap
 void* heap_private_view(uint64_t offset, uint64_t size);
 bool heap_private_view_unmap(void* view);
 // [memory] lazy_commit: heap pages the guest committed are charged to the host on first touch. A caller that hands primary-view pages to
-// something that cannot take a fault (a driver import) commits them first with this. No-op without lazy commit or outside the heap.
+// something that cannot take a fault (a driver import) commits them first with this. It keeps the pages themselves, so
+// giving memory back stops for good (src/mem/giveback.h). No-op without either.
 void heap_materialize(uint64_t addr, uint64_t size);
 // (section offset, size) of every alias view made by heap_alias (the write tracker bans those pages, nxrt/write_watch.h).
 void heap_alias_ranges(std::vector<std::pair<uint64_t, uint64_t>>& out);

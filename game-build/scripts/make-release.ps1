@@ -20,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $name = "PKPal-$Version"
+$Out = (New-Item -ItemType Directory -Force $Out).FullName   # recomp.files is cut from full paths
 $stage = Join-Path $Out 'stage'
 $pkg = Join-Path $stage $name
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -60,7 +61,7 @@ $dec = @(Get-ChildItem $RtDir -Filter 'astcdec-*-shared.dll')
 if ($dec.Count -ne 3) { throw "expected three astcdec DLLs in $RtDir, found $($dec.Count)" }
 $dec | ForEach-Object { Put $_.FullName $_.Name }
 Put $Launcher 'PKPal.exe'
-Mirror $Harness 'tools\spirv_harness' @('*.pdb')
+Mirror $Harness 'tools\harness' @('*.pdb')
 # from the checkout
 Put "$root\game-build\src\pkp_rt_api.h" 'tools\build\sdk\pkp_rt_api.h'
 Put "$root\game-build\src\pkp_stub.cpp" 'tools\build\sdk\pkp_stub.cpp'

@@ -308,6 +308,7 @@ struct DynShadow {
     Sh<std::array<VkRect2D, 16>> sc; uint32_t nsc = 0;
     Sh<uint32_t> cull, front, discard, depth_test, depth_write, depth_cmp, depth_bounds_test, stencil_test, bias_enable;
     Sh<float> line_width;
+    Sh<uint32_t> coarse;      // set_shading_rate
     Sh<std::array<float, 2>> depth_bounds;
     Sh<std::array<uint32_t, 5>> stencil_op[2];
     Sh<uint32_t> stencil_ref[2], stencil_cmask[2], stencil_wmask[2];

@@ -70,10 +70,6 @@ pub fn game_exe(game_dir: &Path) -> PathBuf {
     game_dir.join(platform::GAME_EXE)
 }
 
-pub fn runtime_lib(game_dir: &Path) -> PathBuf {
-    game_dir.join(platform::RUNTIME_LIB)
-}
-
 /// The folder with all players' saves, by the game's own rule: NXRT_FS_SAVE_DIR, else `[fs] save_dir` of pkp.ini, else `save`. The
 /// game takes another folder when `save_dir` is empty, so play/start.rs always writes it.
 pub fn save_dir(game_dir: &Path) -> PathBuf {

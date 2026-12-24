@@ -60,6 +60,10 @@ typedef LONG (*PVECTORED_EXCEPTION_HANDLER)(EXCEPTION_POINTERS*);
 typedef LONG (*PTOP_LEVEL_EXCEPTION_FILTER)(EXCEPTION_POINTERS*);
 typedef LONG (*LPTOP_LEVEL_EXCEPTION_FILTER)(EXCEPTION_POINTERS*);
 
+// ExceptionInformation[kFaultAccess] of a memory fault: what the processor said of the access. [0] stays 1 for every one (os_posix_seh.cpp).
+enum : unsigned { kFaultAccess = 2 };
+enum : ULONG_PTR { kFaultAccessUnknown = 0, kFaultAccessRead = 1, kFaultAccessWrite = 2 };
+
 PVOID AddVectoredExceptionHandler(ULONG first, PVECTORED_EXCEPTION_HANDLER handler);
 ULONG RemoveVectoredExceptionHandler(PVOID handle);
 LPTOP_LEVEL_EXCEPTION_FILTER SetUnhandledExceptionFilter(LPTOP_LEVEL_EXCEPTION_FILTER filter);

@@ -38,7 +38,7 @@ pub fn translator() -> PathBuf {
 /// What the package should bring and does not: paths below the tools folder, and Python's modules by name. Starts Python once a module.
 pub fn missing() -> Vec<String> {
     let tools = paths::tools_dir();
-    let runtime = tools.join("build").join("sdk").join(platform::RUNTIME_LIB);
+    let runtime = tools.join("build").join("sdk").join(platform::LINK_LIB);
     let wanted = [Some(python()), Some(build_script()), zig(), Some(runtime), Some(extractor()), Some(translator())];
     let gone = wanted.into_iter().flatten().filter(|p| !p.is_file());
     let mut gone: Vec<String> = gone.map(|p| p.strip_prefix(&tools).unwrap_or(&p).display().to_string()).collect();

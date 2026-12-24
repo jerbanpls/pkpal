@@ -347,6 +347,7 @@
   "build.step_find": "正在查找着色器",
   "build.step_translate": "正在转换着色器",
   "build.step_warmup": "正在后台首次运行",
+  "build.step_prepare": "正在为此显卡准备着色器",
   "build.step_tidy": "正在释放空间",
   "build.done": "设置完成，可以开始游戏了。",
   "build.tidied": "已释放磁盘空间。",

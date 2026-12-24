@@ -19,6 +19,8 @@
 //      first touch, not at creation) and mmap(MAP_SHARED) gives every view the same pages, which is what
 //      MapViewOfFileEx must do.
 #include "nx_os_internal.h"
+#include "os_posix_blocks.h"
+#include "os_posix_mem.h"
 
 #if !defined(_WIN32)
 
@@ -43,9 +45,6 @@
 #include <mach-o/loader.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
-#include <sys/sysctl.h>
-#else
-#include <sys/sysinfo.h>
 #endif
 
 #include <algorithm>
@@ -449,6 +448,7 @@ LPVOID VirtualAlloc(LPVOID addr, SIZE_T size, DWORD type, DWORD protect) {
             region_insert(r);
             return p;
         }
+        nxos_blocks_show(want, bytes);
         const int i = region_find(want);
         uintptr_t covered = want;   // the range may span entries of one allocation in different states, as on Windows
         for (size_t k = static_cast<size_t>(i); i >= 0 && k < g_regions.size() && covered < want + bytes && g_regions[k].base <= covered &&
@@ -491,6 +491,7 @@ BOOL VirtualFree(LPVOID addr, SIZE_T size, DWORD type) {
         return FALSE;
     }
     std::lock_guard<std::mutex> guard(g_reg_mu);
+    if (type & MEM_DECOMMIT) nxos_blocks_show(a, size);
     const int i = region_find(a);
     if (i < 0) {
         SetLastError(ERROR_INVALID_ADDRESS);
@@ -561,6 +562,7 @@ BOOL VirtualProtect(LPVOID addr, SIZE_T size, DWORD protect, PDWORD old_protect)
         return FALSE;
     }
     std::lock_guard<std::mutex> guard(g_reg_mu);
+    nxos_blocks_show(a, size);
     const int i = region_find(a);
     if (i < 0) {
         SetLastError(ERROR_INVALID_ADDRESS);
@@ -673,54 +675,30 @@ SIZE_T VirtualQueryEx(HANDLE, LPCVOID addr, MEMORY_BASIC_INFORMATION* mbi, SIZE_
 BOOL FlushInstructionCache(HANDLE, LPCVOID, SIZE_T) { return TRUE; }   // no instruction cache to flush: D7
 
 // ==================================================================================================================
-// system information
+// the table for os_posix_blocks.cpp
 // ==================================================================================================================
-void GetSystemInfo(LPSYSTEM_INFO si) {
-    if (!si) return;
-    std::memset(si, 0, sizeof *si);
-#if defined(__APPLE__)
-    si->wProcessorArchitecture = PROCESSOR_ARCHITECTURE_ARM64;
-#else
-    si->wProcessorArchitecture = PROCESSOR_ARCHITECTURE_AMD64;
-#endif
-    si->dwPageSize = static_cast<DWORD>(host_page());
-    si->lpMinimumApplicationAddress = reinterpret_cast<LPVOID>(static_cast<uintptr_t>(0x10000));
-    si->lpMaximumApplicationAddress = reinterpret_cast<LPVOID>(~static_cast<uintptr_t>(0));
-    const long n = sysconf(_SC_NPROCESSORS_ONLN);
-    si->dwNumberOfProcessors = n > 0 ? static_cast<DWORD>(n) : 1;
-    si->dwActiveProcessorMask = (si->dwNumberOfProcessors < 64) ? ((static_cast<DWORD_PTR>(1) << si->dwNumberOfProcessors) - 1)
-                                                                : ~static_cast<DWORD_PTR>(0);
-    si->dwAllocationGranularity = 0x10000;   // mem::kAllocGranularity: every section view starts on a 64 KiB boundary
-    si->dwProcessorType = 0;
-    si->wProcessorLevel = 0;
-    si->wProcessorRevision = 0;
-}
+namespace nxos {
 
-void GetNativeSystemInfo(LPSYSTEM_INFO si) { GetSystemInfo(si); }
+std::mutex& region_mutex() { return g_reg_mu; }
 
-BOOL GlobalMemoryStatusEx(LPMEMORYSTATUSEX ms) {
-    if (!ms || ms->dwLength < sizeof(MEMORYSTATUSEX)) {
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return FALSE;
+bool region_plain(uintptr_t a, uintptr_t size) {
+    uintptr_t covered = a;
+    for (int i = region_find(a); i >= 0 && static_cast<size_t>(i) < g_regions.size() && covered < a + size; ++i) {
+        const Region& r = g_regions[static_cast<size_t>(i)];
+        if (r.base > covered || !r.own_mapping || r.state != MEM_COMMIT || !(prot_of(r.protect) & PROT_READ)) return false;
+        covered = r.base + r.size;
     }
-#if defined(__APPLE__)
-    uint64_t mem = 0;
-    size_t len = sizeof mem;
-    if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) != 0) mem = 0;
-#else
-    struct sysinfo info{};
-    const uint64_t mem = sysinfo(&info) == 0 ? static_cast<uint64_t>(info.totalram) * info.mem_unit : 0;
-#endif
-    ms->ullTotalPhys = mem;
-    ms->ullAvailPhys = mem;   // unified memory: free RAM is not a meaningful number for the guest
-    ms->ullTotalPageFile = mem;
-    ms->ullAvailPageFile = mem;
-    ms->ullTotalVirtual = mem;
-    ms->ullAvailVirtual = mem;
-    ms->ullAvailExtendedVirtual = 0;
-    ms->dwMemoryLoad = 0;
-    return TRUE;
+    return covered >= a + size;
 }
+
+bool region_writable(uintptr_t a) {
+    const int i = region_find(a);
+    return i >= 0 && g_regions[static_cast<size_t>(i)].state == MEM_COMMIT && (prot_of(g_regions[static_cast<size_t>(i)].protect) & PROT_WRITE);
+}
+
+bool region_apply(uintptr_t a, uintptr_t size) { return apply_host_protect(a, size); }
+
+}  // namespace nxos
 
 // ==================================================================================================================
 // sections

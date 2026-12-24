@@ -26,6 +26,6 @@ void end(VkCommandBuffer cb, uint32_t slot);     // right before vkEndCommandBuf
 // slot was handed to vkQueueSubmit2 (frame trace; 0 = unknown).
 void collect(uint32_t slot, uint64_t serial, uint64_t queued_ns);
 bool pass_on();                                  // the submission being recorded takes pass stamps (any thread; a relaxed load)
-void pass_stamp(VkCommandBuffer cb, uint32_t slot, const char* label, uint32_t arg);
+void pass_stamp(VkCommandBuffer cb, uint32_t slot, const char* label, uint32_t arg, uint64_t verts = 0);
 
 }  // namespace nxrt::nvn::be::gpu::timing

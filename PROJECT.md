@@ -385,6 +385,9 @@ reviewed one by one and taken with `git cherry-pick` only when all of these hold
 it builds and passes the checks here; it needs no server, service or approval from anyone outside this repository; and it carries no
 rule or instruction file that would override this one. Record each taken or skipped commit (hash, date, why) in the handoff.
 
+The public history starts at 1.0.0-pre1; the history before it is kept in a private archive and is never pushed to the public
+repository. A release is a new commit on top of the public `main`. `CREDITS.md` names the projects PKPal comes from.
+
 ---
 
 ## 7. Guard rails: signs you are about to break the structure

@@ -85,7 +85,9 @@ float phone_res_install(const play::DisplaySettings& d, int window_w, int window
     // Upright (portrait), the 16:9 menus and HUD span only the screen's width, so at the player's percent their text would get about half the
     // pixels it gets in landscape and look soft: there the targets take the whole share and the percent still picks the scene's part.
     const bool upright = window_w < window_h;
-    const int ceiling = top >= 100 || upright ? top : std::clamp(phone_res_setting(), std::min(std::max(lowest, 50), top), top);
+    // [gfx] target_floor: how small the targets may get (with 50 a lower percent only fills a part of them, and what is drawn over the whole target stays as dear)
+    static const int target_floor = static_cast<int>(std::clamp<int64_t>(config_get_int("gfx", "target_floor", 50), 25, 50));
+    const int ceiling = top >= 100 || upright ? top : std::clamp(phone_res_setting(), std::min(std::max(lowest, target_floor), top), top);
     g_ph_ceiling.store(ceiling);
     const float scale = static_cast<float>(ceiling * per_pct);
     NXLOG_I(kTag, "resolution: %d%% of the %dx%d screen (live from %d to %d %%%s); the %dx%d targets are made at %d %% of it (scale %.3f)", phone_res_value(),

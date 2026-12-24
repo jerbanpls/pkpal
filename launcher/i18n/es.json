@@ -347,6 +347,7 @@
   "build.step_find": "Buscando los sombreadores",
   "build.step_translate": "Traduciendo sombreadores",
   "build.step_warmup": "Primera ejecución en segundo plano",
+  "build.step_prepare": "Preparando los sombreadores para esta tarjeta gráfica",
   "build.step_tidy": "Liberando espacio",
   "build.done": "Instalación terminada. Ya puedes jugar.",
   "build.tidied": "Se liberó espacio.",

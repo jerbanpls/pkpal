@@ -347,6 +347,7 @@
   "build.step_find": "Mencari shader game",
   "build.step_translate": "Menerjemahkan shader",
   "build.step_warmup": "Menjalankan pertama di latar belakang",
+  "build.step_prepare": "Menyiapkan shader untuk kartu grafis ini",
   "build.step_tidy": "Mengosongkan ruang",
   "build.done": "Penyiapan selesai. Kamu bisa bermain.",
   "build.tidied": "Ruang disk telah dikosongkan.",

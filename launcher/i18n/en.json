@@ -347,6 +347,7 @@
   "build.step_find": "Finding the game's shaders",
   "build.step_translate": "Translating shaders",
   "build.step_warmup": "First run in the background",
+  "build.step_prepare": "Preparing shaders for this graphics card",
   "build.step_tidy": "Freeing disk space",
   "build.done": "Set up is done. You can play.",
   "build.tidied": "Disk space was freed.",

@@ -132,6 +132,33 @@ void fill_context(CONTEXT* cx, void* uctx) {
 #endif
 }
 
+// Whether the access that faulted was a read or a write, as the processor reported it. kFaultAccessUnknown elsewhere.
+ULONG_PTR fault_access(void* uctx) {
+    auto* uc = static_cast<ucontext_t*>(uctx);
+#if defined(__linux__) && defined(__x86_64__)
+    return uc->uc_mcontext.gregs[REG_ERR] & 2 ? kFaultAccessWrite : kFaultAccessRead;   // the page fault's error code
+#elif defined(__linux__) && defined(__aarch64__)
+    // The records behind the registers, each with a tag and a size; the list ends with a zero tag. ESR: bit 6 set for a write (WnR).
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(uc->uc_mcontext.__reserved);
+    const uint8_t* const end = p + sizeof uc->uc_mcontext.__reserved;
+    while (p + sizeof(_aarch64_ctx) <= end) {
+        _aarch64_ctx head;
+        std::memcpy(&head, p, sizeof head);
+        if (!head.magic || head.size < sizeof head) break;
+        if (head.magic == ESR_MAGIC) {
+            esr_context esr;
+            std::memcpy(&esr, p, sizeof esr);
+            return esr.esr & (1u << 6) ? kFaultAccessWrite : kFaultAccessRead;
+        }
+        p += head.size;
+    }
+    return kFaultAccessUnknown;
+#else
+    (void)uc;
+    return kFaultAccessUnknown;
+#endif
+}
+
 // Runs the registered handlers in order. No allocation and no lock: safe from the signal handler. True when a handler
 // continued execution (the faulting instruction is resumed).
 bool run_veh(EXCEPTION_POINTERS* ep) {
@@ -201,6 +228,7 @@ void handler(int sig, siginfo_t* info, void* uctx) {
         rec.NumberParameters = 2;
         rec.ExceptionInformation[0] = 1;
         rec.ExceptionInformation[1] = reinterpret_cast<ULONG_PTR>(info ? info->si_addr : nullptr);
+        rec.ExceptionInformation[kFaultAccess] = fault_access(uctx);   // beyond NumberParameters: only the shim's own readers know it
     }
     CONTEXT cx;
     fill_context(&cx, uctx);

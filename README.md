@@ -46,8 +46,8 @@ legally obtained copy of the game. No game files, keys, dumps, or piracy request
 - **Join the Discord** for install help, release news and other players to visit.
 - **Star this project** on GitHub (the ☆ Star button at the top right of this page).
 - **Tell a friend** who plays Pokopia: send them [pkpal.recompia.com](https://pkpal.recompia.com).
-- **Tell us how it runs** on your device, good or bad, in the Discord or as a [report](../../issues). We have not run the Windows and macOS
-  versions ourselves, so those reports help most.
+- **Tell us how it runs** on your device, good or bad, in the Discord or as a [report](../../issues). We tried the Windows version on one
+  laptop and have not run the macOS version ourselves, so reports from both help most.
 
 ## Play together, at home first
 

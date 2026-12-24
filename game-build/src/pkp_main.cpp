@@ -285,10 +285,12 @@ DWORD WINAPI deadline_thread(LPVOID p) {
 }
 
 // --prepare-shaders: no game, no window. A headless Vulkan device and the NVN back end's pipeline code compile the shader parts of every program the
-// setup tool listed (shader_cache/programs.bin), so the driver has them in its cache before the first start. Progress goes to stdout as
+// setup tool listed (shader_cache/programs.bin) and the compute shaders of the order file (nxrt/nvn_backend.h), so the driver has them in its
+// cache before the first start. Progress goes to stdout as
 // "prepare: <done> <total>" lines (the launcher reads them), the end as "prepare: done ..." / "prepare: ready" (already up to date).
 // Exit code: 0 done or ready, 1 could not run, 3 cancelled.
 int prepare_shaders_main(bool if_needed, int threads, const std::string& programs) {
+    nxrt::config_set_cli("nvn", "shader_preload_threads", "0");     // no game follows that would take what they read ahead
     std::string err;
     nxrt::gfx::DeviceDesc dd;
     dd.headless = 1;
@@ -316,7 +318,8 @@ int prepare_shaders_main(bool if_needed, int threads, const std::string& program
     int rc = 0;
     if (!ok) { std::printf("prepare: error %s\n", pr.error.c_str()); rc = 1; }
     else if (pr.already_ready) std::printf("prepare: ready\n");
-    else std::printf("prepare: done programs=%llu prepared=%llu missing=%llu failed=%llu parts=%llu fast=%llu seconds=%.1f%s\n", static_cast<unsigned long long>(pr.programs),
+    else std::printf("prepare: done compute=%llu programs=%llu prepared=%llu missing=%llu failed=%llu parts=%llu fast=%llu seconds=%.1f%s\n",
+                     static_cast<unsigned long long>(pr.compute), static_cast<unsigned long long>(pr.programs),
                      static_cast<unsigned long long>(pr.prepared), static_cast<unsigned long long>(pr.missing_shaders), static_cast<unsigned long long>(pr.failed),
                      static_cast<unsigned long long>(pr.parts), static_cast<unsigned long long>(pr.fast_parts), pr.seconds, pr.cancelled ? " cancelled" : "");
     std::fflush(stdout);

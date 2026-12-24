@@ -67,6 +67,8 @@ public:
 private:
     int slot_ = -1;
 };
+// Any thread, no lock: an OsWriteScope or OsReadScope over part of [lo, hi) is held.
+bool os_write_in(uint64_t lo, uint64_t hi);
 // Any thread: the operating system is about to read [p, p + n) (WriteFile from guest memory): guarded pages in the range are made
 // current by the guard handler and become readable. Armed pages stay armed. Cheap when no region exists.
 void before_os_read(const void* p, uint64_t n);

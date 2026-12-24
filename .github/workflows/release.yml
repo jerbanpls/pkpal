@@ -379,9 +379,18 @@ jobs:
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $a = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "build/rel/PKPal-$env:VERSION-windows-x64.zip").Path)
-          try { $names = $a.Entries.FullName -replace '\\', '/' } finally { $a.Dispose() }
+          try {
+            $names = $a.Entries.FullName -replace '\\', '/'
+            $list = $a.Entries | Where-Object { ($_.FullName -replace '\\', '/') -eq "PKPal-$env:VERSION/tools/build/recomp.files" }
+            $reader = [IO.StreamReader]::new($list.Open())
+            $listed = $reader.ReadToEnd().Trim() -split "`n"
+          } finally { $a.Dispose() }
+          # pkp_build.py stamps a build by this list: it must name exactly the files the package has there
+          $dir = "PKPal-$env:VERSION/tools/build/recomp/"
+          $there = $names | Where-Object { $_.StartsWith($dir) -and -not $_.EndsWith('/') } | ForEach-Object { $_.Substring($dir.Length) }
+          if (Compare-Object $there $listed) { throw 'recomp.files does not match tools/build/recomp in the package' }
           foreach ($f in 'PKPal.exe', 'pkp_rt.dll', 'README.txt', 'LICENSE.txt', 'fonts/DejaVuSans.ttf', 'assets/kbm_icons/keyboard_0.png',
-                      'tools/build/pkp_build.py', 'tools/build/zig/zig.exe', 'tools/python/python.exe', 'tools/spirv_harness/spirv_harness.exe',
+                      'tools/build/pkp_build.py', 'tools/build/zig/zig.exe', 'tools/python/python.exe', 'tools/harness/spirv_harness.exe', 'tools/build/sdk/pkp_rt.lib',
                       'tools/python/Lib/site-packages/capstone/__init__.py', 'upscalers/fsr3/amd_fidelityfx_loader_vk.dll',
                       'upscalers/streamline/sl.interposer.dll', 'licenses/LICENSE.NVIDIA-RTX-SDKs.txt',
                       'tools/build/pgo/pkp_pgo.py', 'tools/build/pgo/tools/llvm-profdata.exe', 'tools/build/pgo/tools/libclang_rt.profile.a') {

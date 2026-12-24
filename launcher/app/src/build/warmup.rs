@@ -28,6 +28,7 @@ pub(super) fn run(job: &Job, game_dir: &Path, share: Range<f32>) -> Result<()> {
         let _ = std::fs::remove_dir_all(&scratch);
         let save = scratch.join("save");
         std::fs::create_dir_all(&save).map_err(|e| Error::new("build.shaders_failed").detail(e))?;
+        super::beside::refresh(game_dir)?;
         let mut command = std::process::Command::new(paths::game_exe(game_dir));
         command.current_dir(game_dir).arg("--headless").args(["--max-seconds", &SECONDS.to_string()]);
         command.arg("--log").arg(scratch.join("warmup.log"));

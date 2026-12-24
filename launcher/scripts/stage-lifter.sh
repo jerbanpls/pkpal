@@ -7,7 +7,11 @@ set -eu
 dest=${1:?usage: stage-lifter.sh <tools/build dir>}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$dest"
-cp -R "$repo/recomp" "$dest/recomp"
+# only what Set up uses, the same files as on Windows: the documents and scripts for developers stay in the source
+for f in LICENSE nxrecomp include/nxrecomp games/pkp/CMakeLists.txt games/pkp/config.py games/pkp/main.sites; do
+    mkdir -p "$dest/recomp/$(dirname "$f")"
+    cp -R "$repo/recomp/$f" "$dest/recomp/$f"
+done
 find "$dest/recomp" -name __pycache__ -type d -prune -exec rm -rf {} +
 # what the package ships under tools/build/recomp: pkp_build.py stamps a build by these files only, so a file an older release
 # left in an updated install (an update never removes one) does not change the stamp

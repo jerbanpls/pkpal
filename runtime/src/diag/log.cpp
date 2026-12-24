@@ -6,6 +6,10 @@
 #include "nxrt/text.h"
 
 #include <windows.h>
+#if defined(__linux__)
+#include <pthread.h>
+#include <unistd.h>
+#endif
 
 #include <atomic>
 #include <cstdio>
@@ -172,6 +176,13 @@ void log_set_thread_name(const char* name) {
     std::snprintf(t_name, sizeof t_name, "%s", name ? name : "");
 #if !defined(_WIN32)
     nxos_set_thread_name(t_name);   // the signal handler prints it without a libc call (an exhausted stack cannot take one)
+#endif
+#if defined(__linux__)
+    if (gettid() != getpid()) {     // the kernel's name too (top, the thread CPU table); the main thread's is the process's name and stays
+        char comm[16];
+        std::snprintf(comm, sizeof comm, "%s", t_name);
+        pthread_setname_np(pthread_self(), comm);
+    }
 #endif
     ThreadName e;
     e.tid = GetCurrentThreadId();

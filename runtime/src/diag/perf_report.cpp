@@ -244,8 +244,8 @@ void pass_sample_done(std::vector<PassTime> passes, uint32_t submissions) {
     char b[256];
     for (size_t i = 0; i < passes.size() && i < kSampleRows; i++) {
         const PassTime& p = passes[i];
-        std::snprintf(b, sizeof b, "%s%s %.1f%% (%.2f ms, %llu draws)", i ? "; " : "", p.label.c_str(), total ? 100.0 * static_cast<double>(p.ns) / static_cast<double>(total) : 0.0,
-                      static_cast<double>(p.ns) / 1e6, static_cast<unsigned long long>(p.draws));
+        std::snprintf(b, sizeof b, "%s%s %.1f%% (%.2f ms, %llu draws, %llu k vertices)", i ? "; " : "", p.label.c_str(), total ? 100.0 * static_cast<double>(p.ns) / static_cast<double>(total) : 0.0,
+                      static_cast<double>(p.ns) / 1e6, static_cast<unsigned long long>(p.draws), static_cast<unsigned long long>(p.verts / 1000));
         rows += b;
     }
     NXLOG_I(kTag, "GPU pass sample %d of at most %d (one frame, %u submissions, %.2f ms GPU time in %zu passes, %llu draws), largest first: %s", n, kSampleMax,

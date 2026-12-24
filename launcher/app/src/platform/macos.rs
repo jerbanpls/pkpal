@@ -10,6 +10,7 @@ pub use unix::{attach_console, catch_interrupt, Group};
 pub const OS_NAME: &str = "macOS";
 pub const GAME_EXE: &str = "pkp";
 pub const RUNTIME_LIB: &str = "libpkp_rt.dylib";
+pub const LINK_LIB: &str = RUNTIME_LIB;
 pub const PYTHON: &str = "macos/python/bin/python3";
 pub const ZIG: Option<&str> = None;
 /// The shader translator of the package, and what the translator calls this system.
@@ -25,6 +26,12 @@ fn contents(program_dir: &Path) -> Option<&Path> {
 /// Inside the app: macOS starts a downloaded app from a hidden copy, where nothing lies beside it.
 pub fn tools_dir(program_dir: &Path) -> PathBuf {
     contents(program_dir).map_or_else(|| program_dir.join("tools"), |c| c.join("Resources/tools"))
+}
+
+/// The other files beside the game come with its link (pkp_build.py).
+pub fn beside_game(program_dir: &Path) -> Vec<(PathBuf, &'static str)> {
+    let sdk = tools_dir(program_dir).join("build").join("sdk");
+    [RUNTIME_LIB, "libvulkan.1.dylib"].map(|name| (sdk.join(name), name)).to_vec()
 }
 
 /// Outside the app, which must not be written to.

@@ -374,6 +374,34 @@ GaugeCounter::GaugeCounter(const char* name) : name_(name) {
 }
 GaugeCounter::~GaugeCounter() { gauge_unregister(name_.c_str()); }
 
+#if defined(__ANDROID__)
+// What the frame just presented cost (perfhint::FrameWork): from the phase totals of the hitch log, as the performance report reads them.
+// CPU: the busier of the two threads (they work side by side): the render thread's replay without its waits for the GPU, and the game's
+// thread's interval without its waits (present back pressure, GPU sync waits, waiting system calls) and the limiter's wait. GPU: the back end's
+// timestamps. GPU-bound: the GPU busy for 80 % of the interval, or the render thread waiting on it for 20 % (the report's own shares).
+static perfhint::FrameWork frame_work(uint64_t dt_ticks) {
+    static uint64_t prev[4] = {};
+    static bool have_prev = false;
+    const uint64_t ph[4] = {hitch_phase_total(kHpRenderReplay), hitch_phase_total(kHpRenderGpuWait), hitch_phase_total(kHpRenderLimiter),
+                            hitch_phase_total(kHpGameBackpressure) + hitch_phase_total(kHpGameSyncWait) + hitch_phase_total(kHpGameWait)};
+    perfhint::FrameWork w;
+    if (have_prev && dt_ticks > 0) {
+        const auto d = [&](int i) { return ph[i] > prev[i] ? ph[i] - prev[i] : uint64_t{0}; };
+        const uint64_t render_cpu = d(0) > d(1) ? d(0) - d(1) : 0;
+        const uint64_t idle = std::min(dt_ticks, d(3) + d(2));
+        const uint64_t cpu = std::min(dt_ticks, std::max(dt_ticks - idle, render_cpu));
+        const double ns_per_tick = 1e9 / static_cast<double>(qpc::freq());
+        w.cpu_ns = static_cast<uint64_t>(static_cast<double>(cpu) * ns_per_tick);
+        w.gpu_ns = perfhint::gpu_frame_ns();
+        const double dt_ns = static_cast<double>(dt_ticks) * ns_per_tick;
+        w.gpu_bound = static_cast<double>(w.gpu_ns) >= 0.80 * dt_ns || static_cast<double>(d(1)) * ns_per_tick >= 0.20 * dt_ns;
+    }
+    for (int i = 0; i < 4; i++) prev[i] = ph[i];
+    have_prev = true;
+    return w;
+}
+#endif
+
 void soak_note_frame() {
     const uint64_t n = g_ring_n.load(std::memory_order_relaxed);
     const uint64_t t = qpc::ticks();
@@ -382,7 +410,12 @@ void soak_note_frame() {
     g_ring_n.store(n + 1, std::memory_order_release);
     hitch_on_frame(t, prev_t, n + 1);
     diag::perf_frame(t);
-    if (prev_t && t > prev_t) perfhint::frame(static_cast<uint64_t>(static_cast<double>(t - prev_t) * 1e9 / static_cast<double>(qpc::freq())));
+#if defined(__ANDROID__)
+    const perfhint::FrameWork work = frame_work(prev_t && t > prev_t ? t - prev_t : 0);
+#else
+    const perfhint::FrameWork work;
+#endif
+    if (prev_t && t > prev_t) perfhint::frame(static_cast<uint64_t>(static_cast<double>(t - prev_t) * 1e9 / static_cast<double>(qpc::freq())), work);
 }
 
 uint64_t hitch_ticks() { return qpc::ticks(); }

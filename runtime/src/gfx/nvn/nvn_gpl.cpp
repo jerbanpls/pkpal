@@ -503,6 +503,29 @@ void run_job(const Job& j) {
     }
 }
 
+// With few processor threads the game keeps them all busy, and a background build gets a quarter of one: a first visit to a town then stood
+// without its houses and ground for over a minute. There, a part that skipped draws wait for is built at the game's own speed.
+bool lift_waited_parts() {
+    static const bool lift = std::thread::hardware_concurrency() < 12;
+    return lift;
+}
+
+// Takes the first part out of `q` and builds it. `lk` holds g_mu, and lets go of it for the build.
+void run_part_job(std::unique_lock<std::mutex>& lk, std::deque<std::function<void()>>& q) {
+    const bool lift = &q == &g_exact_q && lift_waited_parts();
+    std::function<void()> fn = std::move(q.front());
+    q.pop_front();
+    ++g_running;
+    publish_backlog_locked();
+    lk.unlock();
+    if (lift) boost_thread(self_handle());
+    fn();
+    if (lift) set_compile_thread_priority();
+    lk.lock();
+    --g_running;
+    publish_backlog_locked();
+}
+
 void worker_main() {
     log_set_thread_name("nvn-gpl");
     set_compile_thread_priority();
@@ -521,16 +544,7 @@ void worker_main() {
                 }
             }
             if (!g_exact_q.empty() || (g_hot_q.empty() && !g_pre_q.empty())) {
-                auto& q = !g_exact_q.empty() ? g_exact_q : g_pre_q;
-                std::function<void()> fn = std::move(q.front());
-                q.pop_front();
-                ++g_running;
-                publish_backlog_locked();
-                lk.unlock();
-                fn();
-                lk.lock();
-                --g_running;
-                publish_backlog_locked();
+                run_part_job(lk, !g_exact_q.empty() ? g_exact_q : g_pre_q);
                 continue;
             }
             if (!g_hot_q.empty()) {
@@ -552,6 +566,8 @@ void worker_main() {
     }
 }
 
+// Parts that skipped draws wait for go before the replacements: something that is not on the screen yet matters more than something that is
+// drawn a little slower. On a PC with few processor threads this is one of two builders, and the other one alone took over a minute.
 void upgrade_main() {
     log_set_thread_name("nvn-gpl-up");
     set_compile_thread_priority();
@@ -559,8 +575,12 @@ void upgrade_main() {
         UpJob j;
         {
             std::unique_lock<std::mutex> lk(g_mu);
-            g_up_cv.wait(lk, [] { return g_stop || !g_up_q.empty(); });
+            g_up_cv.wait(lk, [] { return g_stop || !g_exact_q.empty() || !g_up_q.empty(); });
             if (g_stop) return;
+            if (!g_exact_q.empty()) {
+                run_part_job(lk, g_exact_q);
+                continue;
+            }
             j = std::move(g_up_q.front());
             g_up_q.pop_front();
             ++g_up_running;
@@ -774,6 +794,7 @@ void queue_exact_locked(const std::string& key, std::function<VkPipeline()> buil
     });
     publish_backlog_locked();
     g_cv.notify_all();
+    g_up_cv.notify_one();
 }
 }  // namespace
 

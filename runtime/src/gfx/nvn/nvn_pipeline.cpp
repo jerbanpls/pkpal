@@ -1019,9 +1019,10 @@ const VkPipelineDynamicStateCreateInfo* pipeline_dynamic_state() {
         VK_DYNAMIC_STATE_STENCIL_OP, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE, VK_DYNAMIC_STATE_RASTERIZER_DISCARD_ENABLE,
         VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE, VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE, VK_DYNAMIC_STATE_DEPTH_BIAS,
         VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_DEPTH_BOUNDS, VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK,
-        VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE, VK_DYNAMIC_STATE_LINE_WIDTH};
+        VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE, VK_DYNAMIC_STATE_LINE_WIDTH,
+        VK_DYNAMIC_STATE_FRAGMENT_SHADING_RATE_KHR};       // the last one only with the extension (nvn_replay_draw.cpp set_shading_rate)
     static const VkPipelineDynamicStateCreateInfo dy = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0,
-                                                        sizeof(dyn) / sizeof(dyn[0]), dyn};
+                                                        static_cast<uint32_t>(std::size(dyn)) - (device().features().fragment_shading_rate ? 0u : 1u), dyn};
     return &dy;
 }
 
@@ -1344,8 +1345,13 @@ VkPipeline compute_pipeline(const TranslatedShader* cs, const ProgLayout& layout
     if (e.state == 2) return e.pipe;
     if (e.state == 1) {
         NXFT("cs.wait");
+        const auto t0 = std::chrono::steady_clock::now();
         g_compute_cv.wait(lk, [&] { return e.state == 2; });
-        return e.pipe;
+        const VkPipeline p = e.pipe;
+        lk.unlock();
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (ms >= 1.0) NXLOG_I(kTag, "compute waited for at the dispatch %s (%.1f ms)", cs->hash.c_str(), ms);
+        return p;
     }
     e.state = 1;
     lk.unlock();
@@ -1435,6 +1441,16 @@ bool compute_build_ahead(const TranslatedShader* cs, uint64_t layout_key) {
     if (!pl || compute_layout_key(*pl) != layout_key) return false;    // the shader's descriptors changed since it was recorded
     compute_build_bg(cs, *pl, true);
     return true;
+}
+
+bool compute_build_ahead(const TranslatedShader* cs) {
+    const TranslatedShader* st6[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, cs};
+    const ProgLayout* pl = cs ? prog_layout(st6) : nullptr;
+    if (!pl) return false;
+    compute_build_bg(cs, *pl, true);
+    std::lock_guard<std::mutex> lk(g_compute_mu);
+    const ComputeEntry& e = compute_entry_locked(cs, *pl);
+    return e.state != 2 || e.pipe;                 // state 1: another thread has it (two shaders with one code)
 }
 
 ComputeStats compute_stats() {

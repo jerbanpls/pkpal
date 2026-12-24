@@ -142,9 +142,8 @@ fn command(request: &Request, exe: &Path) -> Command {
     if std::env::var_os("MESA_SHADER_CACHE_MAX_SIZE").is_none() {
         command.env("MESA_SHADER_CACHE_MAX_SIZE", "4G");
     }
-    let tools = paths::tools_dir();
-    let translator = ["harness/spirv_harness", "spirv_harness/spirv_harness.exe"].into_iter().map(|p| tools.join(p)).find(|p| p.is_file());
-    if let Some(translator) = translator {
+    let translator = crate::build::tools::translator();
+    if translator.is_file() {
         command.env("NXRT_NVN_TRANSLATOR", translator);
     }
     command
@@ -191,6 +190,7 @@ fn follow(mut child: Child, game_dir: &Path, started: SystemTime, session: Optio
 
 fn launch(request: &Request, exe: &Path, turn: Turn, on_end: Box<dyn FnOnce() + Send>) -> Result<Running> {
     prepare(request)?;
+    build::beside::refresh(&request.game_dir)?;
     let mut command = command(request, exe);
     // without it only the game's Players tab is missing
     let session = Session::start(&request.game_dir, &mut command).map_err(|e| log::line("play", &e.log_line())).ok();

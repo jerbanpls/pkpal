@@ -36,6 +36,7 @@
 #include "nxrt/gauge.h"
 #include "nxrt/log.h"
 #include "nxrt/memory.h"
+#include "giveback.h"
 #include "lazy_commit.h"
 
 namespace nxrt::mem::ww {
@@ -88,7 +89,9 @@ struct OsRange { std::atomic<uint64_t> lo{0}, hi{0}; };
 OsRange g_os[kOsSlots];
 std::atomic<int> g_os_overflow{0};
 
-bool os_write_overlaps(uint64_t lo, uint64_t hi) {
+}  // namespace
+
+bool os_write_in(uint64_t lo, uint64_t hi) {
     if (g_os_overflow.load(std::memory_order_seq_cst)) return true;
     for (OsRange& o : g_os) {
         const uint64_t h = o.hi.load(std::memory_order_seq_cst);
@@ -96,6 +99,8 @@ bool os_write_overlaps(uint64_t lo, uint64_t hi) {
     }
     return false;
 }
+
+namespace {
 
 uint64_t bit(uint64_t page) { return uint64_t{1} << (page & 63); }
 
@@ -319,6 +324,7 @@ LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
     if (g_live.load(std::memory_order_acquire) == 0) return EXCEPTION_CONTINUE_SEARCH;
     const uint64_t addr = static_cast<uint64_t>(rec->ExceptionInformation[1]);
     nxrt::HitchTimer ht(nxrt::kHpFaults);      // the hitch line: time in this handler (a wait for arm's exclusive lock included)
+    if (giveback::settle(addr, rec->ExceptionInformation[2])) return EXCEPTION_CONTINUE_EXECUTION;   // a heap block that was away: the tracker's own fault comes after it
     // A guarded page (read or write): the owner makes it current first (outside every lock: it may wait for the GPU). A write then faults
     // again on the read-only page and is tracked as usual.
     if (guarded_at(addr)) {
@@ -513,7 +519,7 @@ bool arm(Region* r, uint64_t first, uint64_t count) {
     const uint64_t a = r->base + first * kPage, n = count * kPage;
     // A file read (or a mapping change in memory.cpp) into these pages is in progress: leave them alone. Its scope is published before it
     // releases pages under the shared lock, so either this sees it, or its release waits for this arm and undoes it.
-    if (os_write_overlaps(a, a + n)) return false;
+    if (os_write_in(a, a + n)) return false;
     lazy::materialize(reinterpret_cast<const void*>(a), n);   // a lazy page has no host page to protect ([memory] lazy_commit)
     // every page committed read-write (the guest may have changed a protection; a page it made read-only is not ours to take)
     for (uint64_t cur = a; cur < a + n;) {
@@ -584,7 +590,7 @@ bool guard(Region* r, uint64_t first, uint64_t count) {
     to_host_pages(r, first, count);
     if (!all_set(r->prot.get(), first, count) || any_set(r->ban.get(), first, count)) return false;
     const uint64_t a = r->base + first * kPage, n = count * kPage;
-    if (os_write_overlaps(a, a + n)) return false;
+    if (os_write_in(a, a + n)) return false;
     set_bits(r->guard.get(), first, count, true);
     DWORD was = 0;
     if (!VirtualProtect(reinterpret_cast<void*>(a), static_cast<SIZE_T>(n), PAGE_NOACCESS, &was)) {
@@ -695,6 +701,7 @@ void os_slot_release(int slot) {
 OsWriteScope::OsWriteScope(const void* p, uint64_t n) {
     if (!n) return;
     slot_ = os_slot_acquire(p, n);
+    giveback::fence(p, n);   // after the slot: every block of the range is accessible, and none is taken until the scope ends
     before_os_write(p, n);
 }
 
@@ -703,6 +710,7 @@ OsWriteScope::~OsWriteScope() { os_slot_release(slot_); }
 OsReadScope::OsReadScope(const void* p, uint64_t n) {
     if (!n) return;
     slot_ = os_slot_acquire(p, n);   // first: guard() cannot take a page of the range back between the fetch and the OS call
+    giveback::fence(p, n);   // as in OsWriteScope
     before_os_read(p, n);
 }
 

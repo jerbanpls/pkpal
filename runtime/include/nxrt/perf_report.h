@@ -64,6 +64,7 @@ struct PassTime {
     std::string label;                    // the pass profiler's label ("pass 1920x1080 c1:37 d0", "gap", "cs 1a2b3c4d", ...)
     uint64_t ns = 0;
     uint64_t draws = 0;
+    uint64_t verts = 0;                   // vertices (indices of indexed draws) times instances; indirect draws count 0
 };
 // The sampled frame's passes (any order), its submissions and the GPU time they add up to. Logged at once.
 void pass_sample_done(std::vector<PassTime> passes, uint32_t submissions);

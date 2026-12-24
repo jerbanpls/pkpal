@@ -347,6 +347,7 @@
   "build.step_find": "シェーダーを検索中",
   "build.step_translate": "シェーダーを変換中",
   "build.step_warmup": "バックグラウンドで初回実行中",
+  "build.step_prepare": "このグラフィックカード用のシェーダーを準備中",
   "build.step_tidy": "空き容量を増やしています",
   "build.done": "セットアップが完了しました。プレイできます。",
   "build.tidied": "空き容量を増やしました。",

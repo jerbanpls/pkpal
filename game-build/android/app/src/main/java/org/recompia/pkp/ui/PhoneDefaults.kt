@@ -16,12 +16,15 @@ object PhoneDefaults {
         val cacheDir: String,          // the app's cache folder: the file-backed heap lives there
         val screenW: Int = 0,          // the screen in pixels, landscape (WindowManager maximumWindowMetrics); 0 = unknown
         val screenH: Int = 0,
+        val ramBytes: Long = ramSwapBytes,   // MemTotal alone: what the phone really has
     )
 
-    /** The whole classification, in one place. Memory tier from RAM; performance class from the GPU family. */
-    const val LOW_MEMORY_BYTES = 12L shl 30          // MemTotal + SwapTotal below this: the Low memory profile
+    // The whole classification, in one place. Memory tier from real RAM; performance class from the GPU family.
+    /** MemTotal below this: the Low memory profile. An 8 GB phone reports about 7.3 GiB, a 12 GB phone about 11. Swap does not count: with it
+     *  an 8 GB phone (Dimensity 7300X, 5.4 GiB of swap) passed for a 12 GB one. */
+    const val LOW_MEMORY_BYTES = 10L shl 30
     const val HEAP_FILE_FREE_BYTES = 5L shl 30       // free storage the file-backed heap needs (checked again at every start)
-    fun lowMemory(f: Facts) = f.ramSwapBytes in 1 until LOW_MEMORY_BYTES
+    fun lowMemory(f: Facts) = f.ramBytes in 1 until LOW_MEMORY_BYTES
     /** A Mali phone above the Low memory profile but with about 12 GB of RAM (12 GB plus the system's swap is about 17 GiB; 16 GB phones
      *  are above 20): no AHardwareBuffer pools on Mali, so its pool shadows (cap about 1.4 GB) come on top of the game; a large save filled
      *  a Tensor G3 phone (12 GB) until Android closed the game. It gets the Low memory profile's texture and shadow savers. */
@@ -135,10 +138,11 @@ object PhoneDefaults {
     /** A fresh install writes every key; an existing ini keeps the player's values and only gains what is missing. */
     private const val GIB = 1L shl 30
     val FOLD = Facts(19 * GIB, "Adreno (TM) 750", true, true, "/data/user/0/io.github.jerbanpls.pkpal/cache", 2160, 1856)
-    val MALI_8GB = Facts(11 * GIB, "Mali-G710", false, false, "/data/user/0/io.github.jerbanpls.pkpal/cache", 2400, 1080)
+    val MALI_8GB = Facts(11 * GIB, "Mali-G710", false, false, "/data/user/0/io.github.jerbanpls.pkpal/cache", 2400, 1080, 7 * GIB)
+    val MALI_8GB_SWAP = Facts(13 * GIB, "Mali-G615 MC2", false, true, "/data/user/0/io.github.jerbanpls.pkpal/cache", 2640, 1080, 7 * GIB)
     val OTHER = Facts(16 * GIB, "Adreno (TM) 650", true, false, "/data/user/0/io.github.jerbanpls.pkpal/cache")
     val ELITE = Facts(16 * GIB, "Adreno (TM) 830", true, false, "/data/user/0/io.github.jerbanpls.pkpal/cache")
-    val MALI_12GB = Facts(17 * GIB, "Mali-G715", false, false, "/data/user/0/io.github.jerbanpls.pkpal/cache", 2244, 1008)
+    val MALI_12GB = Facts(17 * GIB, "Mali-G715", false, false, "/data/user/0/io.github.jerbanpls.pkpal/cache", 2244, 1008, 11 * GIB)
 
     /** The rule per device class, fresh and existing ini files (player values kept, line endings kept). */
     fun selfCheck() {
@@ -161,6 +165,7 @@ object PhoneDefaults {
         val (oi, oc) = fresh(OTHER)
         check(oi.get("pkp", "resolution") == "40" && oc.get("display", "fps_limit") == "30") { oi.text() + oc.text() }
         check(!foldClass(FOLD.copy(turnip = false)) && foldClass(FOLD) && foldClass(ELITE) && !foldClass(OTHER) && lowMemory(MALI_8GB) && !lowMemory(FOLD))
+        check(lowMemory(MALI_8GB_SWAP) && !maliSavers(MALI_8GB_SWAP) && !lowMemory(MALI_12GB) && maliSavers(MALI_12GB))
         check(untestedGpu(ELITE.copy(gpu = "Adreno (TM) 850")) && !foldClass(ELITE.copy(gpu = "Adreno (TM) 850")) && !untestedGpu(FOLD))
         check(performance(ELITE).first == "55" && performance(FOLD.copy(foldable = false)).first == "50" && performance(FOLD).first == "35" &&
             performance(OTHER).second == "30" && performance(MALI_8GB).second == "30")

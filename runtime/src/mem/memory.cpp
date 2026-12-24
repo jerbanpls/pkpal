@@ -13,6 +13,7 @@
 #include "nxrt/log.h"
 #include "nxrt/platform_facts.h"
 #include "nxrt/write_watch.h"
+#include "giveback.h"
 #include "lazy_commit.h"
 #include "memory_map.h"
 
@@ -277,6 +278,7 @@ bool init(const Config& cfg) {
 
 void shutdown() {
     std::lock_guard lk(g_state_mu);
+    giveback::stop();   // before its heap goes
     {
         std::lock_guard hl(g_heap_mu);
         for (auto& [view, rec] : g_aliases) {
@@ -559,6 +561,7 @@ bool heap_create(uint64_t reserve_bytes) {
         g_committed = 0;
         NXLOG_I(kTag, "heap: private memory of %llu MiB at %llx, no section (%s): no alias views, pools import at their own address",
                 static_cast<unsigned long long>(size >> 20), static_cast<unsigned long long>(kHeapBase), linux_kernel ? "Linux" : "[memory] heap_section = 0");
+        giveback::start(kHeapBase, size);   // [memory] zero_giveback
         return true;
     }
     HANDLE sec = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE | SEC_RESERVE,
@@ -816,7 +819,10 @@ void* heap_private_view(uint64_t offset, uint64_t size) {
 
 bool heap_private_view_unmap(void* view) { return view && UnmapViewOfFile(view) != 0; }
 
-void heap_materialize(uint64_t addr, uint64_t size) { lazy::materialize(reinterpret_cast<const void*>(addr), size); }
+void heap_materialize(uint64_t addr, uint64_t size) {
+    lazy::materialize(reinterpret_cast<const void*>(addr), size);
+    giveback::pages_pinned();
+}
 
 bool heap_alias_unmap(uint64_t view_addr) {
     std::lock_guard lk(g_heap_mu);

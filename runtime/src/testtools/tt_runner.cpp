@@ -283,7 +283,13 @@ void Runner::frame(uint64_t k, const GameState& s, bool valid, ::Ctx* c) {
                 static const double sign = config_get_bool("test", "goto_mirror", false) ? -1.0 : 1.0;
                 constexpr double kPi = 3.14159265358979323846;
                 auto wrap = [](double a) { while (a > kPi) a -= 2 * kPi; while (a < -kPi) a += 2 * kPi; return a; };
-                if (first) { goto_have_cam_ = false; goto_cam_ = 0; goto_theta_ = 0; }
+                if (first) {
+                    // The last known camera heading stays the first guess (a reset sent the player off in a wrong direction at every waypoint), and a
+                    // stick the script already holds is the angle the measured velocity belongs to. After any other step the camera may have
+                    // turned, so the first measurement replaces the guess at once.
+                    if (idx_ == 0 || script_.steps[idx_ - 1].kind != StepKind::GoTo) goto_have_cam_ = false;
+                    if (stick_[0][0] != 0 || stick_[0][1] != 0) goto_theta_ = std::atan2(double(stick_[0][0]), double(stick_[0][1]));
+                }
                 bool met = false;
                 if (valid && s.have_player) {
                     const double dx = st.x - s.pos[0], dz = st.z - s.pos[2];

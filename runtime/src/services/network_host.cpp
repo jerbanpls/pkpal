@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "nxrt/log.h"
+#include "nxrt/write_watch.h"
 #include "../net/win_sock.h"
 #if !defined(_WIN32)
 #include <cerrno>
@@ -273,6 +274,7 @@ vsock::Ret sendto(int fd, const void* p, size_t n, int flags, const vsock::Addr*
     }
     const bool dontwait = (flags & vsock::kMsgDontwait) && !sk->nonblock;
     if (dontwait) set_nonblock(sk->s, true);
+    const mem::ww::OsReadScope rs(p, n);   // the call fails on a page that is not accessible
     int r;
     if (to) {
         sockaddr_in sa = to_sa(*to);
@@ -293,6 +295,7 @@ vsock::Ret recvfrom(int fd, void* p, size_t n, int flags, vsock::Addr* from) {
     if (dontwait) set_nonblock(sk->s, true);
     sockaddr_in sa{};
     int sl = sizeof sa;
+    const mem::ww::OsWriteScope ws(p, n);   // the call fails on a page that is read-only, and a datagram is then lost
     int r = ::recvfrom(sk->s, static_cast<char*>(p), static_cast<int>(n > 0x7fffffff ? 0x7fffffff : n), (flags & vsock::kMsgPeek) ? MSG_PEEK : 0,
                        reinterpret_cast<sockaddr*>(&sa), &sl);
     int e = r < 0 ? WSAGetLastError() : 0;
@@ -410,6 +413,7 @@ vsock::Ret send(int fd, const void* p, size_t n, int flags) {
     }
     const bool dontwait = (flags & vsock::kMsgDontwait) && !sk->nonblock;
     if (dontwait) set_nonblock(sk->s, true);
+    const mem::ww::OsReadScope rs(p, n);   // as in sendto
     const int r = ::send(sk->s, static_cast<const char*>(p), static_cast<int>(n > 0x7fffffff ? 0x7fffffff : n), kSendFlags);
     const int e = r < 0 ? WSAGetLastError() : 0;
     if (dontwait) set_nonblock(sk->s, false);
@@ -445,6 +449,7 @@ vsock::Ret recv(int fd, void* p, size_t n, int flags) {
     }
     const bool dontwait = (flags & vsock::kMsgDontwait) && !sk->nonblock;
     if (dontwait) set_nonblock(sk->s, true);
+    const mem::ww::OsWriteScope ws(p, n);   // as in recvfrom
     const int r = ::recv(sk->s, static_cast<char*>(p), static_cast<int>(n > 0x7fffffff ? 0x7fffffff : n), (flags & vsock::kMsgPeek) ? MSG_PEEK : 0);
     const int e = r < 0 ? WSAGetLastError() : 0;
     if (dontwait) set_nonblock(sk->s, false);

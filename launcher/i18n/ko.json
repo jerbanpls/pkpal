@@ -347,6 +347,7 @@
   "build.step_find": "셰이더 찾는 중",
   "build.step_translate": "셰이더 변환 중",
   "build.step_warmup": "백그라운드에서 첫 실행 중",
+  "build.step_prepare": "이 그래픽 카드용 셰이더 준비 중",
   "build.step_tidy": "공간 확보 중",
   "build.done": "설치가 끝났습니다. 이제 플레이할 수 있습니다.",
   "build.tidied": "디스크 공간을 확보했습니다.",

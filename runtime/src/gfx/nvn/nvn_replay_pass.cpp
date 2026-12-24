@@ -138,9 +138,11 @@ void end_pass(bool to_pass) {
     if (pass_stats_level() > 0) pass_stats_end();
     if (gpass_on()) {
         char b[112];
-        std::snprintf(b, sizeof b, "pass %ux%u c%u:%d d%d%s", P.extent.width, P.extent.height, P.ncolor, static_cast<int>(P.color_fmt[0]), static_cast<int>(P.depth_fmt),
-                      P.depth_ro ? " ro" : "");
-        gpass_stamp(*F, b, P.draws);
+        char fmts[64] = "0";         // every target's VkFormat: what a tiler keeps per pixel
+        for (uint32_t i = 0, at = 0; i < P.ncolor && i < 8 && at + 5 < sizeof fmts; ++i)
+            at += static_cast<uint32_t>(std::snprintf(fmts + at, sizeof fmts - at, "%s%d", i ? "/" : "", static_cast<int>(P.color_fmt[i])));
+        std::snprintf(b, sizeof b, "pass %ux%u c%u:%s d%d%s", P.extent.width, P.extent.height, P.ncolor, fmts, static_cast<int>(P.depth_fmt), P.depth_ro ? " ro" : "");
+        gpass_stamp(*F, b, P.draws, P.verts);
         char vb[128];
         std::snprintf(vb, sizeof vb, "gv:%s", b);
         ft::mark(vb, static_cast<uint32_t>(std::min<uint64_t>(P.verts, 0xffffffffull)));

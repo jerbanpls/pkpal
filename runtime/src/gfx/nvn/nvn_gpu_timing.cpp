@@ -21,6 +21,7 @@
 #include "nxrt/ftrace.h"
 #include "nxrt/gfx_tuning.h"
 #include "nxrt/log.h"
+#include "nxrt/perf_hint.h"
 #include "nxrt/perf_report.h"
 #include "nxrt/platform_facts.h"
 #include "nxrt/qpc.h"
@@ -39,7 +40,8 @@ struct SlotTiming {
     bool profiled = false;             // pass stamps were written
     bool sampled = false;              // ... for the report's pass sample
     uint32_t gp_n = 0;
-    std::vector<std::pair<std::string, uint32_t>> gp_labels;   // label and argument of each interval (stamp i closes interval i)
+    struct Interval { std::string label; uint32_t arg; uint64_t verts; };
+    std::vector<Interval> gp_labels;   // label, argument (draws) and vertices of each interval (stamp i closes interval i)
 };
 
 enum class Sample { Idle, Waiting, Recording, Closed };
@@ -139,7 +141,9 @@ void init(gfx::Device& dev, uint32_t slots) {
     t->period = dev.properties().limits.timestampPeriod;
     t->slot.resize(slots);
     t->trace_exec = ft::on();
-    t->report_exec = perf::enabled() && dev.properties().deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && dev.timestamps_supported();
+    const bool discrete = dev.properties().deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+    const bool phone_busy = facts::kPhone && config_get_bool("prof", "gpu_busy", false);
+    t->report_exec = perf::enabled() && (discrete || phone_busy) && dev.timestamps_supported();
     t->trace_passes = ft::on() && config_get_bool("prof", "gpu_passes", false);
     if constexpr (facts::kPhone) g_pb.on = dev.timestamps_supported();
     if ((t->trace_exec || t->report_exec || (facts::kPhone && g_pb.on)) && !make_pool(*t, slots * 2, &t->qpool)) {
@@ -147,7 +151,7 @@ void init(gfx::Device& dev, uint32_t slots) {
         if constexpr (facts::kPhone) g_pb.on = false;
     }
     if (t->trace_passes && !make_pool(*t, slots * kGpMax, &t->gpool)) t->trace_passes = false;
-    t->sampling = t->report_exec && !t->trace_passes;
+    t->sampling = t->report_exec && discrete && !t->trace_passes;
     if constexpr (facts::kPhone) {
         // [prof] pass_sample_s = N: the report's one-frame pass sample every N seconds, logged as "GPU pass sample" (every pass kind)
         const int64_t every = config_get_int("prof", "pass_sample_s", 0);
@@ -158,8 +162,9 @@ void init(gfx::Device& dev, uint32_t slots) {
     }
     perf::set_gpu_timing(t->report_exec);
     if (perf::enabled())
-        NXLOG_I(kTag, "performance report: %s", t->report_exec ? "GPU busy time from two timestamps per submission; a one-frame pass sample when the frame rate is GPU-bound (discrete GPU)"
-                                                                : "no GPU timestamps (not a discrete GPU): the verdict comes from the CPU side");
+        NXLOG_I(kTag, "performance report: %s", !t->report_exec ? "no GPU timestamps (not a discrete GPU): the verdict comes from the CPU side"
+                                                                : discrete ? "GPU busy time from two timestamps per submission; a one-frame pass sample when the frame rate is GPU-bound (discrete GPU)"
+                                                                : "GPU busy time from two timestamps per submission ([prof] gpu_busy)");
     g_t = t;
 }
 
@@ -236,6 +241,7 @@ void collect(uint32_t i, uint64_t serial, uint64_t queued) {
                     if (s.frame != g_pb.frame) {
                         if (g_pb.ns) {
                             gfx::tuning().gpu_frame_us.store(static_cast<uint32_t>(std::min<uint64_t>(g_pb.ns / 1000, UINT32_MAX)), std::memory_order_relaxed);
+                            perfhint::note_gpu_frame_us(static_cast<uint32_t>(std::min<uint64_t>(g_pb.ns / 1000, UINT32_MAX)));   // the Android hint session's GPU time
                             gfx::tuning().gpu_frames.fetch_add(1, std::memory_order_relaxed);
                         }
                         g_pb.frame = s.frame;
@@ -261,7 +267,7 @@ void collect(uint32_t i, uint64_t serial, uint64_t queued) {
             uint64_t at = s.cpu_t0;
             for (uint32_t k = 1; k < n && k < s.gp_labels.size(); k++) {
                 const uint64_t dur = ts[k] >= ts[k - 1] ? static_cast<uint64_t>(static_cast<double>(ts[k] - ts[k - 1]) * t->period) : 0;
-                const auto& [label, arg] = s.gp_labels[k];
+                const auto& [label, arg, verts] = s.gp_labels[k];
                 if (t->trace_passes) {
                     auto it = zones.find(label);
                     if (it == zones.end()) it = zones.emplace(label, ft::zone_id(("gp:" + label).c_str())).first;
@@ -273,6 +279,7 @@ void collect(uint32_t i, uint64_t serial, uint64_t queued) {
                     if (p.label.empty()) p.label = label;
                     p.ns += dur;
                     p.draws += arg;
+                    p.verts += verts;
                 }
             }
         }
@@ -288,13 +295,13 @@ void collect(uint32_t i, uint64_t serial, uint64_t queued) {
 
 bool pass_on() { return g_t && g_t->recording_profiled.load(std::memory_order_relaxed); }
 
-void pass_stamp(VkCommandBuffer cb, uint32_t i, const char* label, uint32_t arg) {
+void pass_stamp(VkCommandBuffer cb, uint32_t i, const char* label, uint32_t arg, uint64_t verts) {
     Timing* t = g_t;
     if (!t || !t->gpool) return;
     SlotTiming& s = t->slot[i];
     if (!s.profiled || s.gp_n >= kGpMax) return;
     vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, t->gpool, i * kGpMax + s.gp_n);
-    s.gp_labels.emplace_back(label, arg);
+    s.gp_labels.push_back({label, arg, verts});
     s.gp_n++;
 }
 

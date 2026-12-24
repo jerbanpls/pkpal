@@ -347,6 +347,7 @@
   "build.step_find": "Shader des Spiels suchen",
   "build.step_translate": "Shader übersetzen",
   "build.step_warmup": "Erster Lauf im Hintergrund",
+  "build.step_prepare": "Shader für diese Grafikkarte vorbereiten",
   "build.step_tidy": "Speicherplatz freigeben",
   "build.done": "Die Einrichtung ist fertig. Du kannst spielen.",
   "build.tidied": "Speicherplatz wurde freigegeben.",

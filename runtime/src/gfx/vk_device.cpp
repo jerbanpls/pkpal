@@ -87,6 +87,13 @@ nxrt::GaugeCounter& vk_gauge_query_pools() { static nxrt::GaugeCounter g("vk.que
 nxrt::GaugeCounter& vk_gauge_swapchains() { static nxrt::GaugeCounter g("vk.swapchains"); return g; }
 nxrt::GaugeCounter& vk_gauge_memory_allocs() { static nxrt::GaugeCounter g("vk.memory_allocs"); return g; }
 nxrt::GaugeCounter& vk_gauge_memory_bytes() { static nxrt::GaugeCounter g("vk.memory_bytes"); return g; }
+nxrt::GaugeCounter& vk_gauge_kind_bytes(gfx::MemoryKind kind) {
+    static nxrt::GaugeCounter g[static_cast<size_t>(gfx::MemoryKind::kCount)] = {   // in MemoryKind's order
+        nxrt::GaugeCounter("vk.bytes.picture"), nxrt::GaugeCounter("vk.bytes.texture"), nxrt::GaugeCounter("vk.bytes.texture_unpacked"),
+        nxrt::GaugeCounter("vk.bytes.shadow_map"), nxrt::GaugeCounter("vk.bytes.upload"), nxrt::GaugeCounter("vk.bytes.pool_copy"),
+        nxrt::GaugeCounter("vk.bytes.other")};
+    return g[static_cast<size_t>(kind)];
+}
 
 }  // namespace nxrt
 
@@ -744,6 +751,7 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     VkPhysicalDeviceAntiLagFeaturesAMD aal = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD};
     VkPhysicalDeviceFaultFeaturesEXT afault = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT};
     VkPhysicalDeviceImageCompressionControlFeaturesEXT aicc = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_COMPRESSION_CONTROL_FEATURES_EXT};
+    VkPhysicalDeviceFragmentShadingRateFeaturesKHR afsr = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
     std::vector<const char*> dev_exts;
     void* chain = nullptr;
     auto add_ext = [&](const char* name, void* feat_struct) {
@@ -771,6 +779,9 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     const bool x_gpl = has_dext(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) && has_dext(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) &&
                        add_ext(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME, &agpl);
     if (x_gpl) dev_exts.push_back(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+    // one colour calculation for 2x2 pixels in chosen passes: the extension changes every pipeline's dynamic state, so only when the setting asks
+    const bool fsr_wanted = config_get_bool("gfx", "coarse_shading", false);
+    const bool x_fsr = fsr_wanted && add_ext(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, &afsr);
     // display extras: HDR metadata and the latency extensions (low_latency2 needs present_id; neither is used unless the settings ask)
     const bool x_hdrmd = !headless && has_dext(VK_EXT_HDR_METADATA_EXTENSION_NAME);
     if (x_hdrmd) dev_exts.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
@@ -875,6 +886,8 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     features_.vertex_input_dynamic_state = x_vids && avids.vertexInputDynamicState;
     features_.dynamic_rendering_unused_attachments = x_drua && adrua.dynamicRenderingUnusedAttachments;
     features_.transform_feedback = x_tfb && atfb.transformFeedback;
+    features_.fragment_shading_rate = x_fsr && afsr.pipelineFragmentShadingRate;
+    if (fsr_wanted) NXLOG_I(kTag, "[gfx] coarse_shading: %s", features_.fragment_shading_rate ? "on (a rate per draw)" : "not offered by this GPU, off");
     features_.index_type_uint8 = x_u8 && au8.indexTypeUint8;
     features_.attachment_feedback_loop = x_fbl && afbl.attachmentFeedbackLoopLayout;
     if (features_.transform_feedback) {   // transformFeedbackQueries is a property: the primitive counters of indirect draws under feedback need it
@@ -1281,6 +1294,22 @@ bool Device::image_supported(const ImageDesc& d, std::string* why) {
     return true;
 }
 
+static int64_t allocation_bytes(VmaAllocator vma, VmaAllocation a) {
+    VmaAllocationInfo info{};
+    if (a) vmaGetAllocationInfo(vma, a, &info);
+    return static_cast<int64_t>(info.size);
+}
+
+uint64_t Device::image_bytes(const Image& img) const { return static_cast<uint64_t>(allocation_bytes(vma_, img.allocation)); }
+
+void Device::set_image_kind(Image& img, MemoryKind kind) {
+    if (!img.image || img.kind == kind) return;
+    const int64_t bytes = allocation_bytes(vma_, img.allocation);
+    vk_gauge_kind_bytes(img.kind).sub(bytes);
+    vk_gauge_kind_bytes(kind).add(bytes);
+    img.kind = kind;
+}
+
 VkResult Device::create_image(const ImageDesc& d, Image* out, std::string* why) {
     std::string reason;
     if (!image_supported(d, &reason)) {
@@ -1368,13 +1397,19 @@ VkResult Device::create_image(const ImageDesc& d, Image* out, std::string* why) 
         vk_gauge_image_views().add(1);
     }
     set_name(VK_OBJECT_TYPE_IMAGE, reinterpret_cast<uint64_t>(handle), d.name);
+    img.kind = d.kind;
+    vk_gauge_kind_bytes(img.kind).add(allocation_bytes(vma_, alloc));
     *out = img;
     return VK_SUCCESS;
 }
 
 void Device::destroy_image(Image& img) {
     if (img.view) { vkDestroyImageView(device_, img.view, nullptr); vk_gauge_image_views().sub(1); }
-    if (img.image) { vmaDestroyImage(vma_, img.image, img.allocation); vk_gauge_images().sub(1); }
+    if (img.image) {
+        vk_gauge_kind_bytes(img.kind).sub(allocation_bytes(vma_, img.allocation));
+        vmaDestroyImage(vma_, img.image, img.allocation);
+        vk_gauge_images().sub(1);
+    }
     img = Image{};
 }
 
@@ -1462,6 +1497,8 @@ VkResult Device::create_buffer(VkDeviceSize size, VkBufferUsageFlags usage, Memo
     }
     b.size = size;
     b.mapped = info.pMappedData;
+    b.kind = use == MemoryUse::Upload ? MemoryKind::Upload : use == MemoryUse::Shadow ? MemoryKind::PoolCopy : MemoryKind::Other;
+    vk_gauge_kind_bytes(b.kind).add(static_cast<int64_t>(info.size));
     set_name(VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(b.buffer), name);
     *out = b;
     return VK_SUCCESS;
@@ -1474,7 +1511,11 @@ VkMemoryPropertyFlags Device::memory_flags(const Buffer& b) const {
 }
 
 void Device::destroy_buffer(Buffer& b) {
-    if (b.buffer) { vmaDestroyBuffer(vma_, b.buffer, b.allocation); vk_gauge_buffers().sub(1); }
+    if (b.buffer) {
+        vk_gauge_kind_bytes(b.kind).sub(allocation_bytes(vma_, b.allocation));
+        vmaDestroyBuffer(vma_, b.buffer, b.allocation);
+        vk_gauge_buffers().sub(1);
+    }
     b = Buffer{};
 }
 
@@ -1540,12 +1581,18 @@ void Device::wait_idle() {
 }
 
 Device::MemoryStats Device::memory_stats() {
-    VmaTotalStatistics st;
-    vmaCalculateStatistics(vma_, &st);
+    const VkPhysicalDeviceMemoryProperties* mp = nullptr;
+    vmaGetMemoryProperties(vma_, &mp);
+    VmaBudget heaps[VK_MAX_MEMORY_HEAPS] = {};
+    vmaGetHeapBudgets(vma_, heaps);
     MemoryStats m;
-    m.allocations = st.total.statistics.allocationCount;
-    m.blocks = st.total.statistics.blockCount;
-    m.bytes = st.total.statistics.allocationBytes;
+    for (uint32_t i = 0; i < mp->memoryHeapCount; ++i) {
+        const VmaStatistics& s = heaps[i].statistics;
+        m.allocations += s.allocationCount;
+        m.blocks += s.blockCount;
+        m.bytes += s.allocationBytes;
+        m.block_bytes += s.blockBytes;
+    }
     return m;
 }
 

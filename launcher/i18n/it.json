@@ -347,6 +347,7 @@
   "build.step_find": "Ricerca degli shader",
   "build.step_translate": "Traduzione degli shader",
   "build.step_warmup": "Primo avvio in background",
+  "build.step_prepare": "Preparazione degli shader per questa scheda grafica",
   "build.step_tidy": "Liberazione di spazio",
   "build.done": "Configurazione completata. Puoi giocare.",
   "build.tidied": "Spazio liberato.",

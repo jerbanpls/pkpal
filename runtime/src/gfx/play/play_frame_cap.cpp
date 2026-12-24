@@ -2,6 +2,7 @@
 // Play mode: present mode choice, the fps snap and the frame cap policy.
 #include "play_state.h"
 #include "extras/dlssg.h"
+#include "nxrt/perf_hint.h"
 
 namespace nxrt::play {
 using namespace detail;
@@ -123,6 +124,8 @@ void apply_frame_cap(const Settings& s) {
     if (st.window) platform::set_frame_rate(cap > 0 && (panel_hz <= 0 || cap < panel_hz * 0.99) ? static_cast<float>(cap) : panel_hz);
     // Reflex / Anti-Lag pace to the same cap (remembered for a renderer that is created later), the game's ceiling included (set_max_fps)
     extras::lowlat_note_cap(st.limiter.effective_fps());
+    // the Android performance hint session's target time follows the cap (display-paced: the refresh rate, else 60)
+    perfhint::set_target_fps(st.limiter.effective_fps() > 0 ? st.limiter.effective_fps() : (st.limiter.refresh_hz() > 0 ? st.limiter.refresh_hz() : 60.0));
 }
 
 }  // namespace detail

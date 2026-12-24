@@ -141,7 +141,7 @@ if(NOT NXRT_WINDOWS)
     # made on the thread's first access to any of the library's thread-locals, and every runtime thread writes t_tid / t_self when it
     # starts or is adopted (os_posix_thread.cpp), so a handler never makes it on such a thread.
     # The shim's files that define thread-locals, all on the one model: t_last_error (os_posix.cpp), t_tid / t_self
-    # (os_posix_thread.cpp), the handler's own (os_posix_seh.cpp).
+    # (os_posix_thread.cpp), the handler's own (os_posix_seh.cpp). The same for a vectored handler with thread-locals (giveback.cpp).
     if(APPLE)
         set(_nxrt_tls_model "-ftls-model=local-exec")
     elseif(NOT NXRT_ANDROID)
@@ -151,6 +151,7 @@ if(NOT NXRT_WINDOWS)
         set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/os/os_posix.cpp"
                                     "${CMAKE_CURRENT_SOURCE_DIR}/src/os/os_posix_thread.cpp"
                                     "${CMAKE_CURRENT_SOURCE_DIR}/src/os/os_posix_seh.cpp"
+                                    "${CMAKE_CURRENT_SOURCE_DIR}/src/mem/giveback.cpp"
                                     PROPERTIES COMPILE_OPTIONS "${_nxrt_tls_model}")
     endif()
 endif()

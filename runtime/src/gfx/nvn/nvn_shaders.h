@@ -211,7 +211,7 @@ public:
     ShaderCache(const ShaderCache&) = delete;
     ShaderCache& operator=(const ShaderCache&) = delete;
 
-    // Opens `dir`: reads results.tsv once and indexes its lines by the hash in column 1. False (logged) if results.tsv
+    // Opens `dir`: reads results.tsv once, indexes its lines by the hash in column 1 and lets the text go. False (logged) if results.tsv
     // cannot be read or has no "resources" column. A cache opens once: a second open() returns false.
     bool open(const std::string& dir);
     // The stage whose code block is at `code` (guest = host memory) with control section `control`. Hashes the block,
@@ -225,6 +225,8 @@ public:
     // no code block, no control section, no constant data. Kept apart from find(): the game's own ShaderInfos never come from here. The
     // pointer stays valid for the life of the cache. Null if the hash has no usable .spv. Any thread.
     const TranslatedShader* load_stub(const std::string& hash);
+    // The compute shaders of the order file as it was at open(), in its order, by their rows of results.tsv (no .spv is read).
+    std::vector<std::string> ordered_compute();
     // The words of a TranslatedShader this cache made (find or load_stub) whose words it does not keep (SpirvFrom): from the few recently used,
     // else read again from the pack or the archive. Null (logged once per hash) if the frame cannot be read. Any thread.
     SpirvWords words(const TranslatedShader* s);
@@ -278,7 +280,7 @@ private:
         uint32_t csize, usize;
         uint32_t slot;   // position in the pack's index (the reflection catalogue's index)
     };
-    void pack_open();                                                  // open(), lock_ held
+    void pack_open(std::string_view rows);                             // open(), lock_ held
     bool pack_read(const std::string& hash, std::string& out);         // the pack's frame, stale or not; any thread, no lock
     bool pack_stale(const std::string& hash);                          // translated again since open(); takes loose_mu_
     // The pack (unless stale), else the archive (unless a loose file overrides it), else <dir>/<hash>.spv; `from`: which one served it.
@@ -286,6 +288,7 @@ private:
     // A TranslatedShader's words leave it (SpirvFrom) into the recently used: load() and load_stub(), for the info that won the insert (lock_).
     void drop_words(TranslatedShader& info);
     void keep_recent(const TranslatedShader* s, SpirvWords w);
+    void drop_idle_words();                                            // the rescan thread
     void pack_prefetch();                                              // own thread
     void preload_done();                                               // the last preload worker as it ends
     void pack_build(size_t missing);                                   // own thread
@@ -352,17 +355,29 @@ private:
     mutable std::mutex lock_;
     std::string dir_;
     bool open_ = false;
-    std::string results_;                                                   // results.tsv, read once
+    void* rows_file_ = nullptr;                                             // HANDLE of results.tsv (100 MB: its rows stay on disk); set in open(), then read-only
+    size_t rows_end_ = 0;                                                   // bytes of it that lines_ knows
     int resources_col_ = -1;                                                // column index of "resources"
-    std::unordered_map<std::string, std::pair<size_t, size_t>> lines_;     // hash -> (offset, length) in results_
+    int stage_col_ = -1;                                                    // column index of "stage" (-1: not there)
+    struct RowPlace {
+        size_t offset = 0, length = 0;                                      // in the file; length 0: no row
+    };
+    std::unordered_map<std::string, RowPlace> lines_;                      // by hash
+    // One row, or its resources column, read from the file; any thread, no lock. False without a row, or (logged) when the read fails.
+    bool read_row(const std::string& hash, RowPlace at, std::string& row);
+    bool read_record(const std::string& hash, RowPlace at, std::string& record);
+    void close_rows();
     std::unordered_map<std::string, std::unique_ptr<TranslatedShader>> by_hash_; // null: no usable .spv (logged once)
     std::unordered_set<uintptr_t> bad_controls_;                           // malformed control pointers (logged once)
     std::unordered_map<std::string, std::unique_ptr<TranslatedShader>> stubs_;   // load_stub (see there); null: no usable .spv
     size_t loaded_ = 0, missing_ = 0;
 
     // The words read last (words(), load), newest at the back: the module and its variants of one pipeline ask for the same shader
-    // several times in a row. At most kRecentBytes; an entry still in use elsewhere stays alive through its shared_ptr.
+    // several times in a row. At most kRecentBytes, and none once nobody asked for kRecentIdleMs; an entry still in use elsewhere stays alive
+    // through its shared_ptr.
     static constexpr size_t kRecentBytes = 32u << 20;
+    static constexpr uint64_t kRecentIdleMs = 30'000;
+    uint64_t recent_at_ = 0;                                                // now_ms() of the last use (recent_mu_)
     std::mutex recent_mu_;
     std::vector<std::pair<const TranslatedShader*, SpirvWords>> recent_;         // recent_mu_
     size_t recent_bytes_ = 0;                                               // recent_mu_

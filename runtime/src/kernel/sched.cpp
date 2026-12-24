@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "kernel_internal.h"
@@ -300,6 +301,17 @@ void request_full_speed() {
 }  // namespace
 #endif
 
+// The priority class nobody chose. High keeps the frame out of the background load, but only where the game leaves processors free: it keeps
+// four hardware threads nine tenths busy, and at high Windows itself then waited, up to a second at a time.
+static DWORD automatic_priority(bool interactive) {
+    constexpr unsigned kRoomForOthers = 8;
+    const unsigned threads = std::thread::hardware_concurrency();      // 0: not known
+    if (!interactive) return 0;
+    if (threads == 0 || threads >= kRoomForOthers) return HIGH_PRIORITY_CLASS;
+    NXLOG_I("sched", "process priority class: left alone, as %u processor threads are too few for the game to go before everything else", threads);
+    return 0;
+}
+
 void set_process_priority(bool interactive) {
 #ifdef _WIN32
     request_full_speed();
@@ -310,7 +322,7 @@ void set_process_priority(bool interactive) {
     if (v == "high") cls = HIGH_PRIORITY_CLASS;
     else if (v == "above_normal" || v == "above") cls = ABOVE_NORMAL_PRIORITY_CLASS;
     else if (v == "normal") cls = NORMAL_PRIORITY_CLASS;
-    else if (v == "auto") cls = interactive ? HIGH_PRIORITY_CLASS : 0;
+    else if (v == "auto") cls = automatic_priority(interactive);
     else NXLOG_W("sched", "[sched] priority_class = %s is not auto, high, above_normal or normal: left alone", v.c_str());
     if (!cls) return;
     if (SetPriorityClass(GetCurrentProcess(), cls)) NXLOG_I("sched", "process priority class: %s", cls == HIGH_PRIORITY_CLASS ? "high" : cls == ABOVE_NORMAL_PRIORITY_CLASS ? "above normal" : "normal");

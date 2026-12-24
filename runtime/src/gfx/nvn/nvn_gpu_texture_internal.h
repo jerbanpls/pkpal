@@ -120,6 +120,8 @@ struct TexGpu {
     VkImageLayout twin_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     std::map<std::array<uint32_t, 12>, VkImageView> views;
     int refs = 1;                                       // texture objects over the same storage share one image (render thread)
+    uint32_t used_window = 0;                           // texture_used: the 30 s window of the last use (0: not counted) and the bytes counted then
+    int64_t used_bytes = 0;
     struct SparseState* sparse = nullptr;               // a sparse-residency image (a big texture of a virtual pool), else null
     // CPU-streamed textures (tex_ensure_current): uploads for CPU writes that came at most kStreamGap presents apart, in a row
     uint32_t cpu_streak = 0, cpu_upload_at = 0;
@@ -178,6 +180,15 @@ struct SparseState {
 };
 
 namespace gpu {
+// nvn_gpu_memory.cpp: which of the game's textures the draws still use, counted in windows of 30 s (render thread). texture_used: a view of
+// it was asked for. texture_use_end: destroyed, or no texture of the game's any more.
+extern uint32_t g_texture_window;
+void texture_used_in_new_window(TexGpu& g);
+void texture_use_end(TexGpu& g);
+inline void texture_used(TexGpu& g) {
+    if (g.used_window != g_texture_window) texture_used_in_new_window(g);
+}
+
 // The texture files' own names (they were anonymous namespaces; `using namespace tex` below keeps the lookup the same). Their
 // definitions are in nvn_gpu_texture*.cpp; a name only one file uses is static there.
 namespace tex {

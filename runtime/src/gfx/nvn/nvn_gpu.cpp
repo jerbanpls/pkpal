@@ -101,6 +101,8 @@ struct Slot {
     gfx::Buffer vram;
     VkDeviceSize vram_off = 0;
     uint8_t vram_state = 0;
+    std::vector<gfx::Buffer> large;       // buffers from the stock for uploads that missed the ring (upload_large_take); the last one is being filled
+    VkDeviceSize large_off = 0;           // bytes used of the last one
     std::vector<gfx::Buffer> extra;       // staging / overflow buffers of the submission
     uint64_t serial = 0;                  // last submission that used the slot
     uint64_t sets_live = 0;               // descriptor sets allocated from this slot's pools since the last reset (vk.descriptor_sets)
@@ -674,8 +676,11 @@ Slot* acquire_slot() {
     vk_gauge_descriptor_sets().sub(static_cast<int64_t>(s.sets_live));   // the reset freed them
     s.sets_live = 0;
     s.dpool_cur = 0;
-    upload_ring_note(s.upload_off);
+    upload_ring_note(s.upload_off + (s.large.empty() ? 0 : (s.large.size() - 1) * kUploadLarge + s.large_off));
     s.upload_off = 0;
+    for (const gfx::Buffer& b : s.large) upload_large_give(b);
+    s.large.clear();
+    s.large_off = 0;
     s.vram_off = 0;
     for (auto& b : s.extra) g->dev->destroy_buffer(b);
     s.extra.clear();
@@ -725,6 +730,24 @@ UploadAlloc Frame::upload_ring(VkDeviceSize size, VkDeviceSize align) {
 
 UploadAlloc Frame::upload(VkDeviceSize size, VkDeviceSize align) {
     if (UploadAlloc a = upload_ring(size, align)) return a;
+    if (size <= kUploadLarge) {
+        Slot& s = *static_cast<Slot*>(slot);
+        const VkDeviceSize step = align ? align : 16;
+        VkDeviceSize off = (s.large_off + step - 1) & ~(step - 1);
+        if (s.large.empty() || off + size > kUploadLarge) {
+            if (gfx::Buffer b = upload_large_take()) {
+                s.large.push_back(b);
+                off = 0;
+            } else {
+                off = kUploadLarge;     // none to be had: a staging buffer of the upload's own size may still fit
+            }
+        }
+        if (!s.large.empty() && off + size <= kUploadLarge) {
+            s.large_off = off + size;
+            const gfx::Buffer& b = s.large.back();
+            return {b.buffer, off, static_cast<uint8_t*>(b.mapped) + off, size};
+        }
+    }
     upload_ring_overflow_begin();
     const auto t0 = std::chrono::steady_clock::now();
     UploadAlloc st = staging(size + (align ? align : 16));
@@ -878,9 +901,9 @@ void run_on_render_thread(const std::function<void()>& fn) {
 
 bool gpass_on() { return timing::pass_on(); }
 
-void gpass_stamp(Frame& f, const char* label, uint32_t arg) {
+void gpass_stamp(Frame& f, const char* label, uint32_t arg, uint64_t verts) {
     if (!g || !f.slot) return;
-    timing::pass_stamp(f.cb, static_cast<uint32_t>(static_cast<Slot*>(f.slot) - g->slots), label, arg);
+    timing::pass_stamp(f.cb, static_cast<uint32_t>(static_cast<Slot*>(f.slot) - g->slots), label, arg, verts);
 }
 
 namespace {
@@ -1748,7 +1771,7 @@ bool bring_up(gfx::Device& dev, gfx::Renderer* rend, FrameLimiter* limiter, bool
     {
         uint32_t n_dl = 0;
         for (const Slot& s : gp->slots) n_dl += s.upload_dl ? 1 : 0;
-        NXLOG_I(kTag, "upload memory: %u of %u slots in video memory (%llu MiB each)", n_dl, kSlots, static_cast<unsigned long long>(upload_ring_bytes() >> 20));
+        NXLOG_I(kTag, "upload memory: %u of %u slots in video memory (%llu KiB each)", n_dl, kSlots, static_cast<unsigned long long>(upload_ring_bytes() >> 10));
     }
     timing::init(dev, kSlots);
     if (ft::on()) extras::lowlat_set_backlog_fn([]() -> uint64_t {      // latency probe: submissions the GPU has not finished
@@ -1886,6 +1909,7 @@ void tear_down() {
     vkDeviceWaitIdle(d.device());
     for (Slot& s : gp->slots) {
         for (auto& b : s.extra) d.destroy_buffer(b);
+        for (const gfx::Buffer& b : s.large) upload_large_give(b);
         for (uint32_t i = 1; i < kMaxPieces; ++i)
             if (s.cbs[i]) vk_gauge_command_buffers().sub(1);     // [nvn] gpu_split: freed with the pool below
         vk_gauge_descriptor_sets().sub(static_cast<int64_t>(s.sets_live));
@@ -1902,6 +1926,7 @@ void tear_down() {
             if (s.cb) vk_gauge_command_buffers().sub(1);
         }
     }
+    upload_large_trim(0);
     timing::shutdown(d);
     if (gp->timeline) { vkDestroySemaphore(d.device(), gp->timeline, nullptr); vk_gauge_semaphores().sub(1); }
     g = nullptr;
@@ -1948,7 +1973,22 @@ bool prepare_shaders(const ShaderPrepareOptions& o, ShaderPrepareResult* r) {
     ShaderPrepareResult local;
     ShaderPrepareResult& out = r ? *r : local;
     if (!be::gpu::active()) { out = ShaderPrepareResult{}; out.error = "the graphics back end is not running"; return false; }
-    return be::gpu::gpl_prepare(o, &out);
+    ShaderPrepareResult cs;
+    const bool had_compute = be::gpu::compute_prepare(o, &cs);
+    if (cs.cancelled) { out = cs; return true; }
+    const bool had_programs = be::gpu::gpl_prepare(o, &out);
+    if (!had_compute) return had_programs;
+    if (!had_programs) {
+        NXLOG_I("nvn", "shader preparation: compute shaders only (%s)", out.error.c_str());
+        out = cs;
+        return true;
+    }
+    out.compute = cs.compute;
+    out.missing_shaders += cs.missing_shaders;
+    out.failed += cs.failed;
+    out.seconds += cs.seconds;
+    out.already_ready = false;
+    return true;
 }
 bool backend_installed() { return be::gpu::active(); }
 void backend_flush_caches() {

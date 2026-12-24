@@ -10,16 +10,15 @@ import java.io.File
 /** Reads [PhoneDefaults.Facts] on the phone, and the free-space check of the file-backed game heap. */
 object DeviceFacts {
     fun read(ctx: Context): PhoneDefaults.Facts {
-        val kb = runCatching {
-            File("/proc/meminfo").readLines().filter { it.startsWith("MemTotal:") || it.startsWith("SwapTotal:") }
-                .sumOf { it.split(Regex("\\s+"))[1].toLong() }
-        }.getOrDefault(0L)
+        val lines = runCatching { File("/proc/meminfo").readLines() }.getOrDefault(emptyList())
+        fun bytes(key: String) = lines.firstOrNull { it.startsWith("$key:") }?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull()?.times(1024) ?: 0L
+        val ram = bytes("MemTotal")
         val turnip = GpuDriver.isAdreno() && (GpuDriver.hasIncluded(ctx) || runCatching { GpuDriver.current() }.getOrNull() != null)
         // the screen the app runs on, landscape (the game is landscape only): a foldable's inner or cover screen, whichever is open now
         val b = runCatching { ctx.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds }.getOrNull()
-        return PhoneDefaults.Facts(kb * 1024, glRenderer(), turnip,
+        return PhoneDefaults.Facts(ram + bytes("SwapTotal"), glRenderer(), turnip,
             ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE), ctx.cacheDir.absolutePath,
-            b?.let { maxOf(it.width(), it.height()) } ?: 0, b?.let { minOf(it.width(), it.height()) } ?: 0)
+            b?.let { maxOf(it.width(), it.height()) } ?: 0, b?.let { minOf(it.width(), it.height()) } ?: 0, ram)
     }
 
     /**

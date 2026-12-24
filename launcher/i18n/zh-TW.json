@@ -347,6 +347,7 @@
   "build.step_find": "正在尋找著色器",
   "build.step_translate": "正在轉換著色器",
   "build.step_warmup": "正在背景首次執行",
+  "build.step_prepare": "正在為此顯示卡準備著色器",
   "build.step_tidy": "正在釋放空間",
   "build.done": "設定完成，可以開始遊戲了。",
   "build.tidied": "已釋放磁碟空間。",

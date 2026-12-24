@@ -96,8 +96,9 @@ static Shape shape_of(const Texture& t) {
     return s;
 }
 
-static gfx::ImageDesc make_desc(const Shape& s, VkFormat fmt, VkImageUsageFlags usage, VkImageCreateFlags flags) {
+static gfx::ImageDesc make_desc(const Shape& s, VkFormat fmt, VkImageUsageFlags usage, VkImageCreateFlags flags, gfx::MemoryKind kind = gfx::MemoryKind::Texture) {
     gfx::ImageDesc d;
+    d.kind = kind;
     d.type = s.type;
     d.format = fmt;
     d.width = s.base.width;
@@ -144,6 +145,8 @@ static bool scale_keeps_levels(const Shape& s, float scale) {
 // [gfx] texture_cap: guest storage of the dropped levels so far (estimate: 3/4 of each capped texture), logged every 50 textures
 static std::atomic<int64_t> g_cap_saved{0};
 static std::atomic<uint32_t> g_cap_count{0};
+
+static bool is_shadow_map(const Texture& t);
 
 TexGpu* create_texture_gpu(Texture* t, float want_scale) {
     auto* g = new TexGpu();
@@ -307,8 +310,11 @@ TexGpu* create_texture_gpu(Texture* t, float want_scale) {
             NXLOG_I(kTag, "texture_cap: %u textures capped, about %lld MiB of guest-format levels dropped", n, static_cast<long long>(saved >> 20));
     }
     std::string why2;
-    if (device().create_image(make_desc(is, chosen, usage, flags), &g->img, &why2) != VK_SUCCESS)
+    const gfx::MemoryKind kind = is_shadow_map(*t) ? gfx::MemoryKind::ShadowMap
+                                 : g->transcoded && !is_block_format(chosen) ? gfx::MemoryKind::TextureUnpacked : gfx::MemoryKind::Texture;
+    if (device().create_image(make_desc(is, chosen, usage, flags, kind), &g->img, &why2) != VK_SUCCESS)
         return fail("create_image: " + why2);
+    texture_used(*g);
     g_live_images.fetch_add(1);
     counters().textures_created.fetch_add(1);
     return g;
@@ -691,7 +697,7 @@ bool tex_rescale(Texture* t, Frame& f, float to, const char* why) {
     std::string err;
     // the flags the image was made with: base_flags alone lacks EXTENDED_USAGE, and an sRGB image with storage usage was refused at every
     // rescale (once a frame, as the texture kept wanting its scale)
-    if (device().create_image(make_desc(s, g->format, g->usage, g->cflags ? g->cflags : base_flags(s, g->format)), &ni, &err) != VK_SUCCESS) {
+    if (device().create_image(make_desc(s, g->format, g->usage, g->cflags ? g->cflags : base_flags(s, g->format), g->img.kind), &ni, &err) != VK_SUCCESS) {
         NXLOG_W(kTag, "texture %u: cannot remake it at %ux%u (%s): it keeps scale %.3f", t->id, s.base.width, s.base.height, err.c_str(), g->scale);
         if (to == 1.0f || is_shadow_map(*t)) g->scale_blocked = true;   // not retried every pass (a shadow map too large for the GPU stays as it is)
         return false;
@@ -823,7 +829,7 @@ static bool remake_with_usage(Texture* t, TexGpu* g, Frame& f, VkImageUsageFlags
     if (g_tex_touch_hook) g_tex_touch_hook(f, g);   // [nvn] clear_carry: a carried clear of the image goes first
     gfx::Image ni;
     std::string err;
-    if (!device().image_supported(make_desc(s, g->format, nu, nf), &err) || device().create_image(make_desc(s, g->format, nu, nf), &ni, &err) != VK_SUCCESS) {
+    if (!device().image_supported(make_desc(s, g->format, nu, nf), &err) || device().create_image(make_desc(s, g->format, nu, nf, g->img.kind), &ni, &err) != VK_SUCCESS) {
         NXLOG_W(kTag, "texture %u (%s %ux%u): not remade with %s usage (%s)", t->id, g->fmt ? g->fmt->name : "?", g->base.width, g->base.height, what, err.c_str());
         return false;
     }
@@ -900,6 +906,10 @@ void tex_mark_gpu_written(Texture* t, int level) {
     TexGpu* g = tex_or_null(t);
     if (!g) return;
     bump_gen(*g, level);
+    if (g->img.kind == gfx::MemoryKind::Texture && !is_block_format(g->format)) {   // the GPU makes its content: a picture buffer
+        device().set_image_kind(g->img, gfx::MemoryKind::Picture);
+        texture_use_end(*g);
+    }
     g->gpu_written = true;
     t->cpu_dirty.store(false);                   // the GPU data is the newer one until the CPU writes again
 }
@@ -1095,6 +1105,7 @@ void tex_destroy(TexGpu* g) {
         if (!g_live_set.erase(g)) return;   // already destroyed by tex_shutdown
     }
     g_gauge_textures_live.sub(1);
+    texture_use_end(*g);
     for (auto& kv : g->views) { vkDestroyImageView(vkdev(), kv.second, nullptr); vk_gauge_image_views().sub(1); }
     g->views.clear();
     if (g->twin_view) vkDestroyImageView(vkdev(), g->twin_view, nullptr);

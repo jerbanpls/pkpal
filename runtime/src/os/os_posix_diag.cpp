@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // os_posix_diag.cpp: what the diag layer and the scheduler ask of src/os/nx_os.h -- the debugger check, thread and process
-// times, the memory counters, thread snapshots, MMCSS (none), the processor number and topology, and the IsBad*Ptr walks.
+// times, the memory counters, thread snapshots, MMCSS (none), the processor number and topology, the IsBad*Ptr walks,
+// and the system information (page size, processors, installed memory).
 #include "nx_os_internal.h"
+#include "os_thread_times.h"
 
 #if !defined(_WIN32)
 
@@ -12,11 +14,16 @@
 #include <time.h>
 #include <unistd.h>
 
+#if defined(__linux__)
+#include <dirent.h>
+#endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/task_info.h>
 #include <sys/sysctl.h>
 #include <sys/user.h>
+#else
+#include <sys/sysinfo.h>
 #endif
 
 #include <algorithm>
@@ -230,6 +237,47 @@ BOOL GetProcessMemoryInfo(HANDLE, PROCESS_MEMORY_COUNTERS* pmc, DWORD) {
 }
 
 DWORD GetGuiResources(HANDLE, DWORD) { return 0; }
+
+#if defined(__linux__)
+// /proc/self/task/<tid>/schedstat has the CPU time and the time spent ready without a processor in ns; without it, stat fields 14 and 15 (utime,
+// stime, in clock ticks). The name in stat stands in brackets and may hold spaces, so the fields are counted from the last ')'.
+std::vector<nxrt::os::ThreadTimes> nxrt::os::thread_times() {
+    std::vector<ThreadTimes> out;
+    DIR* d = opendir("/proc/self/task");
+    if (!d) return out;
+    const auto read_file = [](int32_t tid, const char* leaf, char* buf, size_t size) {
+        char path[64];
+        std::snprintf(path, sizeof path, "/proc/self/task/%d/%s", static_cast<int>(tid), leaf);
+        FILE* f = std::fopen(path, "r");
+        if (!f) return false;
+        const size_t n = std::fread(buf, 1, size - 1, f);
+        std::fclose(f);
+        buf[n] = 0;
+        return n > 0;
+    };
+    const long hz = sysconf(_SC_CLK_TCK);
+    while (const dirent* e = readdir(d)) {
+        ThreadTimes t;
+        t.tid = static_cast<int32_t>(std::atoi(e->d_name));
+        char buf[1024];
+        if (t.tid <= 0 || !read_file(t.tid, "stat", buf, sizeof buf)) continue;   // "." and "..", or a thread that just ended
+        const char* open = std::strchr(buf, '(');
+        const char* close = std::strrchr(buf, ')');
+        if (!open || !close || close < open) continue;
+        std::snprintf(t.name, sizeof t.name, "%.*s", static_cast<int>(close - open - 1), open + 1);
+        unsigned long long a = 0, b = 0;
+        if (hz > 0 && std::sscanf(close + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &a, &b) == 2)
+            t.cpu_ns = (a + b) * 1000000000ull / static_cast<uint64_t>(hz);
+        if (read_file(t.tid, "schedstat", buf, sizeof buf) && std::sscanf(buf, "%llu %llu", &a, &b) == 2 && a) {
+            t.cpu_ns = a;
+            t.wait_ns = b;
+        }
+        out.push_back(t);
+    }
+    closedir(d);
+    return out;
+}
+#endif
 
 // ==================================================================================================================
 // thread snapshots (diag/gauge.cpp counts threads)
@@ -467,6 +515,56 @@ DWORD SetThreadIdealProcessorEx(HANDLE, const PROCESSOR_NUMBER* ideal, PDWORD pr
     if (previous) *previous = current;
     (void)ideal;
     return current;
+}
+
+// ==================================================================================================================
+// system information
+// ==================================================================================================================
+void GetSystemInfo(LPSYSTEM_INFO si) {
+    if (!si) return;
+    std::memset(si, 0, sizeof *si);
+#if defined(__APPLE__)
+    si->wProcessorArchitecture = PROCESSOR_ARCHITECTURE_ARM64;
+#else
+    si->wProcessorArchitecture = PROCESSOR_ARCHITECTURE_AMD64;
+#endif
+    si->dwPageSize = static_cast<DWORD>(sysconf(_SC_PAGESIZE) > 0 ? sysconf(_SC_PAGESIZE) : 4096);
+    si->lpMinimumApplicationAddress = reinterpret_cast<LPVOID>(static_cast<uintptr_t>(0x10000));
+    si->lpMaximumApplicationAddress = reinterpret_cast<LPVOID>(~static_cast<uintptr_t>(0));
+    const long n = sysconf(_SC_NPROCESSORS_ONLN);
+    si->dwNumberOfProcessors = n > 0 ? static_cast<DWORD>(n) : 1;
+    si->dwActiveProcessorMask = (si->dwNumberOfProcessors < 64) ? ((static_cast<DWORD_PTR>(1) << si->dwNumberOfProcessors) - 1)
+                                                                : ~static_cast<DWORD_PTR>(0);
+    si->dwAllocationGranularity = 0x10000;   // mem::kAllocGranularity: every section view starts on a 64 KiB boundary
+    si->dwProcessorType = 0;
+    si->wProcessorLevel = 0;
+    si->wProcessorRevision = 0;
+}
+
+void GetNativeSystemInfo(LPSYSTEM_INFO si) { GetSystemInfo(si); }
+
+BOOL GlobalMemoryStatusEx(LPMEMORYSTATUSEX ms) {
+    if (!ms || ms->dwLength < sizeof(MEMORYSTATUSEX)) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+#if defined(__APPLE__)
+    uint64_t mem = 0;
+    size_t len = sizeof mem;
+    if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) != 0) mem = 0;
+#else
+    struct sysinfo info{};
+    const uint64_t mem = sysinfo(&info) == 0 ? static_cast<uint64_t>(info.totalram) * info.mem_unit : 0;
+#endif
+    ms->ullTotalPhys = mem;
+    ms->ullAvailPhys = mem;   // unified memory: free RAM is not a meaningful number for the guest
+    ms->ullTotalPageFile = mem;
+    ms->ullAvailPageFile = mem;
+    ms->ullTotalVirtual = mem;
+    ms->ullAvailVirtual = mem;
+    ms->ullAvailExtendedVirtual = 0;
+    ms->dwMemoryLoad = 0;
+    return TRUE;
 }
 
 #endif  // !_WIN32

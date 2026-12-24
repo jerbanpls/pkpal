@@ -12,6 +12,7 @@
 
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
+#include "nxrt/write_watch.h"
 
 #pragma comment(lib, "bcrypt")
 
@@ -33,6 +34,7 @@ bool fill(void* p, size_t n) {
         return true;
     }
     uint8_t* b = static_cast<uint8_t*>(p);
+    const mem::ww::OsWriteScope ws(p, n);   // the system call fails on a page that is read-only
     for (size_t off = 0; off < n;) {
         const size_t m = std::min<size_t>(n - off, 0x10000000);
         const NTSTATUS st = BCryptGenRandom(nullptr, b + off, static_cast<ULONG>(m), BCRYPT_USE_SYSTEM_PREFERRED_RNG);

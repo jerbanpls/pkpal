@@ -11,6 +11,7 @@ pub use unix::{attach_console, catch_interrupt, language_of_environment as syste
 pub const OS_NAME: &str = "Linux";
 pub const GAME_EXE: &str = "pkp";
 pub const RUNTIME_LIB: &str = "libpkp_rt.so";
+pub const LINK_LIB: &str = RUNTIME_LIB;
 pub const PYTHON: &str = "linux/python/bin/python3";
 pub const ZIG: Option<&str> = Some("linux/zig/zig");
 /// The shader translator of the package, and what the translator calls this system.
@@ -20,6 +21,12 @@ pub const OPENER: &str = "xdg-open";
 
 pub fn tools_dir(program_dir: &Path) -> PathBuf {
     program_dir.join("tools")
+}
+
+/// The other files beside the game come with its link (pkp_build.py).
+pub fn beside_game(program_dir: &Path) -> Vec<(PathBuf, &'static str)> {
+    let sdk = tools_dir(program_dir).join("build").join("sdk");
+    [RUNTIME_LIB].map(|name| (sdk.join(name), name)).to_vec()
 }
 
 pub fn default_game_dir(program_dir: &Path) -> PathBuf {

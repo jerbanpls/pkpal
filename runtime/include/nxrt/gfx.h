@@ -70,6 +70,18 @@ struct ValidationStats {
 // preferred), random host access both ways (the CPU copies guest bytes in and GPU results out), the GPU reads it in place.
 enum class MemoryUse { GpuOnly, Upload, Readback, Shadow };
 
+// What an allocation is for, in the counters of the graphics memory (vk_gauges.h) and nothing else.
+enum class MemoryKind : uint8_t {
+    Picture,           // an image the GPU draws or writes
+    Texture,           // the game's textures in a format as small as the game's own
+    TextureUnpacked,   // the game's block-compressed textures decoded, for a GPU that cannot read them
+    ShadowMap,
+    Upload,            // host-visible memory the CPU fills for the GPU
+    PoolCopy,          // MemoryUse::Shadow
+    Other,
+    kCount
+};
+
 struct ImageDesc {
     VkImageType type = VK_IMAGE_TYPE_2D;
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -83,6 +95,7 @@ struct ImageDesc {
     const char* name = nullptr;           // debug name
     VkFormat view_formats[4] = {};        // a MUTABLE_FORMAT image: every format its views take (VkImageFormatListCreateInfo), unset: no list
     uint32_t view_format_count = 0;
+    MemoryKind kind = MemoryKind::Picture;
 };
 
 struct Image {
@@ -92,6 +105,7 @@ struct Image {
     VkFormat format = VK_FORMAT_UNDEFINED;
     VkExtent3D extent = {};
     uint32_t mip_levels = 1, array_layers = 1;
+    MemoryKind kind = MemoryKind::Picture;   // how it is counted (Device::set_image_kind)
     explicit operator bool() const { return image != VK_NULL_HANDLE; }
 };
 
@@ -100,6 +114,7 @@ struct Buffer {
     VmaAllocation allocation = nullptr;
     VkDeviceSize size = 0;
     void* mapped = nullptr;               // set for Upload and Readback buffers
+    MemoryKind kind = MemoryKind::Other;  // from MemoryUse
     explicit operator bool() const { return buffer != VK_NULL_HANDLE; }
 };
 
@@ -129,6 +144,7 @@ struct DeviceFeatures {
     bool ahb_import = false;
     bool dynamic_rendering_unused_attachments = false;
     bool transform_feedback = false, transform_feedback_queries = false;   // VK_EXT_transform_feedback (the feedback queries: transformFeedbackQueries)
+    bool fragment_shading_rate = false;   // VK_KHR_fragment_shading_rate, a rate per draw; asked for only when [gfx] coarse_shading is on
     bool index_type_uint8 = false;        // VK_EXT/KHR_index_type_uint8 (8-bit index buffers, indexTypeUint8)
     bool attachment_feedback_loop = false;   // VK_EXT_attachment_feedback_loop_layout (attachmentFeedbackLoopLayout): a draw may sample its own colour attachment
     bool debug_labels = false;            // VK_EXT_debug_utils is enabled on the instance (command buffer labels)
@@ -227,6 +243,8 @@ public:
     bool image_supported(const ImageDesc& d, std::string* why = nullptr);
     VkResult create_image(const ImageDesc& d, Image* out, std::string* why = nullptr);   // VK_ERROR_FORMAT_NOT_SUPPORTED when refused
     void destroy_image(Image& img);
+    void set_image_kind(Image& img, MemoryKind kind);   // counted as another kind from now on; no copy of the struct may be destroyed instead of img
+    uint64_t image_bytes(const Image& img) const;       // of its allocation
     FormatCheckStats format_check_stats() const;
 
     VkResult create_buffer(VkDeviceSize size, VkBufferUsageFlags usage, MemoryUse use, Buffer* out, const char* name = nullptr);
@@ -241,8 +259,8 @@ public:
 
     void set_name(VkObjectType type, uint64_t handle, const char* name);     // VK_EXT_debug_utils, no-op without it
 
-    // Live allocation counters of the allocator (for leak checks).
-    struct MemoryStats { uint64_t allocations = 0, blocks = 0, bytes = 0; };
+    // Live allocation counters of the allocator (kept by it: no walk). block_bytes - bytes: room in its blocks nothing uses.
+    struct MemoryStats { uint64_t allocations = 0, blocks = 0, bytes = 0, block_bytes = 0; };
     MemoryStats memory_stats();
 
     struct Impl;                          // implementation detail (vk_device.cpp)

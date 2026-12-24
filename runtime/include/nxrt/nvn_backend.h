@@ -49,7 +49,8 @@ void present_last_frame_again();
 void backend_trace_next_frame();
 
 // Shader preparation (S24): compiles the shader parts of every program in a list before the game runs, so the driver already has them when the
-// game asks. The list is written by the setup tool from the player's own game files (<shader cache folder>/../programs.bin, "MPRPRG01").
+// game asks. First the compute shaders of the order file ([nvn] shader_order; an earlier run wrote it), then the programs of the list, if there is
+// one: written by the setup tool from the player's own game files (<shader cache folder>/../programs.bin, "MPRPRG01").
 // Needs the back end installed (any mode; `register_entry_points = false` is enough) and an open shader cache.
 struct ShaderPrepareOptions {
     std::string programs_file;                                    // empty: programs.bin next to the shader cache folder
@@ -63,6 +64,7 @@ struct ShaderPrepareResult {
     uint64_t prepared = 0;          // programs whose parts were all made
     uint64_t missing_shaders = 0;   // skipped: a stage has no translated shader in the cache
     uint64_t failed = 0;            // a part could not be made
+    uint64_t compute = 0;           // compute pipelines built
     uint64_t parts = 0;
     uint64_t fast_parts = 0;        // parts made in under 2 ms: the driver already had them
     double seconds = 0;

@@ -3,7 +3,7 @@ what is said with each; every other licence text and notice: README.txt in this 
 
 All computers (Linux, Windows, macOS)
 - nxrecomp lifter (tools/build/recomp): GPL-3.0-or-later (tools/build/recomp/LICENSE).
-- spirv_harness, the shader translator (tools/harness, on Windows tools/spirv_harness): built on Ryujinx's shader translator (MIT,
+- spirv_harness, the shader translator (tools/harness): built on Ryujinx's shader translator (MIT,
   LICENSE.Ryubing.MIT) and the .NET runtime (MIT, LICENSE.dotnet-runtime.MIT.txt, NOTICE.dotnet-runtime-third-party.txt).
 - Keyboard and mouse prompt icons (kbm_icons) in the style of Kenney Input Prompts, and the button icons in assets/prompts (Kenney, CC0).
 

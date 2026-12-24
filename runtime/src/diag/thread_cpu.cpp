@@ -12,6 +12,10 @@
 //   nvn-gpl x6 410 (41.0%), tid 4312 133 (13.3%), ...; 37 more 21 (2.1%); ended 39 (3.9%)
 // Threads with the same name are one entry ("x6" = six threads); a thread without a name is "tid <host thread id>". The entries are the
 // kRows busiest, sorted; "more" is every other thread together.
+//
+// On Linux and Android the sample is the kernel's own list (os/os_thread_times.h), with the kernel's thread names, which log_set_thread_name sets
+// too: it has the graphics driver's and Java's threads. There an entry also says how long its threads were ready to run while no processor was
+// free for them ("+35 waiting", ms/s): much of it means too few processors, little of it with a slow frame means the thread waited for something else.
 #include "thread_cpu.h"
 
 #include <windows.h>
@@ -28,6 +32,7 @@
 #include "nxrt/diag.h"
 #include "nxrt/log.h"
 #include "nxrt/qpc.h"
+#include "../os/os_thread_times.h"
 
 namespace nxrt::diag {
 namespace {
@@ -44,6 +49,7 @@ struct Tracked {
     HANDLE h = nullptr;
     uint64_t created = 0;
     uint64_t cpu = 0;                // kernel + user time at the previous sample, 100 ns units
+    uint64_t wait = 0;               // Linux: time ready without a processor at the previous sample, 100 ns units
     uint32_t hot_streak = 0;         // consecutive sample intervals at >= kPeggedMs
     bool fresh = true;               // opened in this sample: `created` and `cpu` are not read yet
     bool listed = true;              // in this sample's thread list
@@ -66,7 +72,65 @@ struct Row {
     std::string label;
     unsigned count = 0;
     uint64_t cpu = 0;                // 100 ns units used in the interval
+    uint64_t wait = 0;               // 100 ns units ready without a processor in the interval (Linux)
 };
+
+struct Pegged {
+    uint32_t tid = 0;
+    std::string label;
+    double pct = 0;
+    uint32_t streak = 0;
+};
+
+// What one sample adds up to.
+struct Sample {
+    std::vector<Row> rows;
+    std::unordered_map<std::string, size_t> by_label;
+    std::vector<Pegged> pegged;
+    uint64_t threads_cpu = 0;        // 100 ns units
+
+    void add(uint32_t tid, const std::string& label, uint64_t used, uint64_t waited, Tracked& t, double secs) {
+        threads_cpu += used;
+        auto [slot, added] = by_label.try_emplace(label, rows.size());
+        if (added) rows.push_back(Row{label});
+        Row& r = rows[slot->second];
+        r.count++;
+        r.cpu += used;
+        r.wait += waited;
+        if (!t.listed || secs < kPeggedMinSecs) return;
+        const double ms = static_cast<double>(used) / 10000.0 / secs;
+        if (ms < kPeggedMs) {
+            t.hot_streak = 0;
+            return;
+        }
+        t.hot_streak++;
+        if (t.hot_streak == 2 || t.hot_streak == 3) pegged.push_back(Pegged{tid, label, ms / 10.0, t.hot_streak});
+    }
+};
+
+#if defined(__linux__)
+
+// Reads every thread's times. False when the list could not be read. A thread first listed now counts from zero: its start is not compared,
+// so a thread id the kernel gave out again between two samples is told by its CPU time going back.
+bool sample_threads(State& s, uint64_t, bool have_prev, double secs, Sample& out) {
+    const std::vector<os::ThreadTimes> now = os::thread_times();
+    if (now.empty()) return false;
+    for (auto& kv : s.threads) kv.second.listed = false;
+    for (const os::ThreadTimes& n : now) {
+        const uint32_t tid = static_cast<uint32_t>(n.tid);
+        Tracked& t = s.threads[tid];
+        t.listed = true;
+        const uint64_t cpu = n.cpu_ns / 100, wait = n.wait_ns / 100;
+        if (cpu < t.cpu) t = Tracked{};
+        if (have_prev) out.add(tid, n.name[0] ? n.name : "tid " + std::to_string(tid), cpu - t.cpu, wait > t.wait ? wait - t.wait : 0, t, secs);
+        t.cpu = cpu;
+        t.wait = wait;
+    }
+    std::erase_if(s.threads, [](const auto& kv) { return !kv.second.listed; });
+    return true;
+}
+
+#else
 
 // Marks the tracked threads that are still in the process and opens the new ones. False when the list could not be read.
 bool list_threads(State& s) {
@@ -91,6 +155,45 @@ bool list_threads(State& s) {
     return true;
 }
 
+// Reads every thread's times. False when the list could not be read.
+bool sample_threads(State& s, uint64_t prev_time, bool have_prev, double secs, Sample& out) {
+    if (!list_threads(s)) return false;
+    std::unordered_map<uint32_t, Name> names;
+    log_each_thread_name(
+        [](uint32_t tid, uint64_t made, const char* name, void* user) {
+            if (name[0]) (*static_cast<std::unordered_map<uint32_t, Name>*>(user))[tid] = Name{made, name};
+        },
+        &names);
+    for (auto it = s.threads.begin(); it != s.threads.end();) {
+        Tracked& t = it->second;
+        uint64_t used = 0;
+        FILETIME created, exited, kernel_t, user_t;
+        if (GetThreadTimes(t.h, &created, &exited, &kernel_t, &user_t)) {
+            const uint64_t cpu = ft64(kernel_t) + ft64(user_t);
+            if (t.fresh) {
+                t.created = ft64(created);
+                t.cpu = (have_prev && t.created >= prev_time) ? 0 : cpu;     // created since the previous sample: all of it is this interval's
+                t.fresh = false;
+            }
+            used = cpu > t.cpu ? cpu - t.cpu : 0;
+            t.cpu = cpu;
+        }
+        if (have_prev) {
+            auto nm = names.find(it->first);
+            out.add(it->first, (nm != names.end() && nm->second.created == t.created) ? nm->second.name : "tid " + std::to_string(it->first), used, 0, t, secs);
+        }
+        if (!t.listed) {             // ended: its last interval is counted above
+            CloseHandle(t.h);
+            it = s.threads.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    return true;
+}
+
+#endif
+
 }  // namespace
 
 void thread_cpu_tick() {
@@ -108,66 +211,12 @@ void thread_cpu_tick() {
     const uint64_t now_time = ft64(ft_now);
     uint64_t proc_cpu = s.proc_cpu;
     if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel_t, &user_t)) proc_cpu = ft64(kernel_t) + ft64(user_t);
-    if (!list_threads(s)) return;
-
-    std::unordered_map<uint32_t, Name> names;
-    log_each_thread_name(
-        [](uint32_t tid, uint64_t made, const char* name, void* user) {
-            if (name[0]) (*static_cast<std::unordered_map<uint32_t, Name>*>(user))[tid] = Name{made, name};
-        },
-        &names);
-
     const bool have_prev = s.at_ticks != 0;
     const double secs = have_prev ? static_cast<double>(now_ticks - s.at_ticks) / static_cast<double>(qpc::freq()) : 0;
-    struct Pegged {
-        uint32_t tid = 0;
-        std::string label;
-        double pct = 0;
-        uint32_t streak = 0;
-    };
-    std::vector<Pegged> pegged;
-    std::unordered_map<std::string, size_t> by_label;
-    std::vector<Row> rows;
-    uint64_t threads_cpu = 0;
-    for (auto it = s.threads.begin(); it != s.threads.end();) {
-        Tracked& t = it->second;
-        uint64_t used = 0;
-        if (GetThreadTimes(t.h, &created, &exited, &kernel_t, &user_t)) {
-            const uint64_t cpu = ft64(kernel_t) + ft64(user_t);
-            if (t.fresh) {
-                t.created = ft64(created);
-                t.cpu = (have_prev && t.created >= s.at_time) ? 0 : cpu;     // created since the previous sample: all of it is this interval's
-                t.fresh = false;
-            }
-            used = cpu > t.cpu ? cpu - t.cpu : 0;
-            t.cpu = cpu;
-        }
-        if (have_prev) {
-            threads_cpu += used;
-            auto nm = names.find(it->first);
-            const std::string label = (nm != names.end() && nm->second.created == t.created) ? nm->second.name : "tid " + std::to_string(it->first);
-            auto [slot, added] = by_label.try_emplace(label, rows.size());
-            if (added) rows.push_back(Row{label, 0, 0});
-            rows[slot->second].count++;
-            rows[slot->second].cpu += used;
-            if (t.listed && secs >= kPeggedMinSecs) {
-                const double ms = static_cast<double>(used) / 10000.0 / secs;
-                if (ms >= kPeggedMs) {
-                    t.hot_streak++;
-                    if (t.hot_streak == 2 || t.hot_streak == 3)
-                        pegged.push_back(Pegged{it->first, label, ms / 10.0, t.hot_streak});
-                } else {
-                    t.hot_streak = 0;
-                }
-            }
-        }
-        if (!t.listed) {             // ended: its last interval is counted above
-            CloseHandle(t.h);
-            it = s.threads.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    Sample sample;
+    if (!sample_threads(s, s.at_time, have_prev, secs, sample)) return;
+    std::vector<Row>& rows = sample.rows;
+    const uint64_t threads_cpu = sample.threads_cpu;
 
     const uint64_t proc_used = proc_cpu > s.proc_cpu ? proc_cpu - s.proc_cpu : 0;
     s.at_ticks = now_ticks;
@@ -190,6 +239,10 @@ void thread_cpu_tick() {
             if (r.count > 1) std::snprintf(cnt, sizeof cnt, " x%u", r.count);
             std::snprintf(b, sizeof b, "%s%.60s%s %.0f (%.1f%%)", shown ? ", " : "; ", r.label.c_str(), cnt, ms_s(r.cpu), ms_s(r.cpu) / 10.0);
             line += b;
+            if (ms_s(r.wait) >= 1.0) {
+                std::snprintf(b, sizeof b, " +%.0f waiting", ms_s(r.wait));
+                line += b;
+            }
             shown++;
         } else {
             more_threads += r.count;
@@ -205,7 +258,7 @@ void thread_cpu_tick() {
     line += b;
     NXLOG_I(kTag, "%s", line.c_str());
 
-    for (const Pegged& p : pegged) {
+    for (const Pegged& p : sample.pegged) {
         const std::string dump = diag_dump_thread(p.tid);
         if (dump.empty()) continue;  // not a registered thread
         NXLOG_W(kTag, "thread %.60s (tid %u) pegged at %.1f%% for %u consecutive intervals (~%.0f s); stack sample:",

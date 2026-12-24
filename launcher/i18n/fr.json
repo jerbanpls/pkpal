@@ -347,6 +347,7 @@
   "build.step_find": "Recherche des shaders",
   "build.step_translate": "Traduction des shaders",
   "build.step_warmup": "Premier lancement en arrière-plan",
+  "build.step_prepare": "Préparation des shaders pour cette carte graphique",
   "build.step_tidy": "Libération d'espace",
   "build.done": "Installation terminée. Vous pouvez jouer.",
   "build.tidied": "De l'espace a été libéré.",

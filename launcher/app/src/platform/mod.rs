@@ -18,12 +18,17 @@ mod system;
 #[cfg(unix)]
 mod unix;
 
-/// `OS_NAME`: for the log. `GAME_EXE`, `RUNTIME_LIB`: file names in the game folder. `PYTHON`, `ZIG`: programs in the tools folder;
+/// `OS_NAME`: for the log. `GAME_EXE`: its name in the game folder. `LINK_LIB`: the file in tools/build/sdk that
+/// pkp_build.py links the game with. `PYTHON`, `ZIG`: programs in the tools folder;
 /// no Zig on macOS, where Apple's compiler builds the game.
-pub use system::{GAME_EXE, HARNESS, HARNESS_HOST, OS_NAME, PYTHON, RUNTIME_LIB, ZIG};
+pub use system::{GAME_EXE, HARNESS, HARNESS_HOST, LINK_LIB, OS_NAME, PYTHON, ZIG};
 
 /// `tools_dir(program_dir: &Path) -> PathBuf` and `default_game_dir(program_dir: &Path) -> PathBuf`; use the ones in `paths`.
 pub use system::{default_game_dir, tools_dir};
+
+/// `beside_game(program_dir: &Path) -> Vec<(PathBuf, &'static str)>`: files and folders of the package the game needs beside it, with
+/// their names there (build/beside.rs).
+pub use system::beside_game;
 
 /// `game_mode() -> bool`: Steam's Game Mode on a handheld. The window fills the screen, is drawn for a pad, and there is no file
 /// window of the system.

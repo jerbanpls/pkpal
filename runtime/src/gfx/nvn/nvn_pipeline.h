@@ -168,6 +168,7 @@ bool compute_prewarm_on();
 void compute_program_set(const TranslatedShader* cs);                               // any thread (nvnProgramSetShaders, through prewarm_program_shaders)
 bool compute_queue_front(const TranslatedShader* cs, const ProgLayout& layout);     // render thread
 bool compute_build_ahead(const TranslatedShader* cs, uint64_t layout_key);          // prewarm worker: false when the layout no longer matches
+bool compute_build_ahead(const TranslatedShader* cs);                                    // the same with the layout the shader has now (compute_prepare). False: not built
 uint64_t compute_layout_key(const ProgLayout& layout);                        // the descriptor shape (stable between runs)
 void compute_note_skipped();                                                  // do_dispatch skipped a dispatch while its pipeline builds
 struct ComputeStats { uint64_t skipped = 0, at_dispatch = 0, prewarmed = 0, background = 0; };
@@ -251,6 +252,8 @@ void set_compile_thread_priority(bool background = true);                       
 using PrepareOptions = nxrt::nvn::ShaderPrepareOptions;
 using PrepareResult = nxrt::nvn::ShaderPrepareResult;
 bool gpl_prepare(const PrepareOptions& o, PrepareResult* r);       // false: nothing could be done (see r->error)
+// The compute shaders of the order file, each into the driver's cache (nvn_compute_prepare.cpp). Adds to r; true: there were some.
+bool compute_prepare(const PrepareOptions& o, PrepareResult* r);
 void module_cache_clear();                                          // destroys every cached shader module and variant (nothing may be creating pipelines)
 
 void pipeline_shutdown();

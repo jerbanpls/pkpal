@@ -252,6 +252,7 @@ TexGpu* tex_gpu(Texture* t) { return tex_or_null(t); }
 VkImageView tex_sampled_view(Texture* t, const ViewRequest& req) {
     TexGpu* g = tex_or_null(t);
     if (!g) return VK_NULL_HANDLE;
+    texture_used(*g);
     const bool is3d = g->type == VK_IMAGE_TYPE_3D;
     const uint32_t total_layers = is3d ? g->base.depth : g->layers;   // 3D images: the slices are the layers of 2D views
     // [gfx] texture_cap: guest levels map to image level - level_skip; a range starting in the dropped levels starts at image level 0

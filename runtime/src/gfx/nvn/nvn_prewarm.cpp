@@ -2,9 +2,9 @@
 // Pipeline prewarm (S10). A graphics pipeline is created the first time a draw needs its combination of shaders and baked state,
 // and on the real GPU that costs from a few to a few hundred milliseconds on the render thread. Two things keep it off the frame:
 //
-//  * Recording. Every key a draw asks for is appended to the key file ([nvn] pipeline_keys, default pipeline_keys.bin), whether it was built,
-//    linked or had to wait for its parts: the hashes of its shaders (the cache's code hashes, stable between runs) and the rest of the key
-//    (formats, blend, topology ...) as plain bytes. The file is in the order the keys were first used, so the ones boot needs come first.
+//  * Recording. Every key a draw asks for goes into the key file ([nvn] pipeline_keys, default pipeline_keys.bin), whether it was built,
+//    linked or had to wait for its parts; the save thread writes it, within two seconds. A record is the hashes
+//    of its shaders (the cache's code hashes, stable between runs) and the rest of the key (formats, blend, topology ...) as plain bytes. The file is in the order the keys were first used, so the ones boot needs come first.
 //  * Prewarming. At start every recorded key is queued in that order. Worker threads build each one whole with the on-disk VkPipelineCache,
 //    from stand-in shaders of the shader cache (ShaderCache::load_stub: the same SPIR-V and reflection the game's own TranslatedShader gets, and the
 //    same shared pipeline layout), so nothing waits for the game to set a program's shaders. The four shader parts of each key are also queued
@@ -83,6 +83,7 @@ std::vector<std::shared_ptr<Job>> g_rec_jobs;                // by index in g_re
 // Programs of one stage each (the game binds a vertex program and a fragment program separately): a record is found by any of its stages.
 std::unordered_multimap<uint64_t, size_t> g_by_any;          // any stage's hash -> index in g_recs
 std::unordered_set<uint64_t> g_digests;                      // recorded keys
+std::vector<Rec> g_unsaved;                                  // recorded, not in the key file yet: the save thread writes them (saver_main)
 std::deque<std::shared_ptr<Job>> g_queue;                    // a job can sit in it twice (moved ahead): the second visit skips it
 std::unordered_map<uint64_t, std::vector<std::shared_ptr<Job>>> g_jobs;   // by digest; a job leaves when a draw takes it or takes it over
 std::vector<BigThread> g_workers;
@@ -193,7 +194,7 @@ void load_file() {
     g_stats.loaded = g_recs.size() + g_cs_recs.size();
 }
 
-void append_record(const Rec& r) {
+void append_records(const std::vector<Rec>& recs) {
     bool fresh = false;
     {
         std::ifstream t(g_path, std::ios::binary | std::ios::ate);
@@ -207,7 +208,18 @@ void append_record(const Rec& r) {
         f.write(reinterpret_cast<const char*>(&size), 4);
         f.write(reinterpret_cast<const char*>(&pad), 4);
     }
-    f.write(reinterpret_cast<const char*>(&r), sizeof r);
+    f.write(reinterpret_cast<const char*>(recs.data()), static_cast<std::streamsize>(recs.size() * sizeof(Rec)));
+}
+
+// Adds the records recorded since the last call to the key file. `lk` holds g_mu, and lets go of it for the file: opening one can take tens of
+// milliseconds on Windows, and a first visit to a town records dozens of keys in one frame. So this never runs on the render thread.
+void write_unsaved(std::unique_lock<std::mutex>& lk) {
+    if (g_unsaved.empty()) return;
+    std::vector<Rec> recs;
+    recs.swap(g_unsaved);
+    lk.unlock();
+    append_records(recs);
+    lk.lock();
 }
 
 // One line per record that could not be built ahead, with its shaders and the reason; the first kMaxFailLines only (a key file from
@@ -352,6 +364,7 @@ void saver_main() {
     while (!g_stop) {
         g_cv.wait_for(lk, std::chrono::seconds(2), [] { return g_stop; });
         if (g_stop) break;
+        write_unsaved(lk);
         const uint64_t sig = g_stats.recorded + g_stats.queued * 3 + g_stats.built * 5 + g_stats.taken * 7 + g_stats.waited * 11 + g_stats.claimed * 13 +
                              g_stats.linked_meanwhile * 17 + g_stats.promoted * 19 + (g_stats.failed + g_stats.no_shader) * 23;
         if (sig != logged) {                       // the process may end without a shutdown: say what the prewarm did while it runs
@@ -374,6 +387,7 @@ void saver_main() {
             lk.lock();
         }
     }
+    write_unsaved(lk);
 }
 
 }  // namespace
@@ -445,7 +459,7 @@ void prewarm_record(const GraphicsKey& key) {
     g_recs.push_back(r);
     g_rec_jobs.push_back(nullptr);                              // built or linked at its draw this session
     ++g_stats.recorded;
-    append_record(r);
+    g_unsaved.push_back(r);
 }
 
 void prewarm_record_compute(const TranslatedShader* cs, uint64_t layout_key) {
@@ -462,7 +476,7 @@ void prewarm_record_compute(const TranslatedShader* cs, uint64_t layout_key) {
     if (g_recs.size() + g_cs_recs.size() >= kMaxRecords || !g_digests.insert(digest_of(r.h, r.rest)).second) return;
     g_cs_recs.push_back(r);
     ++g_stats.recorded;
-    append_record(r);
+    g_unsaved.push_back(r);
 }
 
 size_t prewarm_program(const TranslatedShader* const stages[6]) {

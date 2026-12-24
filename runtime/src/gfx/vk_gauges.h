@@ -30,6 +30,11 @@ nxrt::GaugeCounter& vk_gauge_memory_allocs();           // vk.memory_allocs     
 nxrt::GaugeCounter& vk_gauge_memory_bytes();            // vk.memory_bytes      bytes of those allocations
 
 namespace gfx {
+enum class MemoryKind : uint8_t;   // nxrt/gfx.h
+}
+nxrt::GaugeCounter& vk_gauge_kind_bytes(gfx::MemoryKind kind);   // vk.bytes.*   bytes of the images and buffers above, by what they are for
+
+namespace gfx {
 // Memory guard discount (vk_device.cpp). The heap whose usage the guard subtracts from the process commit: the largest device-local heap of a
 // discrete GPU; on other GPUs only a device-local heap that no host-visible memory type uses. -1: subtract nothing.
 int vk_guard_discount_heap(const VkPhysicalDeviceMemoryProperties& mp, VkPhysicalDeviceType type);

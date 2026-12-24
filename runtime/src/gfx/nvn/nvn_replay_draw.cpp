@@ -2,7 +2,11 @@
 // Draws of the replay: pipeline keys, dynamic state and its shadow, begin_draw, primitive conversion, direct, indirect and feedback draws.
 #include "nvn_replay_internal.h"
 
+#include <algorithm>
 #include <bit>
+#include <map>
+#include <string>
+#include <vector>
 
 #include "nxrt/game.h"
 #include "nxrt/game_render.h"
@@ -332,6 +336,18 @@ static void set_dynamic_state(uint32_t dirty, VkPrimitiveTopology topo, bool ind
     }
 }
 
+// [gfx] coarse_shading (off by default): one run of the fragment shader for 2x2 pixels in the passes that draw into one colour target smaller
+// than the shown picture (light, transparent things, effects); edges and depth stay per pixel. The scene's own pass gains nothing from it
+// (Mali-G615), and text and buttons are drawn at the picture's size, so they stay sharp.
+static void set_shading_rate() {
+    if (!device().features().fragment_shading_rate) return;
+    const uint32_t coarse = P.ncolor == 1 && static_cast<int>(P.extent.width) < gfx::tuning().present_src_w.load(std::memory_order_relaxed) ? 1 : 0;
+    if (!g_cmd.dsh.coarse.changed(coarse)) return;
+    const VkExtent2D rate = {1 + coarse, 1 + coarse};
+    const VkFragmentShadingRateCombinerOpKHR keep[2] = {VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR};
+    vkCmdSetFragmentShadingRateKHR(F->cb, &rate, keep);
+}
+
 // Evaluation-only programs (NVN tessellates with the fixed SetInner/OuterTessellationLevels): a generated pass-through control shader
 // (nvn_tess_gen.h), one per (vertex shader, evaluation shader, patch size). It copies each per-vertex input of the evaluation shader from the
 // vertex shader output at the same location (zero where the vertex shader writes none) and gl_Position, zeroes the per-patch inputs, and reads
@@ -428,6 +444,16 @@ static bool shadow_half_on() {
     static const bool on = shadow_halves() && nxrt::config_get_bool("gfx", "shadow_half", host_is_phone());
     return on;
 }
+// [gfx] shadow_casters (all, near, none; not bit-exact): which halves of the shadow map are drawn. The map is still cleared, so the ground of a
+// half that is left out is lit. For a slow phone: the casters are close to half of a frame's vertices outside.
+enum class ShadowCasters { All, Near, None };
+static ShadowCasters shadow_casters() {
+    static const ShadowCasters v = [] {
+        const std::string s = nxrt::config_get_str("gfx", "shadow_casters", "all");
+        return s == "none" ? ShadowCasters::None : s == "near" ? ShadowCasters::Near : ShadowCasters::All;
+    }();
+    return v;
+}
 static bool shadow_target() {
     const Texture* d = S.depth_tex.get();
     return d && S.ncolor == 0 && d->fmt && d->fmt->aspect != kAspectColor && d->b.width == d->b.height && d->b.width >= 256 && (d->b.width & (d->b.width - 1)) == 0;
@@ -462,9 +488,11 @@ static bool shadow_half_skip_draw() {
         }
         return false;
     }
+    if (shadow_casters() == ShadowCasters::None) return true;
     shadow_half_frame();
     const float h = static_cast<float>(S.depth_tex->b.height);
     if ((S.vp[0][1] >= h * 0.5f) != shadow_halves()->far_bottom) return false;   // a draw into the near half
+    if (shadow_casters() == ShadowCasters::Near) return true;   // no signature: the frame then never keeps the far half, it is cleared
     uint64_t x = 0xcbf29ce484222325ull;   // this draw's look; summed into the frame's signature, so the draw order does not count
     auto mix = [&x](uint64_t v) { x = (x ^ v) * 0x100000001b3ull; };
     mix(reinterpret_cast<uintptr_t>(S.stage[kVertex]));
@@ -501,7 +529,7 @@ static bool begin_draw(int mode, bool indexed, int index_type, VkPrimitiveTopolo
     if (!S.render_enable) return false;
     if (key_check_on()) key_check_draw(counters().presents.load(std::memory_order_relaxed));
     if (g_trace_hooks && trace_skip_draw()) return false;
-    if (shadow_half_skip_draw()) return false;   // [gfx] shadow_half (not bit-exact, on by default on a phone)
+    if (shadow_half_skip_draw()) return false;   // [gfx] shadow_half (not bit-exact, on by default on a phone), shadow_casters
     // Tessellation: Vulkan runs it only with both shaders and a patch list. NVN also allows an evaluation shader alone (fixed levels from
     // SetInner/OuterTessellationLevels): those draws get a generated pass-through control shader (passthrough_tcs_for).
     if (S.stage[kTessCtl] || S.stage[kTessEval] || mode == NVN_DRAW_PRIMITIVE_PATCHES) {
@@ -640,7 +668,7 @@ static bool begin_draw(int mode, bool indexed, int index_type, VkPrimitiveTopolo
             note_unsupported("transform feedback into an address outside every pool");
         }
     }
-    { RpScope rp_(kRpDyn); set_dynamic_state(g_cmd.dirty, topo, indexed, index_type); }
+    { RpScope rp_(kRpDyn); set_dynamic_state(g_cmd.dirty, topo, indexed, index_type); set_shading_rate(); }
     if (g_cmd.dirty & (kDesc | kUniform)) {
         RpScope rp_(kRpSets);
         // the epoch again: a pass that ended or began since moved it
@@ -821,6 +849,37 @@ static void note_draw(uint32_t a, uint32_t b, uint32_t c, bool indirect) {
                  S.stage[kFragment] ? &S.stage[kFragment]->hash : nullptr, a, b, c, indirect);
 }
 
+// [prof] pass sample: what the sampled frame's vertices are. Per vertex shader and kind of pass the draws, instances and vertices of the
+// frame the pass profiler stamps, the largest first, logged by the first draw after it. Direct draws only.
+static void draw_census(uint32_t count, uint32_t instances) {
+    struct Row { uint32_t draws = 0, inst = 0, inst_max = 0; uint64_t verts = 0; uint32_t small = 0; };
+    static std::map<std::string, Row> rows;
+    if (!gpass_on()) {
+        if (rows.empty()) return;
+        std::vector<std::pair<std::string, Row>> v(rows.begin(), rows.end());
+        rows.clear();
+        std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second.verts > b.second.verts; });
+        std::string s;
+        for (size_t i = 0; i < v.size() && i < 24; ++i) {
+            char b[176];
+            const Row& r = v[i].second;
+            std::snprintf(b, sizeof b, "%s%s %lluk vertices in %u draws (%u under 100), %u instances (at most %u)", i ? "; " : "", v[i].first.c_str(),
+                          static_cast<unsigned long long>(r.verts / 1000), r.draws, r.small, r.inst, r.inst_max);
+            s += b;
+        }
+        NXLOG_I("perf", "GPU draw census (%zu kinds): %s", v.size(), s.c_str());
+        return;
+    }
+    char k[64];
+    std::snprintf(k, sizeof k, "vs %.8s %ux%u c%u", S.stage[kVertex] ? S.stage[kVertex]->hash.c_str() : "?", P.extent.width, P.extent.height, P.ncolor);
+    Row& r = rows[k];
+    r.draws++;
+    r.inst += instances;
+    r.inst_max = std::max(r.inst_max, instances);
+    r.verts += static_cast<uint64_t>(count) * instances;
+    if (count < 100) r.small++;
+}
+
 void do_draw_arrays(const P_DrawArrays& p) {
     count_primitives(p.mode, p.count, p.instance_count);
     g_sets.draw_base_instance = p.base_instance;
@@ -828,6 +887,7 @@ void do_draw_arrays(const P_DrawArrays& p) {
     if (!begin_draw(static_cast<int>(p.mode), false, 0, &topo)) { counters().draws_skipped.fetch_add(1); return; }
     const PrimConversion conv = prim_conversion(static_cast<int>(p.mode));
     note_draw(p.count, std::max<uint32_t>(1, p.instance_count), 0, false);
+    draw_census(p.count, std::max<uint32_t>(1, p.instance_count));
     if (conv == PrimConversion::None) {
         TRACE("    vertices %u instances %u first %u", p.count, p.instance_count, p.first);
         vkCmdDraw(F->cb, p.count, std::max<uint32_t>(1, p.instance_count), p.first, p.base_instance);
@@ -856,6 +916,7 @@ void do_draw_elements(const P_DrawElements& p) {
     const PrimConversion conv = prim_conversion(static_cast<int>(p.mode));
     const uint8_t* src = host_ptr(p.index_address);
     note_draw(p.count, std::max<uint32_t>(1, p.instance_count), 0, false);
+    draw_census(p.count, std::max<uint32_t>(1, p.instance_count));
     if (conv != PrimConversion::None || isz == 1) {
         // widen to 32 bit and/or convert the primitive
         const uint64_t m = bind_prim_indices(conv, p.count, [src, isz](uint32_t i) { return read_index(src, isz, i); });
