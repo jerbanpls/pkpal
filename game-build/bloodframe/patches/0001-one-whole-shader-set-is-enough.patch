@@ -1,0 +1,30 @@
+LSFG 3.1 started only with the DXBC set in the dll, also when a SPIR-V set, which it prefers, was whole.
+
+--- a/src/extract/extract.cpp
++++ b/src/extract/extract.cpp
+@@ -133,11 +133,20 @@
+ 
+ void Extract::extractShaders() {
+     loadDll([] {
+-        for (const auto& [name, idx] : nameIdxTable)
+-            if (shaders().find(idx) == shaders().end())
+-                throw std::runtime_error(
+-                    "Shader not found: " + name
+-                    + ".\n- Is Lossless Scaling up to date?");
++        // one whole set is enough: the DXBC, or its half (+49) or full (+98) precision SPIR-V (bb_spirv.cpp)
++        std::string missing;
++        for (const uint32_t offset : {0u, 49u, 98u}) {
++            const auto gone = std::find_if(nameIdxTable.begin(), nameIdxTable.end(), [&](const auto& entry) {
++                return shaders().find(entry.second + offset) == shaders().end();
++            });
++            if (gone == nameIdxTable.end())
++                return;
++            if (missing.empty())
++                missing = gone->first;
++        }
++        throw std::runtime_error(
++            "Shader not found: " + missing
++            + ".\n- Is Lossless Scaling up to date?");
+     });
+ }
+ 

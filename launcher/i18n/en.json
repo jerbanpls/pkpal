@@ -221,6 +221,7 @@
   "settings.auto": "Automatic",
   "settings.no_limit": "No limit",
   "settings.vsync": "VSync",
+  "settings.shader_note": "Show the \"Preparing shaders\" message in the game",
   "settings.upscaler": "Upscaler",
   "settings.off": "Off",
   "settings.nearest": "Sharp pixels",

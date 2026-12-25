@@ -61,8 +61,7 @@ std::string describe() {
         scene = "scene " + std::to_string(res_scene >> 16) + "x" + std::to_string(res_scene & 0xffff) + " -> " + std::to_string(res_out >> 16) + "x" +
                 std::to_string(res_out & 0xffff);
     else scene = "scene scale " + std::to_string(extras::upscale_scene_scale()) + "%";
-    const float shadow_made = tu.shadow_map_scale.load(std::memory_order_relaxed);
-    const float shadow = shadow_made > 0.0f ? shadow_made : tu.shadow_scale.load(std::memory_order_relaxed);
+    const float shadow = gfx::shadow_map_scale();
     std::string cap = d.fps_cap == 0 ? "unlimited" : d.fps_cap < 0 ? "auto (refresh rate)" : std::to_string(d.fps_cap);
     char b[768];
     std::snprintf(b, sizeof b,

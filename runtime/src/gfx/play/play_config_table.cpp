@@ -19,6 +19,7 @@ using namespace cfg;
 constexpr const char* kHdrModeWords[] = {"off", "auto", "on", "native"};
 constexpr const char* kHdrFormatWords[] = {"auto", "hdr10", "scrgb"};
 constexpr const char* kFrameGenerationWords[] = {"off", "2x", "3x"};
+constexpr const char* kFrameGenerationModelWords[] = {"auto", "lsfg4", "lsfg3"};
 constexpr const char* kUpscaleWords[] = {"off", "fsr1", "fsr3", "dlss", "xess", "nis", "dlaa", "nearest", "sgsr2"};
 constexpr const char* kUpscaleQualityWords[] = {"native", "quality", "balanced", "performance", "ultra_performance", "custom"};
 constexpr const char* kShadowWords[] = {"default", "high", "very_high", "ultra", "extreme"};   // [display] shadow_quality, indexed by gfx::ShadowQuality
@@ -268,7 +269,7 @@ const SettingDef kTable[] = {
     {ROW("pad", "invert_y", Bool), FLAG(pad.invert_y),
      .doc = "1: the right stick's up looks down, in play only. Adds to the game's own invert option."},
     {ROW("pad", "look_sens", Real), REAL(pad.look_sens), .lo = 0.25, .hi = 3.0, .ranged = true,
-     .doc = "Multiplies the right stick's deflection in play."},
+     .doc = "How fast the right stick turns the camera in play: 2 is twice the game's own speed."},
     {ROW("pad", "trigger_threshold", Real), REAL(pad.trigger_threshold), .lo = 0.05, .hi = 1.0, .ranged = true,
      .doc = "Analog trigger travel that counts as ZL / ZR pressed."},
     {ROW("pad", "stick_max", Real), REAL(pad.stick_max), .lo = 0.5, .hi = 1.0, .ranged = true,
@@ -337,6 +338,8 @@ const SettingDef kTable[] = {
      .doc = "No full barrier after passes that only wrote their attachments. Next start."},
     {ROW("display", "shader_prewarm", Bool), FLAG(display.shader_prewarm), .nxrt_key = "nvn.prewarm",
      .doc = "Build the pipelines recorded by earlier runs ahead of the draws. Next start."},
+    {ROW("display", "shader_note", Bool), FLAG(display.shader_note), .nxrt_key = "nvn.compile_note",
+     .doc = "The \"Preparing shaders\" message at the bottom of the screen while shaders are being built. Live."},
     {ROW("display", "uniform_snapshot", Choice), TEXT(display.uniform_snapshot), .words = kUniformSnapshotWords, .nxrt_key = "nvn.uniform_snapshot",
      .doc = "Shader constants read from video memory: auto (discrete GPUs with under 7 GiB of video memory or without resizable BAR), on or off. Next start."},
     {ROW("display", "shadow_half", Choice), TEXT(display.shadow_half), .words = kShadowHalfWords, .nxrt_key = "gfx.shadow_half",
@@ -369,7 +372,14 @@ const SettingDef kTable[] = {
     {ROW("upscale", "aa", Choice), ENUM(extras.upscale.aa, extras::AaMode), .words = kAaWords, .nxrt_key = "upscale.aa",
      .doc = "Anti-aliasing of the 3D scene: SMAA on the HDR scene before the tone map (the HUD and the menus are not filtered)."},
     {ROW("upscale", "frame_generation", Custom), CUSTOM(read_frame_generation, write_frame_generation), .words = kFrameGenerationWords, .syntax = "choice",
-     .doc = "NVIDIA DLSS Frame Generation with DLSS or DLAA (restart). 3x falls back to 2x on GPUs without multi-frame support."},
+     .doc = "Frames made between the game's own (restart). PC: NVIDIA DLSS Frame Generation with DLSS or DLAA; 3x falls back to 2x on GPUs without multi-frame support. Android: the Lossless Scaling models in the file of lossless_dll."},
+    {ROW("upscale", "frame_generation_model", Choice), .get = [](const Settings& s) { return s.extras.upscale.frame_generation_model; },
+     .set = [](Settings& s, int i) { s.extras.upscale.frame_generation_model = i; }, .words = kFrameGenerationModelWords,
+     .doc = "Android: LSFG 4.0 or LSFG 3.1; auto takes 4.0 where the file has it. The other one is used when the chosen one is missing or does not start (restart)."},
+    {ROW("upscale", "frame_generation_flow", Int), WHOLE(extras.upscale.frame_generation_flow), .lo = 25, .hi = 100, .nxrt_key = "upscale.frame_generation_flow",
+     .doc = "Android: percent of the picture's size the motion between two frames is searched at; lower costs less GPU time (restart)."},
+    {ROW("upscale", "lossless_dll", Text), TEXT(extras.upscale.lossless_dll), .nxrt_key = "upscale.lossless_dll",
+     .doc = "Android: path of the Lossless.dll of your own copy of Lossless Scaling, set by the app's settings (empty: no frames are generated)."},
     {ROW("upscale", "quality", Choice), ENUM(extras.upscale.quality, extras::UpscaleQuality), .words = kUpscaleQualityWords,
      .nxrt_key = "upscale.quality", .doc = "The temporal modes' render scale preset."},
     {ROW("upscale", "sharpness", Real), REAL(extras.upscale.sharpness), .lo = 0.0, .hi = 1.0, .ranged = true, .exact = true,
@@ -410,7 +420,7 @@ const SettingDef kTable[] = {
      .doc = "The keyboard key that shows and hides the counter (never reaches the game)."},
     {ROW("fps", "corner", Custom), CUSTOM(read_corner, write_corner), .word_fn = corner_words, .syntax = "choice", .doc = "Where the counter sits."},
     {ROW("fps", "detail", Int), WHOLE(fps.detail), .lo = 0, .hi = 2,
-     .doc = "0 frame rate, 1 also the frame time, 2 also the 1% low and the worst frame."},
+     .doc = "0 frame rate, 1 also the frame time, 2 also the 1% low, the worst frame and the input lag."},
     {ROW("fps", "in_screenshots", Bool), FLAG(fps.in_screenshots), .doc = "Draw the counter into screenshots too."},
 
     {ROW("quit", "pad", Custom), CUSTOM(read_quit_pad, write_quit_pad), .syntax = "pad_combo",

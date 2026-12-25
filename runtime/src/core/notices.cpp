@@ -71,20 +71,28 @@ std::shared_ptr<const Image> make_image(const uint8_t* rgba, int w, int h) {
     return img;
 }
 
-}  // namespace
-
-void post(const std::string& source, const std::string& text, double seconds, const uint8_t* rgba, int w, int h) {
-    std::shared_ptr<const Image> img = make_image(rgba, w, h);   // outside the lock: the overlay reads the list every frame
+// The notice replaces its source's earlier one; one with nothing to show only takes that away.
+void put(Notice n, double seconds) {
     List& l = list();
     std::lock_guard<std::mutex> lk(l.mu);
-    std::erase_if(l.items, [&](const Entry& e) { return e.n.source == source; });
-    if ((text.empty() && !img) || !(seconds > 0)) {
+    std::erase_if(l.items, [&](const Entry& e) { return e.n.source == n.source; });
+    if ((n.text.empty() && !n.image) || !(seconds > 0)) {
         l.any.store(!l.items.empty(), std::memory_order_relaxed);
         return;
     }
-    l.items.push_back(Entry{Notice{source, text, std::move(img)}, std::min(seconds, 60.0), -1});
+    l.items.push_back(Entry{std::move(n), std::min(seconds, 60.0), -1});
     if (l.items.size() > kMaxShown) l.items.erase(l.items.begin());
     l.any.store(true, std::memory_order_relaxed);
+}
+
+}  // namespace
+
+void post(const std::string& source, const std::string& text, double seconds, const uint8_t* rgba, int w, int h) {
+    put(Notice{source, text, {}, make_image(rgba, w, h)}, seconds);   // the picture is made outside the lock: the overlay reads the list every frame
+}
+
+void post_foreign(const std::string& source, const std::string& text, const std::string& plain, double seconds) {
+    put(Notice{source, text, plain, nullptr}, seconds);
 }
 
 std::vector<Notice> shown(double now_s) {

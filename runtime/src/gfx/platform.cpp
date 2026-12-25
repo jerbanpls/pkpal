@@ -450,7 +450,7 @@ void translate(const SDL_Event& ev) {
             e.u.motion.dy = ev.motion.yrel;
             e.u.motion.x = ev.motion.x * d;
             e.u.motion.y = ev.motion.y * d;
-            if (rel) input::mouse_delta_add(ev.motion.xrel, ev.motion.yrel);
+            if (rel && (ev.motion.which != SDL_TOUCH_MOUSEID || input::mouse_touch_aim())) input::mouse_delta_add(ev.motion.xrel, ev.motion.yrel);
             input::queue_push(e);
             break;
         }
@@ -1023,7 +1023,7 @@ int display_count() { return static_cast<int>(display_ids().size()); }
 
 bool display_name(int number, char* out, int cap) {
     if (!out || cap <= 0) return false;
-    out[0] = ' ';
+    out[0] = '\0';
     const std::vector<SDL_DisplayID> ids = display_ids();
     if (number < 1 || number > static_cast<int>(ids.size())) return false;
     const SDL_DisplayID id = ids[static_cast<size_t>(number - 1)];
@@ -1083,6 +1083,8 @@ void set_text_input(bool on) {
     if (!g_window || SDL_TextInputActive(g_window) == on) return;
     if (!(on ? SDL_StartTextInput(g_window) : SDL_StopTextInput(g_window))) NXLOG_W(kTag, "set_text_input(%d) failed: %s", on ? 1 : 0, SDL_GetError());
 }
+
+bool screen_keyboard_shown() { return g_window && SDL_HasScreenKeyboardSupport() && SDL_ScreenKeyboardShown(g_window); }
 
 bool relative_mouse_is_raw() {
     const char* v = SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE);
@@ -1212,19 +1214,12 @@ void vibrator_thread(SDL_Haptic* h) {
 }  // namespace
 #endif
 
-void haptic(int strength) {
+void haptic(int strength, float scale) {
     constexpr uint32_t kMs[2] = {12, 25};      // strength 1, 2
     constexpr float kLevel[2] = {0.5f, 0.8f};  // amplitude 0..1 (SDL's Android back end: VibrationEffect amplitude * 255)
     const int k = std::clamp(strength, 1, 2) - 1;
-#if defined(__ANDROID__)
-    // the app's "Vibrate on press" switch: GameActivity sets NXRT_ANDROID_HAPTICS at start and again on resume, before SDL resumes this
-    // thread (never written while it runs), "0" when the switch is off
-    if (const char* on = std::getenv("NXRT_ANDROID_HAPTICS"); on && on[0] == '0') {
-        NXLOG_D(kTag, "haptic %d: off (the app's Vibrate on press switch)", k + 1);
-        return;
-    }
-#endif
-    NXLOG_D(kTag, "haptic %d (%u ms)", k + 1, static_cast<unsigned>(kMs[k]));
+    const float level = std::clamp(kLevel[k] * (scale > 0.f ? scale : 1.f), 0.1f, 1.f);
+    NXLOG_D(kTag, "haptic %d (%u ms, level %.2f)", k + 1, static_cast<unsigned>(kMs[k]), static_cast<double>(level));
 #if defined(__ANDROID__)
     std::lock_guard<std::mutex> lk(g_vib.m);
     if (!g_vib.opened) {
@@ -1234,7 +1229,7 @@ void haptic(int strength) {
     }
     if (!g_vib.haptic) return;
     g_vib.ms = kMs[k];   // a request not played yet is replaced: only the latest press is felt
-    g_vib.level = kLevel[k];
+    g_vib.level = level;
     g_vib.cv.notify_one();
 #endif
 }

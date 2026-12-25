@@ -2,6 +2,53 @@
 
 Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/recompia-changelog.md](https://github.com/jerbanpls/pkpal/blob/main/docs/recompia-changelog.md).
 
+## PKPal 1.0.0-pre4
+
+This update shows the game's movies on every system and makes playing with your fingers much better.
+
+**You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
+
+**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more.
+
+### Android
+- Added: The game's movies are shown.
+- Added: **Edit layout** for the round buttons of the full touch screen mode. Move and resize each one. Wide, normal and upright screens each keep their own layout.
+- Added: Names under those buttons, and a short vibration when you press them. You can switch both off.
+- Added: Frame generation, off by default. It shows extra frames between the game's own, so movement looks smoother. It needs the **Lossless.dll** file from your own copy of Lossless Scaling; PKPal does not contain it. Choose the file in **Settings**. It works only while you play and not with HDR, and it uses more battery.
+- Improved: In the full touch screen mode, the walking stick stays where your thumb lands, running no longer stops when your thumb wobbles, and the camera follows your finger.
+- Improved: Lists in the game's menus follow your finger and roll on after a swipe.
+- Improved: The message about a hot phone now says how far the phone has slowed itself down.
+- Fixed: The number on an item could float away from it while you moved items in the bag.
+- Fixed: Round buttons could cover each other on some screen shapes.
+- Fixed: The phone's keyboard could cover the text you typed, for example in the crafting search.
+- Fixed: A button could jump if you moved it with two fingers in **Edit layout**.
+- Fixed: On phones with a PowerVR graphics chip, the picture could flicker and freeze.
+
+### Windows
+- Fixed: The first click on **Play** after a game could do nothing.
+
+### Linux and Mac
+- Added: The game's movies are shown.
+- Fixed: On some AMD handhelds with Linux, FSR 3 filled the picture with coloured noise.
+
+### All systems
+- Fixed: After a message closed, the camera sometimes did not turn with the mouse or your finger until you opened and closed a menu.
+- Fixed: **Hold to Sort** in the bag did not work with a finger. Hold it to sort. With **Sort button in the bag and containers** switched on, a tap or a click is enough.
+- Fixed: Towns could stop loading at very high picture sizes, such as 4K, on graphics cards with 8 GB or more.
+- Fixed: PKPal's messages could disappear when the screen switched between HDR and normal colours.
+- Improved: Error messages from the game now appear on the screen.
+- Improved: A **Look sensitivity** above 1 now turns the camera faster. If you had it above 1 before, you may want to lower it.
+- Added: You can switch off the "Preparing shaders" message, in the game under **Settings > Graphics** or in PKPal's settings.
+- Added: The frame rate counter can show the input lag. Set its detail to **Full**. Not every graphics driver can measure it.
+
+### Known issues
+- When the game runs slowly, it can miss a very quick button tap. Hold the button a little longer.
+- Phones with 8 GB of memory run the game slowly, most of all in busy towns.
+- On slower PCs and phones, the first picture can take up to a minute after you press **Play**.
+- The small map in the pause menu can stay white if you open the menu right after loading. Wait a few seconds first.
+
+Found something else? Tell us on [GitHub](https://github.com/jerbanpls/pkpal/issues) and add the file from **Save logs for a bug report**.
+
 ## PKPal 1.0.0-pre3
 
 This update makes PKPal safer for your saves on Android, keeps your PC usable during Set up, and fixes the launcher on small Windows screens.

@@ -2,7 +2,9 @@
 // Game layer, play mode: the Joy-Con 2 mouse mode key and the gate of the game's own mouse mode (pkp_play.h play_frame; split out of
 // pkp_play.cpp).
 #include "input/pkp_play_internal.h"
+#include "input/pkp_aim.h"
 #include "input/pkp_play.h"
+#include "ui/pkp_screens.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -105,9 +107,10 @@ void mouse_mode_set(State& s, bool want, const char* why) {
     mouse_mode_log(s, why);
 }
 
-void play_frame(bool in_game, double, play::GameFrame*) {
+void play_frame(bool in_game, double, play::GameFrame* out) {
     State& s = st();
     if (!s.host) return;
+    if (out) out->world = aim::player_live() && !screens::menu_up(s.base);
     const uint64_t n = s.host->action_activations(play::Act::MouseMode);
     const bool pressed = n != s.mm_seen;
     s.mm_seen = n;

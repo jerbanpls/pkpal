@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The game's layer over its picture (nxrt/overlay_canvas.h): the canvas over ImGui's background draw list, clipped to the picture rectangle,
 // so the menu and the prompts drawn in the same frame stay on top of it.
+#include <cfloat>
 #include <imgui_internal.h>   // RegisterUserTexture, UnregisterUserTexture
 
 #include "overlay_impl.h"
@@ -41,8 +42,16 @@ public:
             dl_->AddImage(t->GetTexRef(), ImVec2(x_ + x0, y_ + y0), ImVec2(x_ + x1, y_ + y1), ImVec2(u0, v0), ImVec2(u1, v1), im_color(tint));
     }
     float px_per_mm() const override { return px_mm_; }
-    void text(float x, float y, uint32_t rgba, const char* s) override { dl_->AddText(ImVec2(x_ + x, y_ + y), im_color(rgba), s); }
-    float text_width(const char* s) const override { return ImGui::CalcTextSize(s).x; }
+    void text(float x, float y, uint32_t rgba, const char* s, float size) override {
+        dl_->AddText(ImGui::GetFont(), size > 0.f ? size : ImGui::GetFontSize(), ImVec2(x_ + x, y_ + y), im_color(rgba), s);
+    }
+    float text_width(const char* s, float size) const override {
+        return ImGui::GetFont()->CalcTextSizeA(size > 0.f ? size : ImGui::GetFontSize(), FLT_MAX, 0.f, s).x;
+    }
+    void convex(const float (*points)[2], int n, uint32_t rgba) override {
+        for (int i = 0; i < n; ++i) dl_->PathLineTo(ImVec2(x_ + points[i][0], y_ + points[i][1]));
+        dl_->PathFillConvex(im_color(rgba));
+    }
 
 private:
     TexFn tex_;

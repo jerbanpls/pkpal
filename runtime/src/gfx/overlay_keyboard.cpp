@@ -256,6 +256,7 @@ void Overlay::Impl::draw_keyboard(double now_s) {
     if (fired(1, kKbDirBits[1])) kb_row = (kb_row + 1) % nrows;
     if (fired(2, kKbDirBits[2])) move_h(-1);
     if (fired(3, kKbDirBits[3])) move_h(1);
+    if (kb_system.load(std::memory_order_relaxed)) kb_row = nrows - 1;   // the only row drawn beside the system's keyboard
     const int sel = kb_key_at(rows[kb_row], kb_unit, nullptr);
     if (fresh & hid::btn(hid::kBtnA)) closed = kb_press(rows[kb_row][sel]);
     if (!closed && fired(4, hid::btn(hid::kBtnB))) kb_backspace();
@@ -275,8 +276,9 @@ void Overlay::Impl::draw_keyboard(double now_s) {
     const float k = ui_scale > 0.f ? ui_scale : 1.f;
     const float w = std::max(320.f, std::min(760.f * k, disp.x - 32.f * k));
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), disp, IM_COL32(0, 0, 0, 110));
-    // centred; at the top when Steam's keyboard comes up from the bottom of the screen
-    if (kb_steam_want) ImGui::SetNextWindowPos(ImVec2(disp.x * 0.5f, std::round(disp.y * 0.04f)), ImGuiCond_Always, ImVec2(0.5f, 0.f));
+    // centred; at the top when Steam's or the system's keyboard comes up from the bottom of the screen
+    const bool system_keys = kb_system.load(std::memory_order_relaxed);
+    if (kb_steam_want || system_keys) ImGui::SetNextWindowPos(ImVec2(disp.x * 0.5f, std::round(disp.y * 0.04f)), ImGuiCond_Always, ImVec2(0.5f, 0.f));
     else ImGui::SetNextWindowPos(ImVec2(disp.x * 0.5f, disp.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
     const std::string title = (kb_req.title.empty() ? std::string("Keyboard") : kb_req.title) + "###nxrt_swkbd";
@@ -339,7 +341,8 @@ void Overlay::Impl::draw_keyboard(double now_s) {
         const float kh = std::round(ImGui::GetFontSize() * 2.3f);
         const bool ok_allowed = kb_text.size() >= kb_req.min_len;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-        for (int r = 0; r < nrows && !closed && kb_keys; ++r) {
+        // beside the system's keyboard only the last row: Cancel and OK
+        for (int r = system_keys ? nrows - 1 : 0; r < nrows && !closed && kb_keys; ++r) {
             int x = 0;
             for (int i = 0; i < static_cast<int>(rows[r].size()) && !closed; ++i) {
                 const KbKey& key = rows[r][i];
@@ -381,7 +384,7 @@ void Overlay::Impl::draw_keyboard(double now_s) {
             ImGui::PushTextWrapPos(0.f);
             if (!kb_keys) {
                 ImGui::TextDisabled("Type on Steam's keyboard, Enter to confirm. Steam + X brings it back; any button shows the on-screen keys.");
-            } else {
+            } else if (!system_keys) {
                 ImGui::TextDisabled("Pad: %s type, %s delete, %s space, %s shift, L/R move, + OK, - cancel", lab ? "A" : "A (right)",
                                     lab ? "B" : "B (bottom)", lab ? "Y" : "Y (left)", lab ? "X" : "X (top)");
                 ImGui::TextDisabled("Keyboard: type, Enter OK, Esc cancel, Ctrl+V paste");
@@ -395,6 +398,11 @@ void Overlay::Impl::draw_keyboard(double now_s) {
 }
 
 bool Overlay::keyboard_open() const { return impl_->kb_poll(); }
+
+void Overlay::set_system_keyboard(bool shown) {
+    if (impl_->kb_system.exchange(shown, std::memory_order_relaxed) != shown)
+        NXLOG_I(kTag, "on-screen keyboard: the system's keyboard is %s", shown ? "up, the text field moves to the top" : "gone");
+}
 bool Overlay::blocks_game() const { return impl_->visible || impl_->quit_open || impl_->kb_poll(); }
 void Overlay::set_keyboard_abxy(bool by_label) { impl_->kb_by_label.store(by_label, std::memory_order_relaxed); }
 

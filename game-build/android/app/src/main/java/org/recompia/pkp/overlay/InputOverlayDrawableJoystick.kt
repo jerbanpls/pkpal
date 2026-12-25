@@ -195,12 +195,9 @@ class InputOverlayDrawableJoystick(
         trackId = -1
     }
 
-    fun onConfigureTouch(event: MotionEvent): Boolean {
-        val pointerIndex = event.actionIndex
-        val fingerPositionX = event.getX(pointerIndex).toInt()
-        val fingerPositionY = event.getY(pointerIndex).toInt()
-
-        when (event.action) {
+    /** Edit layout: [action] (down or move) of the finger that drags this control, at its place on the screen. */
+    fun onConfigureTouch(action: Int, fingerPositionX: Int, fingerPositionY: Int): Boolean {
+        when (action) {
             MotionEvent.ACTION_DOWN -> {
                 previousTouchX = fingerPositionX
                 previousTouchY = fingerPositionY

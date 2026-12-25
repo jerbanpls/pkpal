@@ -131,10 +131,13 @@ struct Gpu {
     std::vector<Slot*> batch;
     uint32_t batch_max = 1;
     // submit_batch = frame: the batch is not flushed when the render thread runs out of work; it goes with the present, in the present's
-    // own vkQueueSubmit2 (take_batch_for_present), or earlier when a thread waits for one of its serials (flush_wanted).
+    // own vkQueueSubmit2 (take_batch_for_present), or earlier when a thread waits for one of its serials (flush_requests).
     bool frame_batch = false;
     std::atomic<uint64_t> flushed_pub{0};          // `flushed`, readable from any thread
-    std::atomic<bool> flush_wanted{false};         // a thread waits for (or polls) a serial still in the batch
+    // Serials threads wait for (or poll) that were not flushed when they asked, under qmu. A request ends only when its own serial has been
+    // flushed (flush_requested): one made during a flush, or for a submission still in the queue, stays for the flush that covers it.
+    std::vector<uint64_t> flush_requests;
+    std::atomic<uint64_t> flush_last_request{0};   // the request made last: a repeated poll of the same serial takes no lock
     // [nvn] poll_flush (only with frame_batch): 0 = now (a poll flushes at once), -1 = defer (the batch goes with the present), N > 0 = defer for at
     // most N ms. Read once at start.
     int poll_flush_ms = 0;
@@ -143,7 +146,7 @@ struct Gpu {
     // batch is flushed or gone.
     std::atomic<uint64_t> flush_deadline_ns{0};
     std::atomic<uint64_t> flush_poll_serial{0};    // the highest serial a deferred poll asked for (it may still be queued, not yet in the batch)
-    std::atomic<bool> flush_by_wait{false};        // the pending flush_wanted came from (or was upgraded by) a blocking wait, not a poll
+    std::atomic<bool> flush_by_wait{false};        // the pending flush request came from (or was upgraded by) a blocking wait, not a poll
     uint64_t pf_logged_presents = 0;               // render thread: presents at the last summary line
     uint64_t recording = 0;               // render thread: serial of the submission being recorded (0 outside)
     std::atomic<uint64_t> last_submitted{0};
@@ -294,6 +297,26 @@ void retire() {
     }
 }
 
+// The batch holds a serial a thread has asked for. Forgets the requests a flush has covered. Render thread, under qmu.
+bool flush_requested() {
+    std::erase_if(g->flush_requests, [](uint64_t s) { return s <= g->flushed; });
+    if (g->batch.empty()) return false;
+    const uint64_t last = g->batch.back()->serial;
+    return std::any_of(g->flush_requests.begin(), g->flush_requests.end(), [last](uint64_t s) { return s <= last; });
+}
+
+// Ends the deferred poll's deadline once every polled serial is flushed. A poll that raised the serial meanwhile saw the old deadline and
+// armed none of its own: it is put back. True when the deadline is gone. Render thread.
+bool poll_deadline_done() {
+    if (g->flushed < g->flush_poll_serial.load()) return false;
+    const uint64_t dl = g->flush_deadline_ns.exchange(0);
+    if (!dl) return false;
+    if (g->flush_poll_serial.load() <= g->flushed) return true;
+    uint64_t none = 0;
+    g->flush_deadline_ns.compare_exchange_strong(none, dl);
+    return false;
+}
+
 void render_loop() {
     g->tid = std::this_thread::get_id();
     log_set_thread_name("nvn-render");
@@ -304,7 +327,7 @@ void render_loop() {
         {
             std::unique_lock<std::mutex> lk(g->qmu);
             if (!g->batch.empty()) {
-                const bool wanted = g->flush_wanted.load();
+                const bool wanted = flush_requested();
                 const uint64_t dl = g->flush_deadline_ns.load();
                 const bool due = dl && dl != kPollDeferred && steady_ns() >= dl;
                 if (wanted || due || (!g->frame_batch && !g->stop && g->queue.empty())) {
@@ -312,10 +335,10 @@ void render_loop() {
                     if (wanted) (g->flush_by_wait.exchange(false) ? g_gauge_flush_wait : g_gauge_flush_poll).add();
                     else if (due) { g_gauge_flush_deadline.add(); ft::mark("submit.poll_deadline"); }
                     flush_batch();      // nothing more to record for now (or a thread waits for it): the GPU gets what there is
-                    if (g->flushed >= g->flush_poll_serial.load()) g->flush_deadline_ns.store(0);   // else the polled submission is still to be recorded: stays armed
+                    poll_deadline_done();   // stays armed while the polled submission is still to be recorded
                     lk.lock();
                 }
-            } else if (g->flush_deadline_ns.load() && g->flushed >= g->flush_poll_serial.load() && g->flush_deadline_ns.exchange(0)) {
+            } else if (g->flush_deadline_ns.load() && poll_deadline_done()) {
                 g_gauge_flush_present.add();    // the batch went with the present (or filled up) while a deferred poll was pending
             }
             if (g->frame_batch && g->poll_flush_ms != 0) {      // poll_flush summary line, every 1200 presents
@@ -335,7 +358,7 @@ void render_loop() {
                 // A poll_flush = <ms> deadline wakes the render thread to flush; a deadline set while it waits wakes it to re-arm.
                 const uint64_t dl0 = g->flush_deadline_ns.load();
                 auto ready = [dl0] {
-                    return g->stop || !g->queue.empty() || (g->flush_wanted.load() && !g->batch.empty()) || g->flush_deadline_ns.load() != dl0;
+                    return g->stop || !g->queue.empty() || flush_requested() || g->flush_deadline_ns.load() != dl0;
                 };
                 if (dl0 && dl0 != kPollDeferred && !g->batch.empty())
                     g->qcv.wait_until(lk, std::chrono::steady_clock::time_point(std::chrono::nanoseconds(dl0)), ready);
@@ -540,7 +563,6 @@ void flush_batch(Slot* piece, bool direct) {
         if (g->sw) g->sw->publish(serial);
         g->flushed = serial;
         g->flushed_pub.store(serial);
-        g->flush_wanted.store(false);
         g->batch.clear();
         return;
     }
@@ -582,7 +604,6 @@ void flush_batch(Slot* piece, bool direct) {
     if (serial) {
         g->flushed = serial;
         g->flushed_pub.store(serial);
-        g->flush_wanted.store(false);
     }
     g->batch.clear();
     g->ctr.submits.fetch_add(1);
@@ -601,13 +622,14 @@ bool wait_submitted(uint64_t serial, uint64_t timeout_ns = UINT64_MAX) {
 }
 
 // submit_batch = frame: a thread outside the render thread waits for a serial that may still sit in the batch; the render thread flushes
-// it at once instead of with the next present (which that thread may be the one to queue).
+// it as soon as the batch holds it instead of with the next present (which that thread may be the one to queue).
 // by_wait: a blocking wait asks (a poll may be deferred, see poll_flush_request; a wait never is).
 void want_flush(uint64_t serial, bool by_wait = true) {
     if (!g->frame_batch || serial <= g->flushed_pub.load()) return;
     if (by_wait) g->flush_by_wait.store(true);
-    if (g->flush_wanted.exchange(true)) return;
+    if (g->flush_last_request.exchange(serial) == serial) return;     // asked before: the request stands until the serial is flushed
     std::lock_guard<std::mutex> lk(g->qmu);
+    g->flush_requests.push_back(serial);
     g->qcv.notify_one();
 }
 
@@ -1261,7 +1283,6 @@ void present_batch_done(const gfx::Renderer::SubmitPrefix& p) {
     if (g->sw && !p.queued) g->sw->publish(p.value);
     g->flushed = std::max(g->flushed, p.value);     // ([nvn] one_submit: a present of parked flushes only carries serials already flushed)
     g->flushed_pub.store(g->flushed);
-    g->flush_wanted.store(false);
     g->batch.clear();
     g->ctr.submits.fetch_add(1);
 }
@@ -1318,10 +1339,8 @@ uint64_t queue_record(std::function<void(Frame&)> record) {
     return queue_submit(std::move(record), true, false);
 }
 // [nvn] readback_defer: returns at once with the reserved serial; the render thread records the job in queue order and flushes the batch
-// right after it, so the copy reaches the GPU without any thread waiting for it. The flush is in the job itself on purpose: a wait_serial
-// from the reading thread for a serial the render thread had not recorded yet made the render thread flush the batch before it, consume
-// flush_wanted, and then hold the recorded job in the next batch until a present; when the reading thread was the presenting one, the game
-// froze for good (#327, #331).
+// right after it, so the copy reaches the GPU without any thread waiting for it. The flush is in the job itself on purpose: the reading
+// thread can be the presenting one, and then no present comes while it waits (#327, #331).
 uint64_t queue_readback_post(std::function<void(Frame&)> record) {
     return queue_submit(std::move(record), false, false, true);
 }
@@ -1965,6 +1984,17 @@ bool install_null_backend() {
 }
 
 void shutdown_backend() { be::gpu::tear_down(); }
+
+PoolOutlook pool_outlook(uint64_t size) {
+    PoolOutlook o;
+    if (!be::gpu::active()) return o;
+    const gfx::GpuInfo& gpu = be::gpu::device().gpu();
+    o.in_parts = be::gpu::pool_in_parts(size);
+    o.discrete = gpu.type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+    o.vram_bytes = gpu.vram_bytes;
+    return o;
+}
+
 void present_last_frame_again() {
     if (be::gpu::active()) be::gpu::present_again();
 }

@@ -221,6 +221,7 @@
   "settings.auto": "Otomatis",
   "settings.no_limit": "Tanpa batas",
   "settings.vsync": "VSync",
+  "settings.shader_note": "Tampilkan pesan \"Preparing shaders\" (menyiapkan shader) di game",
   "settings.upscaler": "Upscaler",
   "settings.off": "Mati",
   "settings.nearest": "Piksel tajam",

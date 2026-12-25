@@ -100,6 +100,8 @@ object SettingsModel {
             // [fps] detail: Full (2) also shows heat and load on a phone (the separate [fps] thermal key is retired)
             Choice("fps_detail", c, "fps", "detail", R.string.ui_set_fps_detail, controls.def("fps", "detail").ifEmpty { "1" }, listOf(
                 Option("0", R.string.ui_set_fps_detail_0), Option("1", R.string.ui_set_fps_detail_1), Option("2", R.string.ui_set_fps_detail_2))),
+            // the "Preparing shaders" message; the game's Graphics tab and the F1 menu have the same key. Off hides only the message
+            Toggle("shader_note", c, "display", "shader_note", R.string.ui_set_shader_note, truthy(controls.def("display", "shader_note").ifEmpty { "1" })),
             // the phone's one Upscaler row (runtime pkp_options_rows phone_upscaler_get/set): Off / SGSR = pkp.ini [pkp] scene_upscaler 0/1,
             // SGSR 2 = controls.ini [upscale] mode sgsr2 (readOne / write keep the two keys exclusive, as the in-game row does)
             // SGSR 2 is not offered on the low-memory profile (lowMemoryProfile; the runtime runs a stored sgsr2 as SGSR there)

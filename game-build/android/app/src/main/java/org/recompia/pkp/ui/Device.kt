@@ -22,7 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * A connected gamepad or joystick. A joystick without gamepad buttons needs a stick (X axis): some gaming mice and keyboards report a
@@ -66,8 +68,8 @@ fun rememberGameRunning(): Boolean {
     return running
 }
 
-/** Battery and heat through public APIs. The heat state is Android's own thermal status (what throttles the CPU), not a temperature. */
-data class Health(val batteryPct: Int, val charging: Boolean, val batteryTempC: Float?, val thermal: Int)
+/** Battery and what slows the phone down. [cpuPercent]: the speed the phone allows its processor, null where it cannot be read. */
+data class Health(val batteryPct: Int, val charging: Boolean, val batteryTempC: Float?, val slowdown: Slowdown, val cpuPercent: Int?)
 
 @Composable
 fun rememberHealth(): Health? {
@@ -80,6 +82,21 @@ fun rememberHealth(): Health? {
         onDispose { pm.removeThermalStatusListener(l) }
     }
     var battery by remember { mutableStateOf<Triple<Int, Boolean, Float?>?>(null) }
+    var cpu by remember { mutableStateOf<Int?>(null) }
+    var headroom by remember { mutableStateOf(Float.NaN) }
+    var powerSave by remember { mutableStateOf(pm.isPowerSaveMode) }
+    LaunchedEffect(pm) {
+        val seen = ArrayDeque<Int>()
+        while (true) {
+            // the highest of the last three readings: a dip of a few seconds is normal clock management
+            val now = withContext(Dispatchers.IO) { Slowdown.cpuLimit() }
+            if (now == null) seen.clear() else { seen.addLast(now); if (seen.size > 3) seen.removeFirst() }
+            cpu = if (now == null) null else if (seen.size < 3) 100 else seen.max()
+            headroom = pm.getThermalHeadroom(0)
+            powerSave = pm.isPowerSaveMode
+            delay(5000)
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -92,7 +109,7 @@ fun rememberHealth(): Health? {
         }
     }
     val bt = battery ?: return null
-    return Health(bt.first, bt.second, bt.third, thermal)
+    return Health(bt.first, bt.second, bt.third, Slowdown.of(thermal, cpu, headroom, powerSave), cpu)
 }
 
 fun Context.size(bytes: Long): String = if (bytes < 0) "-" else Formatter.formatFileSize(this, bytes)

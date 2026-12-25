@@ -221,6 +221,7 @@
   "settings.auto": "自動",
   "settings.no_limit": "無限制",
   "settings.vsync": "垂直同步",
+  "settings.shader_note": "在遊戲中顯示「Preparing shaders」（正在準備著色器）訊息",
   "settings.upscaler": "升頻",
   "settings.off": "關閉",
   "settings.nearest": "銳利像素",

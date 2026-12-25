@@ -23,6 +23,7 @@
 #include "fs_romfs.h"
 #include "nxrt/nup.h"
 #include "fs_volume.h"
+#include "fs_save_missing.h"
 #include "fs_save_overlay.h"
 #include "nxrt/config.h"
 #include "nxrt/diag.h"
@@ -444,6 +445,7 @@ std::shared_ptr<Service> make_filesystem(std::shared_ptr<Volume> v, std::string 
             }
             diag_note_file("open", (label + p).c_str());
             if (r) {
+                if (r == fs::rc::kPathNotFound && v->journalled()) fs::note_missing_save_file(*v, label, p);
                 if (write) {   // named at warning level: the game may write on with the handle it never got
                     static std::atomic<int> told{0};
                     if (told.fetch_add(1, std::memory_order_relaxed) < 20)
@@ -747,6 +749,7 @@ uint32_t open_save(uint8_t space, const SaveAttr& a, bool read_only, std::shared
     auto v = open_save_volume(key, read_only);
     if (!v) return fs::rc::kGenericFailure;
     diag_note_file("save", key.c_str());
+    fs::note_copied_save_files(*v, "save:" + key);
     *out = make_filesystem(v, "save:" + key, fs::SaveOverlay::for_save(key));
     return 0;
 }

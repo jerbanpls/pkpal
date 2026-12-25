@@ -60,6 +60,8 @@ extras::Settings merge_env(const extras::Settings& from_file) {
     if (config_has("upscale", "sharpness")) r.upscale.sharpness = env.upscale.sharpness;
     if (config_has("upscale", "quality")) r.upscale.quality = env.upscale.quality;
     if (config_has("upscale", "scene_scale")) r.upscale.scene_scale = env.upscale.scene_scale;
+    if (config_has("upscale", "frame_generation_flow")) r.upscale.frame_generation_flow = env.upscale.frame_generation_flow;
+    if (config_has("upscale", "lossless_dll")) r.upscale.lossless_dll = env.upscale.lossless_dll;
     if (config_has("upscale", "fsr_dll")) r.upscale.fsr_dll = env.upscale.fsr_dll;
     if (config_has("upscale", "dlss_dll")) r.upscale.dlss_dll = env.upscale.dlss_dll;
     if (config_has("latency", "mode")) r.latency.mode = env.latency.mode;
@@ -296,6 +298,7 @@ bool start(const StartOptions& opt) {
                 const GamePlay* gp = game_play();
                 st.overlay->set_game_layer(gp ? gp->overlay_layer : gfx::GameLayer{});
                 apply_fps_counter(st.settings.fps);
+                apply_shader_note(st.settings.display);
             }
         }
     }

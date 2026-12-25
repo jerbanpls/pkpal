@@ -208,6 +208,8 @@ bool prompt_at(const std::vector<Pane>& panes, const std::vector<Layout>& layout
             w->act = act;
             w->grown = !frame.contains(px, py);   // on the finger's margin round the frame: not the own rectangle (the edge band)
             w->action = gd->action;
+            w->hold = gd->hold;
+            w->hold_to_sort = gd->label == layout::kGuideHoldToSortLabel;
             set_pane(w, frame);
             set_shape(w, frame, panes);
             w->layout = layouts[static_cast<size_t>(frame.lay)].ptr;   // frame.lay is valid: guides.of found its record
@@ -319,6 +321,8 @@ bool thumb_at(const std::vector<Pane>& panes, const std::vector<Layout>& layouts
         w->grown = true;
         set_pane(w, p);
         set_shape(w, p, panes);
+        w->hold = gd && gd->hold;
+        w->hold_to_sort = gd && gd->label == layout::kGuideHoldToSortLabel;
         w->layout = w->hit == Hit::Prompt ? layouts[static_cast<size_t>(p.lay)].ptr : 0;   // a prompt's part_act found its record
         w->action = gd ? gd->action : 0;
     }

@@ -29,6 +29,7 @@
 #include "../os/os_android_vkdriver.h"
 #include "vk_gauges.h"
 #include "vk_perf_facts.h"
+#include "extras/framegen.h"
 #include "extras/temporal.h"
 #include "vk_work_track.h"   // the replay's record of GPU work since its last full barrier
 #if defined(__APPLE__)
@@ -550,6 +551,9 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     if (x_portability) inst_exts.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
     const bool x_colorspace = !headless && has_iext(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);   // HDR10 / scRGB entries in the surface format list
     if (x_colorspace) inst_exts.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
+    // VK_KHR_present_wait2 builds on it: the surface says there whether it can wait
+    const bool x_caps2 = !headless && has_iext(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+    if (x_caps2) inst_exts.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
     if (has_iext(VK_EXT_DEBUG_UTILS_EXTENSION_NAME)) {
         // the extension is on whenever it is there (command buffer labels for the game's debug groups, RenderDoc); the messenger only with validation
         inst_exts.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -789,12 +793,18 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     const bool x_ll2 = x_pid && has_dext(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
     if (x_ll2) dev_exts.push_back(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
     const bool x_aal = !headless && add_ext(VK_AMD_ANTI_LAG_EXTENSION_NAME, &aal);
-    // present_timing.h ([latency] present_stats, vblank_lock): when a frame reaches the screen. Enabled only when one of them is on.
+    // present_timing.h: when a frame reaches the screen. Nothing waits on it until [latency] present_stats, vblank_lock or the frame rate
+    // counter's input lag asks, and the counter can ask at any time, so it is enabled whenever offered.
     VkPhysicalDevicePresentWaitFeaturesKHR apw = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
-    const bool x_pw = x_pid && extras::present_wait_wanted() && add_ext(VK_KHR_PRESENT_WAIT_EXTENSION_NAME, &apw);
+    const bool x_pw = x_pid && add_ext(VK_KHR_PRESENT_WAIT_EXTENSION_NAME, &apw);
+    // the newer pair of extensions, on devices without the older one (phones)
+    VkPhysicalDevicePresentId2FeaturesKHR apid2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR};
+    VkPhysicalDevicePresentWait2FeaturesKHR apw2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_2_FEATURES_KHR};
+    const bool x_pw2 = !x_pw && x_caps2 && has_dext(VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME) && add_ext(VK_KHR_PRESENT_ID_2_EXTENSION_NAME, &apid2) &&
+                       add_ext(VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME, &apw2);
     const bool pw_exposed = has_dext(VK_KHR_PRESENT_WAIT_EXTENSION_NAME), pid_exposed = has_dext(VK_KHR_PRESENT_ID_EXTENSION_NAME);   // offered by the device (log line only)
     // the other presentation-timing extensions, for the log line: which of them this driver stack offers
-    const bool pw2_exposed = has_dext("VK_KHR_present_wait2"), ptim_exposed = has_dext("VK_EXT_present_timing"), gdt_exposed = has_dext("VK_GOOGLE_display_timing");
+    const bool pw2_exposed = has_dext(VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME), ptim_exposed = has_dext("VK_EXT_present_timing"), gdt_exposed = has_dext("VK_GOOGLE_display_timing");
     // A portability driver (MoltenVK) must have VK_KHR_portability_subset enabled when it offers it: the spec requires it, and
     // MoltenVK refuses vkCreateDevice (VK_ERROR_EXTENSION_NOT_PRESENT) otherwise. The name is spelled out: its macros live in
     // vulkan_beta.h, behind VK_ENABLE_BETA_EXTENSIONS, and enabling the extension needs none of its structs.
@@ -813,6 +823,12 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     static constexpr const char* kForeignExt = "VK_EXT_queue_family_foreign";
     features_.ahb_import = has_dext(kAhbExt) && has_dext(kForeignExt);
     if (features_.ahb_import) { dev_exts.push_back(kAhbExt); dev_exts.push_back(kForeignExt); }
+    if (!headless && extras::framegen::wanted()) {   // frame generation: sync files with the library's device, and the time each frame is shown at
+        features_.semaphore_fd = has_dext(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME);
+        if (features_.semaphore_fd) dev_exts.push_back(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME);
+        features_.display_timing = has_dext(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+        if (features_.display_timing) dev_exts.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+    }
     if (has_dext(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) { dev_exts.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME); features_.push_descriptor = true; }
     // device-lost diagnostics (report_lost): checkpoints before each dispatch (`dispatch`, the default) or each dispatch and draw (`all`);
     // `off` leaves the extension off (NVIDIA's driver may track checkpoints once it is enabled). The fault report is on whenever offered.
@@ -908,6 +924,7 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     features_.hdr_metadata = x_hdrmd;
     features_.present_id = x_pid && apid.presentId;
     features_.present_wait = x_pw && apw.presentWait && features_.present_id;
+    features_.present_wait2 = x_pw2 && apid2.presentId2 && apw2.presentWait2;
     features_.low_latency2 = x_ll2 && features_.present_id;
     features_.anti_lag = x_aal && aal.antiLag;
     afault.deviceFaultVendorBinary = VK_FALSE;   // the report reads the description, addresses and vendor codes, never the binary dump
@@ -1019,6 +1036,13 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     r = vmaCreateAllocator(&aci, &vma_);
     if (r != VK_SUCCESS) return fail("vmaCreateAllocator failed (" + std::to_string(r) + ")");
     register_vma_gauges(vma_, props_.deviceType);
+    {
+        const VkPhysicalDeviceMemoryProperties* mp = nullptr;
+        vmaGetMemoryProperties(vma_, &mp);
+        ordinary_memory_types_ = 0;
+        for (uint32_t i = 0; i < mp->memoryTypeCount; ++i)
+            if (!(mp->memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_PROTECTED_BIT)) ordinary_memory_types_ |= 1u << i;
+    }
     if (config_get_bool("diag", "stutter_logs", true)) {   // [diag] stutter_logs: what the driver offers for import sizing and present pacing
         const VkPhysicalDeviceMemoryProperties* mp = nullptr;
         vmaGetMemoryProperties(vma_, &mp);
@@ -1032,9 +1056,9 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
             std::snprintf(b, sizeof b, "%s%u:heap%u/0x%x", i ? " " : "", i, mp->memoryTypes[i].heapIndex, static_cast<unsigned>(mp->memoryTypes[i].propertyFlags));
             types += b;
         }
-        NXLOG_I(kTag, "vk: memory heaps %s; types %s; maxBufferSize %llu; VK_KHR_present_wait %s%s; VK_KHR_present_id %s; VK_KHR_present_wait2 %s; VK_EXT_present_timing %s; VK_GOOGLE_display_timing %s",
+        NXLOG_I(kTag, "vk: memory heaps %s; types %s; maxBufferSize %llu; VK_KHR_present_wait %s%s; VK_KHR_present_id %s; VK_KHR_present_wait2 %s%s; VK_EXT_present_timing %s; VK_GOOGLE_display_timing %s",
                 heaps.c_str(), types.c_str(), static_cast<unsigned long long>(limits_.max_buffer_size), pw_exposed ? "yes" : "no", features_.present_wait ? " (enabled)" : "",
-                pid_exposed ? "yes" : "no", pw2_exposed ? "yes" : "no", ptim_exposed ? "yes" : "no", gdt_exposed ? "yes" : "no");
+                pid_exposed ? "yes" : "no", pw2_exposed ? "yes" : "no", features_.present_wait2 ? " (enabled)" : "", ptim_exposed ? "yes" : "no", gdt_exposed ? "yes" : "no");
     }
 
     VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -1342,6 +1366,7 @@ VkResult Device::create_image(const ImageDesc& d, Image* out, std::string* why) 
     }
     VmaAllocationCreateInfo ai = {};
     ai.usage = VMA_MEMORY_USAGE_AUTO;
+    ai.memoryTypeBits = ordinary_memory_types_;
     Image img;
     VkImage handle = VK_NULL_HANDLE;
     VmaAllocation alloc = nullptr;
@@ -1421,6 +1446,7 @@ VkResult Device::create_buffer(VkDeviceSize size, VkBufferUsageFlags usage, Memo
     bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VmaAllocationCreateInfo ai = {};
     ai.usage = VMA_MEMORY_USAGE_AUTO;
+    ai.memoryTypeBits = ordinary_memory_types_;
     if (use == MemoryUse::Upload) ai.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     if (use == MemoryUse::Readback) ai.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     if (use == MemoryUse::Shadow) {     // [nvn] pool_copy: host memory the GPU reads in place (no userptr), cached when the device has it

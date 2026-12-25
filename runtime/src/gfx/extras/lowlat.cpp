@@ -87,7 +87,8 @@ struct LowLatency::Impl {
     uint64_t ab_next_ns = 0, ab_since_ns = 0;
     bool paced = false;                       // the mode is on: the frames_ahead wait runs (also on GPUs with neither extension)
     bool active = false;                      // markers and the host measurement run (enabled, or log_timings asks for the numbers)
-    bool running() const { return active || ft::on(); }     // the frame trace (S18 latency probe) also keeps the frame ids
+    // the frame trace (S18 latency probe) and the presentation records (present_timing.h) also keep the frame ids
+    bool running() const { return active || ft::on() || present_timing_on(); }
 
     void marker(VkLatencyMarkerNV m, uint64_t id) {
         if (!reflex || !swapchain || !mode_set) return;
@@ -440,6 +441,11 @@ uint64_t LowLatency::present_begin() {
 }
 
 uint32_t LowLatency::present_sim_id() const { return static_cast<uint32_t>(impl_->present_sim); }
+
+uint64_t LowLatency::present_input_ns() const {
+    const Impl& s = *impl_;
+    return s.present_sim && !dlssg::ready() ? s.input_ns_for[s.present_sim % 64].load(std::memory_order_relaxed) : 0;
+}
 
 void LowLatency::present_end() {
     if (!impl_->running()) return;

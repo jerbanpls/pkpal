@@ -194,7 +194,11 @@
     <string name="ui_battery_charging">Lädt, %1$d %%</string>
     <string name="ui_battery_temp">Akku %1$.0f °C</string>
     <string name="ui_heat_warm">Handy ist warm: Bauen kann langsamer werden</string>
-    <string name="ui_heat_hot">Handy drosselt: Lass es abkühlen</string>
+    <string name="ui_heat_hot">Handy ist heiß und hat sich verlangsamt</string>
+    <string name="ui_heat_hot_speed">Das Handy begrenzt den Prozessor auf etwa %1$d %% seiner vollen Geschwindigkeit, daher dauert das Bauen länger. Ein Ventilator oder eine kühle, harte Unterlage hilft.</string>
+    <string name="ui_heat_hot_tip">Das Bauen dauert länger, bis das Handy abkühlt. Ein Ventilator oder eine kühle, harte Unterlage hilft.</string>
+    <string name="ui_slow_power_save">Energiesparmodus ist an: Das Handy läuft langsamer</string>
+    <string name="ui_slow_limited">Das Handy begrenzt den Prozessor auf etwa %1$d %% der vollen Geschwindigkeit</string>
     <string name="ui_plug_in">Schließ das Handy ans Ladegerät an: Ein Build braucht viel Strom.</string>
     <string name="ui_notify_channel">Bauen und Kopieren</string>
     <string name="ui_notify_build">Spiel wird gebaut</string>
@@ -239,6 +243,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPS und Zeit</string>
     <string name="ui_set_fps_detail_2">Voll: auch Wärme und Last</string>
+    <string name="ui_set_shader_note">Meldung „Preparing shaders“ (Shader werden vorbereitet) im Spiel zeigen</string>
     <string name="ui_set_upscale">Upscaler</string>
     <string name="ui_set_upscale_off">Aus</string>
     <string name="ui_set_upscale_note">SGSR schärft das vergrößerte 3D-Bild; Menüs und Text bleiben scharf.</string>
@@ -260,6 +265,7 @@
     <string name="ui_set_opacity">Deckkraft</string>
     <string name="ui_set_size">Größe</string>
     <string name="ui_set_haptics">Beim Drücken vibrieren</string>
+    <string name="ui_set_button_names">Tastennamen bei voller Touch-Bedienung</string>
     <string name="ui_set_autohide">Ausblenden, wenn ein Controller verbunden ist</string>
     <string name="ui_set_autohide_note">Das blendet auch die runde Menütaste aus. Um das Spiel mit einem Controller zu verlassen, halte Minus und Plus zusammen gedrückt.</string>
     <string name="ui_set_layout_reset">Touch-Layout zurücksetzen</string>
@@ -532,4 +538,15 @@
     <string name="ui_profiles_err_too_long">Der Name darf höchstens %1$d Zeichen lang sein.</string>
     <string name="ui_profiles_err_control">Der Name enthält ungültige Zeichen.</string>
     <string name="ui_profiles_err_duplicate">Ein Spieler mit diesem Namen existiert bereits.</string>
+    <string name="ui_fg_group">Zwischenbildberechnung</string>
+    <string name="ui_fg_what">Zeigt mehr Bilder, als das Spiel zeichnet: Dazwischen entstehen neue mit der Zwischenbildberechnung von Lossless Scaling. Diese App enthält sie nicht. Du brauchst dein eigenes Exemplar von Lossless Scaling und wählst hier dessen Lossless.dll aus. Die Datei bleibt auf diesem Handy.</string>
+    <string name="ui_fg_choose">Lossless.dll auswählen</string>
+    <string name="ui_fg_remove">Lossless.dll entfernen</string>
+    <string name="ui_fg_has">Deine Lossless.dll enthält: %1$s</string>
+    <string name="ui_fg_version">Version</string>
+    <string name="ui_fg_auto">Automatisch</string>
+    <string name="ui_fg_motion">Bewegungsdetails</string>
+    <string name="ui_fg_note">Gilt ab dem nächsten Spielstart. Kostet GPU-Leistung und etwas Eingabeverzögerung und ist in Menüs aus. Das Bildratenlimit zählt die eigenen Bilder des Spiels: 60 FPS auf einem 60-Hz-Bildschirm lassen keinen Platz für weitere, 30 FPS schon. Funktioniert nicht mit HDR.</string>
+    <string name="ui_fg_err_not_dll">Diese Datei ist keine Lossless.dll oder sie ist beschädigt.</string>
+    <string name="ui_fg_err_no_set">Diese Lossless.dll hat keinen vollständigen Satz Shader für die Zwischenbildberechnung. Es fehlen: %1$s.</string>
 </resources>

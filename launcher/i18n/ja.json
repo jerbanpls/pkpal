@@ -221,6 +221,7 @@
   "settings.auto": "自動",
   "settings.no_limit": "無制限",
   "settings.vsync": "垂直同期",
+  "settings.shader_note": "ゲーム中に「Preparing shaders」（シェーダー準備中）のメッセージを表示する",
   "settings.upscaler": "アップスケーラー",
   "settings.off": "オフ",
   "settings.nearest": "くっきりピクセル",

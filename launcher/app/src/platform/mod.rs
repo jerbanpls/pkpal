@@ -43,6 +43,10 @@ pub use system::attach_console;
 /// `killed(status: ExitStatus) -> bool`: the system ended this program, as it does when memory runs out.
 pub use system::killed;
 
+/// `wake_pointer()`: after the game's window gave way to ours, Windows reports no move for a mouse that rests, and winit drops the clicks
+/// of a mouse it has seen no move of. One pixel to the side is a move. Nothing on the other systems.
+pub use system::wake_pointer;
+
 /// The game runs, started by this launcher or not.
 pub fn game_running() -> bool {
     this_pc::program_running(GAME_EXE)

@@ -363,12 +363,15 @@ Scroll list_at(float u, float v, float aspect) {
     s.rows = sc.list_rows;
     s.count = sc.list_count;
     // the list's area and pitch from its cells: the cell numbered 0 and the one a row below (numbered cols)
-    if (sc.list_kind == select::List::Settings || sc.list_kind == select::List::Challenges || sc.list_kind == select::List::Shop) {   // rows by place
+    if (sc.list_kind == select::List::Settings || sc.list_kind == select::List::Challenges || sc.list_kind == select::List::Shop ||
+        sc.list_kind == select::List::PcItems) {   // rows by place
         float x0 = layout::kSettingsLeft, x1 = layout::kSettingsRight, top = layout::kSettingsTop, pitch = layout::kSettingsPitch;
         if (sc.list_kind == select::List::Challenges) {
             x0 = layout::kChallengeLeft; x1 = x0 + 3.f * layout::kChallengeColPitch; top = layout::kChallengeTop; pitch = layout::kChallengePitch;
         } else if (sc.list_kind == select::List::Shop) {
             x0 = layout::kShopLeft; x1 = x0 + 5.f * layout::kShopColPitch; top = layout::kShopTop; pitch = layout::kShopPitch;
+        } else if (sc.list_kind == select::List::PcItems) {   // one column of rows, as Settings'
+            x0 = layout::kPcItemsLeft; x1 = x0 + layout::kPcItemsWidth; top = layout::kPcItemsTop; pitch = layout::kPcItemsPitch;
         }
         if (px < x0 || px > x1 || py < top || py > top + pitch * (sc.list_rows + 1)) return s;
         s.ok = true;

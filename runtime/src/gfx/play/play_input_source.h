@@ -18,6 +18,7 @@ namespace detail {
 struct PadFrame {
     uint64_t buttons = 0;
     hid::StickValue left, right;
+    float right_over = 1.f;    // pad_map.h LookStick::over of `right`
     hid::SixAxisSample six;
 };
 
@@ -57,6 +58,8 @@ public:
         right_y_.store(n.right.y, std::memory_order_relaxed);
         right_x_f_.store(static_cast<float>(n.right.x) / 32767.f, std::memory_order_relaxed);
         right_y_f_.store(static_cast<float>(n.right.y) / 32767.f, std::memory_order_relaxed);
+        // the keyboard's look and a finger's do not go through the pad's sensitivity
+        look_over_.store(kb.rx == 0.f && kb.ry == 0.f ? pf.right_over : 1.f, std::memory_order_relaxed);
         gyro_pitch_.store(std::fabs(pf.six.gyro[0]), std::memory_order_relaxed);
         n.six_axis.gyro[0] *= look_scale_.load(std::memory_order_relaxed);      // the game integrates the pitch rate per call: see play_lookrate.h
         out.touch.count = 0;
@@ -83,6 +86,7 @@ public:
         *x = right_x_f_.load(std::memory_order_relaxed);
         *y = right_y_f_.load(std::memory_order_relaxed);
     }
+    float look_over() const { return look_over_.load(std::memory_order_relaxed); }
     void set_look_scale(float k) { look_scale_.store(k, std::memory_order_relaxed); }      // the gyro's pitch rate times k (step * 60), for the game's per-call pitch
     void set_touch(const Touch& t) {
         std::lock_guard<std::mutex> lk(mu_);
@@ -105,6 +109,7 @@ private:
     std::atomic<int32_t> right_y_{0};
     std::atomic<float> right_x_f_{0.f}, right_y_f_{0.f};
     std::atomic<float> look_scale_{1.f};
+    std::atomic<float> look_over_{1.f};
     std::atomic<float> gyro_pitch_{0.f};
     std::mutex mu_;
     PadFrame pad_;

@@ -55,6 +55,9 @@ public:
     // Activation edges of the action since start (a binding of it became active: a press, a tap, a wheel notch). A game-side toggle counts these.
     virtual uint64_t action_activations(Act a) const = 0;
     virtual void right_stick(float* x, float* y) const = 0;
+    // [pad] look_sens above 1 with the stick far enough out: how many times faster than a full stick the camera is to turn (1 = the stick says
+    // it all, right_stick). The game's own turn stops at full deflection, so the game module makes up the rest.
+    virtual float look_over() const { return 1.f; }
     // A pad is looking up or down right now (the right stick's vertical axis off centre, or the gyro turning about the pad's pitch axis).
     virtual bool pad_look(bool gyro_enabled) const = 0;
     virtual bool has_input() const = 0;               // play mode's input source is up (pad_look and the game's own look checks apply only then)
@@ -93,6 +96,8 @@ public:
 struct GameFrame {
     float look_scale = 1.f;          // the gyro's pitch rate is multiplied by this before the game reads it
     Ctx play_ctx = Ctx::Play;        // the context while the game is in play
+    bool world = false;              // the player's character is loaded and no screen is open: also where the game's camera does not turn
+                                     // (indoors), which play mode does not count as in play
 };
 
 struct MenuInput {

@@ -309,7 +309,7 @@ void world_finger(Track& t, const play::Finger& f, float pu, float pv, float dt,
             break;
         default: break;
     }
-    if (t.gesture == Gesture::Camera) touch_move::camera_drag(t, f, pu, pv, dt, o);
+    if (t.gesture == Gesture::Camera) touch_move::camera_drag(t, f, pu, pv, dt, o, true);
     if (t.gesture == Gesture::Continuous) o.held |= 1ull << static_cast<int>(touch_controls::effective(1));
     if (t.gesture == Gesture::Marker || t.gesture == Gesture::Continuous) aim_at(t, now, o);   // Pending: set above
 }

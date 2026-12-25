@@ -6,7 +6,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
-pub use unix::{attach_console, catch_interrupt, killed, language_of_environment as system_language, Group};
+pub use unix::{attach_console, catch_interrupt, killed, language_of_environment as system_language, wake_pointer, Group};
 
 pub const OS_NAME: &str = "Linux";
 pub const GAME_EXE: &str = "pkp";

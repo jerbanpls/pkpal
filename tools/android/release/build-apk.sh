@@ -16,6 +16,7 @@
 # The parts, and where the app expects them (game-build/android/app/src/main, all git-ignored):
 #   jniLibs/arm64-v8a  libpkp_rt.so libSDL3.so libc++_shared.so  the runtime, SDL and the NDK's C++ library
 #                      libadrenotools.so + its four hook libraries  loaded only for a player-installed GPU driver
+#                      libbloodframe.so                           loaded only while frame generation is on
 #                      libpython_exec.so libllvm_exec.so          the on-device build's Python and clang/lld
 #                      libspirv_harness.so                        the shader translator
 #   assets             recompia-toolchain.tar.gz + .version       the on-device build kit
@@ -62,8 +63,10 @@ bash "$repo/tools/android/ondevice/build-python.sh"
 bash "$repo/tools/android/ondevice/make-sysroot.sh"
 
 step "runtime: libpkp_rt.so, libSDL3.so, driver loader"
+bash "$repo/game-build/scripts/build-libvpx.sh" android-arm64 "$D/libvpx"   # the movies
+bash "$repo/game-build/scripts/build-bloodframe.sh" "$D/bloodframe"   # frame generation, loaded only while it is on
 rt=$D/rt
-(cd "$repo/game-build" && cmake --preset android-arm64-rt -B "$rt" "-DPKP_VERSION=$VERSION" \
+(cd "$repo/game-build" && cmake --preset android-arm64-rt -B "$rt" "-DPKP_VERSION=$VERSION" "-DNXRT_LIBVPX_ROOT=$D/libvpx" \
     ${NXRT_DEPS_DIR:+"-DNXRT_DEPS_DIR=$NXRT_DEPS_DIR"} ${PYTHON:+"-DPython3_EXECUTABLE=$PYTHON"} \
     ${CMAKE_LAUNCHER:+"-DCMAKE_C_COMPILER_LAUNCHER=$CMAKE_LAUNCHER" "-DCMAKE_CXX_COMPILER_LAUNCHER=$CMAKE_LAUNCHER"})
 cmake --build "$rt" --target pkp_rt SDL3-jar -j "$JOBS"
@@ -104,6 +107,7 @@ for l in libpkp_rt.so libSDL3.so libadrenotools.so libhook_impl.so libmain_hook.
     "$ndkbin/llvm-strip" --strip-unneeded -o "$main/jniLibs/$abi/$l" "$(one "$l")"
 done
 cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$main/jniLibs/$abi/"
+"$ndkbin/llvm-strip" --strip-unneeded -o "$main/jniLibs/$abi/libbloodframe.so" "$D/bloodframe/libbloodframe.so"
 cp "$D/out/jniLibs/$abi/libpython_exec.so" "$D/out/jniLibs/$abi/libllvm_exec.so" "$D/shaders-out/jniLibs/$abi/libspirv_harness.so" "$main/jniLibs/$abi/"
 cp "$D/out/assets/recompia-toolchain.tar.gz" "$D/out/assets/recompia-toolchain.version" "$main/assets/"
 cp "$D/shaders-out/assets/shaders/build_shaders.py" "$D/shaders-out/assets/shaders/extract_corpus.py" "$main/assets/shaders/"

@@ -741,6 +741,19 @@ constexpr uint16_t kClassPhoto = 0xa2;         // photo mode: its own stack scre
 // stores index and previous and scrolls to it (an index outside the model is not stored); it does not call the callback.
 constexpr uint64_t kSelCallback = 0x18, kSelOwner = 0x20, kSelArg = 0x28, kSelSound = 0x70, kSelNoInput = 0xa5;
 constexpr uint64_t kSelSet = M(0xf8efe0);
+// Smooth list scroll (ui/pkp_smooth_scroll.cpp). kSelSetFirst(selector, new first row, immediate) is the animated first-row set (the
+// d-pad's): it stores +kSelFirstRow and picks a transition state in +kSelScroll (1..4 down one row, 5..8 up one row; 9..12 the rest states
+// kSelSet picks), which plays the layout animation whose id is i32 [selector + kSelAnimIds + 4 * state] on the animator [selector +
+// kSelAnimator] (u8 +kSelAnimOn: animations enabled). kAnimIndexOf(animator, id) -> the animation's index in the vector object the
+// animator points to at +kAnimVec {array of animation pointers, count, capacity}. An animation: u32 +kAnimFlags (bits 0-1 playing, bit 3
+// dirty: apply the frame to the panes), f32 +kAnimFrame the current frame, +kAnimStart / +kAnimEnd, +kAnimSpeed. The animator applies a
+// dirty frame before it advances a playing one, so a stopped animation with its frame set and dirty is a pose. The list widget (the
+// selector's owner) holds its own state at +kListWidgetState (read for the logs only).
+constexpr uint64_t kSelSetFirst = M(0xf8e53c), kAnimIndexOf = M(0xb4a6b8);
+constexpr uint64_t kSelAnimOn = 0x86, kSelAnimator = 0x10, kSelAnimIds = 0x30, kAnimVec = 0x10, kListWidgetState = 0x350;
+constexpr uint64_t kAnimFlags = 0x28, kAnimFrame = 0x2c, kAnimStart = 0x34, kAnimEnd = 0x38, kAnimSpeed = 0x3c;
+constexpr uint32_t kAnimPlayingBits = 3, kAnimDirtyBit = 8;
+constexpr int kSelStates = 13;
 constexpr uint64_t kPlaySound = M(0x957ac);        // (player index, sound id), as the selector's input step plays the move sound
 // The bag screen: i32 +kBagState (1 browsing, 3 an item carried, 5 the page slide, 6 a dialog); u8 +kBagContainer the open
 // container's panel kind, 0 the bag alone (a storage box opens the same screen with its panel; ui/pkp_box_tabs.cpp reads it so).
@@ -807,6 +820,8 @@ constexpr uint32_t kShopList = 0x32e;
 constexpr uint16_t kClassPcItems = 0x12d, kClassPcItemsList = 0x149;
 constexpr uint32_t kPcItemsList = 0x2e4, kLayPcItemsRow = 3777591150u;
 constexpr float kPcItemsTop = 207.f, kPcItemsPitch = 210.f;
+// The rows' left edge and width: the area a finger's drag scrolls the list from (ui/pkp_touch_map_entries.cpp list_at).
+constexpr float kPcItemsLeft = 128.f, kPcItemsWidth = 884.f;
 // The L / R header (layout kLayHeader, the Pokedex's, Settings', Tips'): its tab icons at the top are parts numbered by tab, their
 // names' stem (the name without its number) hashed FNV-1a 32 to kHeaderTabStem (pane dump of the Pokedex, run 2026-11-30: three
 // parts 200 x 90 at a 96 px pitch, centres x 864 / 960 / 1056, part n = the Pokedex's selector 0 index n).
@@ -888,6 +903,7 @@ constexpr uint16_t kActionDrop = 136;
 // (234). The action alone cannot tell them: the sort shares X's a130 with the swap, pull a153 with pick up.
 constexpr uint32_t kGuideAction = 2u, kGuideLabel = 0u;   // the action's (a byte) and the label's (a u16) offset in the record
 constexpr uint16_t kGuideHoldLabels[] = {20, 30, 120, 123, 177, 234};
+constexpr uint16_t kGuideHoldToSortLabel = 120;
 // Key guide labels by meaning (static reading of the label table LD 4655; several labels share a word), for mode 2's prompt icons
 // (ui/pkp_touch_feedback.cpp): close, back or quit; confirm; info or details; favourite; sort; settings.
 constexpr uint16_t kGuideCloseLabels[] = {2, 3, 5, 58, 59, 67, 178};

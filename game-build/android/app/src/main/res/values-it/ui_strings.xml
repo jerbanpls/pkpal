@@ -194,7 +194,11 @@
     <string name="ui_battery_charging">In carica, %1$d%%</string>
     <string name="ui_battery_temp">Batteria %1$.0f °C</string>
     <string name="ui_heat_warm">Telefono caldo: la compilazione può rallentare</string>
-    <string name="ui_heat_hot">Telefono rallentato dal calore: lascialo raffreddare</string>
+    <string name="ui_heat_hot">Il telefono è caldo e ha rallentato</string>
+    <string name="ui_heat_hot_speed">Il telefono limita il processore a circa il %1$d%% della velocità massima, quindi la compilazione richiede più tempo. Aiuta un ventilatore o una superficie dura e fresca.</string>
+    <string name="ui_heat_hot_tip">La compilazione richiede più tempo finché il telefono non si raffredda. Aiuta un ventilatore o una superficie dura e fresca.</string>
+    <string name="ui_slow_power_save">Risparmio energetico attivo: il telefono è più lento</string>
+    <string name="ui_slow_limited">Il telefono limita il processore a circa il %1$d%% della velocità massima</string>
     <string name="ui_plug_in">Metti in carica il telefono: una compilazione consuma molta energia.</string>
     <string name="ui_notify_channel">Compilazione e copia</string>
     <string name="ui_notify_build">Compilazione del gioco</string>
@@ -239,6 +243,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPS e tempo</string>
     <string name="ui_set_fps_detail_2">Completo: anche calore e carico</string>
+    <string name="ui_set_shader_note">Mostra nel gioco il messaggio \"Preparing shaders\" (preparazione degli shader)</string>
     <string name="ui_set_upscale">Upscaler</string>
     <string name="ui_set_upscale_off">Disattivato</string>
     <string name="ui_set_upscale_note">SGSR rende più nitida l\'immagine 3D ingrandita; menu e testo restano nitidi.</string>
@@ -260,6 +265,7 @@
     <string name="ui_set_opacity">Opacità</string>
     <string name="ui_set_size">Dimensione</string>
     <string name="ui_set_haptics">Vibra alla pressione</string>
+    <string name="ui_set_button_names">Nomi dei pulsanti in modalità touch completa</string>
     <string name="ui_set_autohide">Nascondi quando è collegato un controller</string>
     <string name="ui_set_autohide_note">Nasconde anche il pulsante rotondo del menu. Per uscire dal gioco con un controller, tieni premuti insieme Meno e Più.</string>
     <string name="ui_set_layout_reset">Ripristina layout touch</string>
@@ -532,4 +538,15 @@
     <string name="ui_profiles_err_too_long">Il nome può contenere al massimo %1$d caratteri.</string>
     <string name="ui_profiles_err_control">Il nome contiene caratteri non validi.</string>
     <string name="ui_profiles_err_duplicate">Esiste già un giocatore con questo nome.</string>
+    <string name="ui_fg_group">Generazione di fotogrammi</string>
+    <string name="ui_fg_what">Mostra più fotogrammi di quanti ne disegni il gioco: ne crea di nuovi nel mezzo con la generazione di fotogrammi di Lossless Scaling. Questa app non la contiene. Serve la tua copia di Lossless Scaling, di cui scegli qui il file Lossless.dll. Il file resta su questo telefono.</string>
+    <string name="ui_fg_choose">Scegli Lossless.dll</string>
+    <string name="ui_fg_remove">Rimuovi Lossless.dll</string>
+    <string name="ui_fg_has">Il tuo Lossless.dll contiene: %1$s</string>
+    <string name="ui_fg_version">Versione</string>
+    <string name="ui_fg_auto">Automatica</string>
+    <string name="ui_fg_motion">Dettaglio del movimento</string>
+    <string name="ui_fg_note">Ha effetto al prossimo avvio del gioco. Usa la GPU, aggiunge un lieve ritardo ai comandi ed è disattivata nei menu. Il limite di fotogrammi conta quelli del gioco: 60 FPS su uno schermo a 60 Hz non lasciano spazio, 30 FPS sì. Non funziona con l’HDR.</string>
+    <string name="ui_fg_err_not_dll">Questo file non è un Lossless.dll oppure è danneggiato.</string>
+    <string name="ui_fg_err_no_set">Questo Lossless.dll non ha alcun set completo di shader per la generazione di fotogrammi. Mancano: %1$s.</string>
 </resources>

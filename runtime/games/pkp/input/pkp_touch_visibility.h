@@ -17,8 +17,5 @@ bool on();       // any thread: the rule's answer at the last frame (the fade's 
 bool real_hide();   // any thread: the game's HUD absent kRealHideNs in fresh pictures (a load, a fade; not a stall)
 bool world();    // any thread: the tick's rule alone at the last tick (the world up, the player loaded, no input lock)
 float alpha();   // any thread: the fade, 0 hidden .. 1 shown
-// Any thread: moves on while the player object is unloaded (quit to the title, a world reload) and stays put while it is loaded, so an
-// unchanged value means the same load.
-uint32_t loads();
 
 }  // namespace nxrt::games::pkp::touch_visibility

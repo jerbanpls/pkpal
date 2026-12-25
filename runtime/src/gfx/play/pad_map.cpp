@@ -131,15 +131,18 @@ uint32_t pad_src_held(const platform::GamepadRaw& raw, const PadSettings& cfg) {
     return held;
 }
 
-hid::StickValue adjust_look_stick(hid::StickValue right, const PadSettings& cfg) {
+LookStick adjust_look_stick(hid::StickValue right, const PadSettings& cfg) {
     const double k = std::clamp(cfg.look_sens, 0.25, 3.0);
     double x = right.x / 32767.0 * k, y = right.y / 32767.0 * k * (cfg.invert_y ? -1.0 : 1.0);
     const double len = std::sqrt(x * x + y * y);
+    LookStick out;
     if (len > 1.0) {
         x /= len;
         y /= len;
+        if (k > 1.0) out.over = static_cast<float>(len);
     }
-    return {to_stick(x), to_stick(y)};
+    out.stick = {to_stick(x), to_stick(y)};
+    return out;
 }
 
 uint64_t pad_default_buttons(PadSrc src, bool label_abxy) {

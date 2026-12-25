@@ -20,6 +20,9 @@ void start(const touch_map::Scroll& s, const touch_map::Snapshot& snap, float y,
 void move(float y, uint64_t now_ns);
 void lift(uint64_t now_ns);
 void stop(const char* why);
+// A new finger landed, or the scroll has nothing more to ask: a list in the smooth mode (ui/pkp_smooth_scroll.h) eases to a whole
+// row first (the scroll stays active until it has), any other list stops now as stop does.
+void settle(const char* why);
 bool active();   // a finger scrolls or a fling runs
 // Main thread, once a frame (after the gestures): moves the list toward the wanted first row; stops at either end, when the fling
 // slows down, or when the top screen is no longer the list's.

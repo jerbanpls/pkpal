@@ -2,6 +2,7 @@
 // Play mode: the frame-boundary hook (update_hook), the keep-alive pump and the on-screen keyboard service.
 #include "play_state.h"
 #include "extras/dlssg.h"
+#include "extras/framegen.h"
 
 namespace nxrt::play {
 using namespace detail;
@@ -111,6 +112,10 @@ int update_hook(::Ctx*, uint64_t, void*) {
         st.cap_surface_gen = platform::surface_generation();
         apply_frame_cap(st.settings);
     }
+    if (static bool generating = extras::framegen::wanted(); generating && !extras::framegen::running()) {   // it ended: the cap is the screen's again
+        generating = false;
+        apply_frame_cap(st.settings);
+    }
 
     // settings queued by the page
     {
@@ -131,6 +136,7 @@ int update_hook(::Ctx*, uint64_t, void*) {
             extras::set_settings(s.extras);
             extras::hdr_refresh_levels();
             apply_fps_counter(s.fps);
+            apply_shader_note(s.display);
             st.want_present.store(static_cast<int>(present_mode_for(s.display)));
             apply_audio(s.audio);
             // split screen: the window stays in its half (split_keep follows another monitor), whatever mode and size the settings name
@@ -219,12 +225,15 @@ int update_hook(::Ctx*, uint64_t, void*) {
     const bool overlay_visible = st.overlay && st.overlay->blocks_game();
     // Dialogue and menus can stop gameplay input while the world is still being rendered.
     // prepare() checks for a fresh DLSS evaluation and rejects repeated frames.
+    extras::framegen::gameplay((playing || gf.world) && !overlay_visible && !platform::minimized());
     if (extras::dlssg::ready()) extras::dlssg::gameplay(pi != 0 && !overlay_visible && !platform::minimized());
     if (overlay_visible && !st.overlay_was_visible) st.engine->release_all(now);
     st.overlay_was_visible = overlay_visible;
 
     if (st.window) {
-        platform::set_text_input(st.overlay && st.overlay->keyboard_open());   // typed text for the on-screen keyboard only
+        const bool typing = st.overlay && st.overlay->keyboard_open();
+        platform::set_text_input(typing);   // typed text for the on-screen keyboard only
+        if (st.overlay) st.overlay->set_system_keyboard(typing && platform::screen_keyboard_shown());
         const bool want = st.capture_mouse && platform::focused() && !platform::minimized() && !overlay_visible && playing &&
                           st.capture_state.load() == 0 && !hid::jc2_mouse_wants_pointer();
         if (want != platform::relative_mouse()) {
@@ -349,6 +358,7 @@ void keyboard_service() {
     if (st.window) {
         g_last_pump_ms.store(t, std::memory_order_relaxed);
         platform::set_text_input(true);
+        st.overlay->set_system_keyboard(platform::screen_keyboard_shown());
         if (platform::relative_mouse()) platform::set_relative_mouse(false);
         platform::set_cursor_visible(true);
     }

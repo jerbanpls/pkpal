@@ -194,7 +194,11 @@
     <string name="ui_battery_charging">充電中，%1$d%%</string>
     <string name="ui_battery_temp">電池 %1$.0f °C</string>
     <string name="ui_heat_warm">手機溫度偏高：建置可能變慢</string>
-    <string name="ui_heat_hot">手機因過熱降速：請讓它降溫</string>
+    <string name="ui_heat_hot">手機過熱，已自動降速</string>
+    <string name="ui_heat_hot_speed">手機將處理器限制在全速的約 %1$d%%，因此建置需要更久。用風扇吹或放在涼爽的硬質表面上會有幫助。</string>
+    <string name="ui_heat_hot_tip">手機降溫之前，建置需要更久。用風扇吹或放在涼爽的硬質表面上會有幫助。</string>
+    <string name="ui_slow_power_save">省電模式已開啟：手機執行較慢</string>
+    <string name="ui_slow_limited">手機將處理器限制在全速的約 %1$d%%</string>
     <string name="ui_plug_in">請將手機接上充電器：建置會消耗大量電力。</string>
     <string name="ui_notify_channel">建置與複製</string>
     <string name="ui_notify_build">正在建置遊戲</string>
@@ -239,6 +243,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPS 與時間</string>
     <string name="ui_set_fps_detail_2">完整：也顯示溫度和負載</string>
+    <string name="ui_set_shader_note">在遊戲中顯示「Preparing shaders」（正在準備著色器）訊息</string>
     <string name="ui_set_upscale">放大器</string>
     <string name="ui_set_upscale_off">關</string>
     <string name="ui_set_upscale_note">SGSR 會銳化放大後的 3D 畫面；選單和文字保持清晰。</string>
@@ -260,6 +265,7 @@
     <string name="ui_set_opacity">不透明度</string>
     <string name="ui_set_size">大小</string>
     <string name="ui_set_haptics">按下時震動</string>
+    <string name="ui_set_button_names">完整觸控時顯示按鈕名稱</string>
     <string name="ui_set_autohide">連接控制器時隱藏</string>
     <string name="ui_set_autohide_note">這也會隱藏圓形的選單按鈕。若要用控制器離開遊戲，請同時按住減號和加號按鈕。</string>
     <string name="ui_set_layout_reset">重設觸控配置</string>
@@ -532,4 +538,15 @@
     <string name="ui_profiles_err_too_long">名稱最多 %1$d 個字元。</string>
     <string name="ui_profiles_err_control">名稱包含無效字元。</string>
     <string name="ui_profiles_err_duplicate">已存在同名玩家。</string>
+    <string name="ui_fg_group">影格生成</string>
+    <string name="ui_fg_what">顯示比遊戲繪製的更多的影格：使用 Lossless Scaling 的影格生成，在兩個影格之間製作新的影格。本應用程式不包含它。你需要自己擁有的 Lossless Scaling，並在此選擇其中的 Lossless.dll。該檔案只留在這支手機上。</string>
+    <string name="ui_fg_choose">選擇 Lossless.dll</string>
+    <string name="ui_fg_remove">移除 Lossless.dll</string>
+    <string name="ui_fg_has">你的 Lossless.dll 包含：%1$s</string>
+    <string name="ui_fg_version">版本</string>
+    <string name="ui_fg_auto">自動</string>
+    <string name="ui_fg_motion">動作精細度</string>
+    <string name="ui_fg_note">下次啟動遊戲時生效。會占用 GPU 並略微增加操作延遲，在選單中關閉。影格率上限只計算遊戲本身的影格：60 Hz 螢幕上限制為 60 FPS 時沒有空間加入更多影格，30 FPS 則有。不支援 HDR。</string>
+    <string name="ui_fg_err_not_dll">這個檔案不是 Lossless.dll，或已損毀。</string>
+    <string name="ui_fg_err_no_set">這個 Lossless.dll 沒有完整的影格生成著色器。缺少：%1$s。</string>
 </resources>

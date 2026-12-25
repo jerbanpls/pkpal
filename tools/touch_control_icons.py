@@ -53,6 +53,8 @@ TABLER = {
     "star": ["M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245"],
     "sort-descending": ["M4 6l9 0", "M4 12l7 0", "M4 18l7 0", "M15 15l3 3l3 -3", "M18 6l0 12"],
     "check": ["M5 12l5 5l10 -10"],
+    "walk": ["M12 4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 21l3 -4", "M16 21l-2 -4l-3 -3l1 -6", "M6 12l2 -3l4 -1l3 3l3 1"],
+    "run": ["M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 17l5 1l.75 -1.5", "M15 21v-4l-4 -3l1 -6", "M7 12v-3l5 -1l3 3l3 1"],
 }
 
 # Cell order = touch_controls::Icon in input/pkp_touch_controls.cpp (cell i: column i % 4, row i / 4).
@@ -71,6 +73,9 @@ ICONS = [
     ("Favorite", "star"),
     ("Sort", "sort-descending"),
     ("Confirm", "check"),
+    # the Sprint button: running on (lit), walking only (off)
+    ("Walk", "walk"),
+    ("Run", "run"),
 ]
 CELL = 96
 COLS, ROWS = 4, 4

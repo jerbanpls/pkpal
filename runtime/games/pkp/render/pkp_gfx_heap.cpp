@@ -19,8 +19,11 @@
 //   general  +56 B per pixel above 1920x1080 (twice the start-up rate: +332 MiB at 4K);
 //   RT       +160 B per pixel, so it keeps the console's headroom above start-up, up to the 4 GiB cap (+595 MiB at 4K).
 // The arena grows by the sum (a pool grown alone fails its storage allocation): +928 MiB at 4K, within the +937 MiB that the clamped 8K
-// size used before (larger sizes now need more: untested). At 1920x1080 and below nothing is hooked. Pools stay under 4 GiB (the suballocator may keep 32-bit offsets): a
+// size used before (larger sizes now need more). At 1920x1080 and below nothing is hooked. Pools stay under 4 GiB: a
 // render size whose start-up RT use plus 1 GiB would not fit is clamped to the largest that fits.
+// The cap leaves the RT pool at 3840x2160 555 MiB short of the console's headroom (3.0.0: 3700 + 950 MiB wanted, 4095 given), and towns
+// then stop loading. The game does not need the cap: its allocator, the allocator's callers and the NVN calls keep 64-bit offsets and
+// sizes. What may is the machine, so the pool goes past 4 GiB only where full_rt_refused() finds nothing against it.
 // Game targets are also held to 3840x2160 pixels, the largest size known to load the world. Above it the start-up rate no longer holds:
 // a 4K window at 133% (5088x2862) and at 200% (clamped to 5312x2988) both filled the 4095 MiB RT pool to 99% on the title screen (the
 // estimate was ~2.7 GiB), and the world load then waited on the loading screen for good. Larger render scales are clamped to the
@@ -33,10 +36,12 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <string>
 
 #include "nxrt/hooks.h"
 #include "nxrt/log.h"
 #include "nxrt/memory.h"
+#include "nxrt/nvn_backend.h"
 #include "nxrt/svc.h"
 
 namespace nxrt::games::pkp {
@@ -57,6 +62,10 @@ constexpr uint64_t kGameHeapKept = 144 * kMiB;
 // (0x144407008 at 0x1275fb4..0x1275fcc); the general pool is unchanged.
 constexpr uint64_t kGeneralPool = 0x14c00000ull, kRtPool = 0xe7400000, kArena = 0x144407008;
 constexpr uint64_t kPoolCap = 0xfff00000ull;
+// The full render-target pool: a card sold with 8 GB reports a little less, and beside the arena the game's heap keeps at least what the
+// console's has (9 GiB for a game, less kGameHeapKept and the arena).
+constexpr uint64_t kFullRtVram = 7680 * kMiB;
+constexpr uint64_t kHeapBesideArena = 9216 * kMiB - kGameHeapKept - kArena;
 constexpr int64_t kConsolePixels = 1920ll * 1080;
 constexpr int64_t kMaxPixels = 3840ll * 2160;       // the largest game target size known to load the world (see the top of this file)
 constexpr uint64_t kGeneralPerPixel = 56;
@@ -71,7 +80,8 @@ GfxHeapPlan plan_for(int w, int h) {
     const uint64_t dpx = static_cast<uint64_t>(std::max<int64_t>(0, static_cast<int64_t>(w) * h - kConsolePixels));
     p.extra_general = round_up_mib(kGeneralPerPixel * dpx);
     // the console's headroom kept (3500 MiB + the extra targets), up to the cap; never less than start-up use + 1 GiB (fits() checks that)
-    const uint64_t rt_want = std::min(kRtPool + round_up_mib(kRtPerPixel * dpx), kPoolCap);
+    p.rt_full = kRtPool + round_up_mib(kRtPerPixel * dpx);
+    const uint64_t rt_want = std::min(p.rt_full, kPoolCap);
     const uint64_t rt_need = round_up_mib(kRtAt1080 + kRtPerPixel * dpx + kRtMargin);
     const uint64_t rt = std::max(rt_want, rt_need);
     p.extra_rt = rt > kRtPool ? rt - kRtPool : 0;
@@ -83,6 +93,20 @@ GfxHeapPlan plan_for(int w, int h) {
 
 bool fits(const GfxHeapPlan& p) {
     return p.general <= kPoolCap && p.rt <= kPoolCap && static_cast<int64_t>(p.w) * p.h <= kMaxPixels;
+}
+
+// Why this machine keeps the render-target pool under 4 GiB; empty: it may have p.rt_full.
+std::string full_rt_refused(const GfxHeapPlan& p) {
+    const nvn::PoolOutlook o = nvn::pool_outlook(p.rt_full);
+    if (!o.discrete) return "not a discrete graphics card";
+    if (o.vram_bytes < kFullRtVram) return "the card has " + std::to_string(o.vram_bytes / kMiB) + " MiB, less than 8 GB";
+    if (!o.in_parts) return "the pool would be imported as one piece";
+    // the heap the game will set (gfx_heap_install); memory added for the grown arena is not counted
+    const uint64_t told = svc_total_memory(), section = mem::heap_planned();
+    const uint64_t heap = std::min(told > kGameHeapKept ? told - kGameHeapKept : 0, section);
+    const uint64_t need = p.arena - p.rt + p.rt_full + kHeapBesideArena;
+    if (heap < need) return "the game's heap has " + std::to_string(heap / kMiB) + " MiB, it takes " + std::to_string(need / kMiB);
+    return {};
 }
 
 struct Heap {
@@ -162,7 +186,21 @@ GfxHeapPlan gfx_heap_plan(int w, int h) {
     return plan_for(1920, 1080);   // not reached: any shape at 1080 lines fits
 }
 
-void gfx_heap_install(uint64_t base, const GfxHeapPlan& plan, HookSet& hooks) {
+void gfx_heap_install(uint64_t base, const GfxHeapPlan& capped, HookSet& hooks) {
+    GfxHeapPlan plan = capped;
+    if (plan.rt_full > plan.rt) {
+        const uint64_t more = plan.rt_full - plan.rt;
+        const std::string why = full_rt_refused(plan);
+        if (why.empty()) {
+            plan.extra_rt += more;
+            plan.rt += more;
+            plan.arena += more;
+            NXLOG_I(kTag, "graphics pools: the render-target pool gets its full %llu MiB, past 4 GiB", static_cast<unsigned long long>(plan.rt / kMiB));
+        } else {
+            NXLOG_I(kTag, "graphics pools: the render-target pool stays at %llu MiB, %llu MiB under its full size: %s",
+                    static_cast<unsigned long long>(plan.rt / kMiB), static_cast<unsigned long long>(more / kMiB), why.c_str());
+        }
+    }
     Heap& hp = heap();
     hp.plan = plan;
     if (plan.extra_general == 0 && plan.extra_rt == 0) {

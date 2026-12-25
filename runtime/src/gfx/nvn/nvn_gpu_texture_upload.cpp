@@ -143,7 +143,10 @@ static bool gpu_pitch_copy(Texture* t, TexGpu& g, Frame& f, const TexLayout& L) 
 static bool gpu_untile_impl(Texture* t, TexGpu& g, Frame& f, const char** why);
 static bool gpu_untile(Texture* t, TexGpu& g, Frame& f) {
     const char* why = "";
-    if (gpu_untile_impl(t, g, f, &why)) return true;
+    if (gpu_untile_impl(t, g, f, &why)) {
+        texprep::discard(t);     // a background job's result for this content has no other reader
+        return true;
+    }
     static int logged = 0;
     if (t->storage_size >= (1u << 20) && logged < 12) {
         ++logged;

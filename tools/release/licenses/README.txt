@@ -16,10 +16,13 @@ Notices
 Components of the runtime (pkp_rt, libpkp_rt) and the game layer
   SDL3 (zlib), Dear ImGui (MIT), volk (MIT), VulkanMemoryAllocator (MIT), Vulkan-Headers (Apache-2.0 OR MIT), zstd (BSD-3-Clause),
   miniz (MIT), SMAA (MIT), NVIDIA Image Scaling (MIT), AMD FidelityFX FSR 1 and FidelityFX API headers (MIT),
-  NVIDIA Streamline headers (MIT), the NVN header (MIT), libvpx and its x86inc macros (BSD-3-Clause, ISC; Windows builds),
+  NVIDIA Streamline headers (MIT), the NVN header (MIT), libvpx and its x86inc macros (BSD-3-Clause, ISC; x86inc in the x64 builds),
   astc-encoder (Apache-2.0), bc7enc_rdo (MIT or public domain, bc7e under Apache-2.0), ISPC (BSD-3-Clause), DejaVu fonts
   (Bitstream Vera licence), Font Awesome Free icons (CC BY 4.0: the icons of the in-game Settings tabs), Tabler Icons (MIT: the
   icons of the touch controls), Qualcomm Snapdragon Game Super Resolution 1 and 2 (BSD-3-Clause), bcdec (MIT or public domain).
+Frame generation library of the Android app (libbloodframe.so)
+  Bloodframe and lsfg-vk (MIT), dxbc from DXVK (zlib/libpng), pe-parse (MIT), volk (MIT). The Lossless Scaling models it runs are
+  not part of any package: they are read from the player's own copy of that program.
 Code adapted from other projects
   pokopia-native and its co-op module pokopia-coop (MIT), the coop-anything co-op flight recorder (MIT), SuperMarioWonderRecomp (MIT),
   Ryujinx / ryubing (MIT), totk-pc-recomp (MIT), musl (MIT), libnx (ISC), LLVM libc++abi (Apache-2.0 with LLVM exception), yuzu and Eden (GPL-2.0-or-later), smo-recomp (GPL-3.0),

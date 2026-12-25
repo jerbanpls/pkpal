@@ -409,6 +409,10 @@ uint32_t findMemoryTypeIndex(VkPhysicalDevice physicalDevice, VkMemoryRequiremen
             if (memProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_COHERENT_BIT_AMD)
                 continue;
 
+            // changed: protected memory is only for protected resources and queues; ordinary work reads noise from it
+            if (memProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_PROTECTED_BIT)
+                continue;
+
             // if just device-local memory is requested, make sure this is the invisible heap to prevent over-subscribing the local heap
             if (requestedProperties == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT && (memProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
                 continue;
@@ -1693,7 +1697,7 @@ FfxErrorCode CreateBackendContextVK(FfxInterface* backendInterface, FfxEffect ef
                 if (memoryTypeBits & memoryBit)
                 {
                     const VkMemoryPropertyFlags memFlags = memoryProps.memoryTypes[i].propertyFlags;
-                    if ((memFlags & requiredMemoryFlags) == requiredMemoryFlags)
+                    if ((memFlags & requiredMemoryFlags) == requiredMemoryFlags && !(memFlags & VK_MEMORY_PROPERTY_PROTECTED_BIT))
                     {
                         const uint32_t cost = ffxCountBitsSet(preferredFlags & ~memFlags);
                         if (cost < memoryCost)

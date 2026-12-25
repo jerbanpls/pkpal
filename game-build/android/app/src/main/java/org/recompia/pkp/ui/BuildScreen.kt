@@ -3,7 +3,6 @@ package org.recompia.pkp.ui
 
 import android.Manifest
 import android.os.Build
-import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -393,21 +392,26 @@ private fun StepRow(current: Int, done: Boolean, steps: List<Pair<List<String>, 
 @Composable
 fun HealthStrip() {
     val h = rememberHealth() ?: return
-    // Android's thermal status decides (it is what slows the build down); the battery temperature is only extra detail
-    val heat = when {
-        h.thermal >= PowerManager.THERMAL_STATUS_SEVERE -> R.string.ui_heat_hot
-        h.thermal == PowerManager.THERMAL_STATUS_MODERATE -> R.string.ui_heat_warm
-        else -> null
-    }
+    val slow = h.slowdown
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (heat != null) Pill(stringResource(heat), if (heat == R.string.ui_heat_hot) Rc.danger else Rc.warn,
-            if (heat == R.string.ui_heat_hot) Rc.tintDanger else Rc.tintWarn, Icons.Rounded.Warning)
+        when (slow) {
+            Slowdown.HOT -> Pill(stringResource(R.string.ui_heat_hot), Rc.warn, Rc.tintWarn, Icons.Rounded.Thermostat)
+            Slowdown.WARM -> Pill(stringResource(R.string.ui_heat_warm), Rc.warn, Rc.tintWarn, Icons.Rounded.Thermostat)
+            Slowdown.POWER_SAVE -> Pill(stringResource(R.string.ui_slow_power_save), Rc.warn, Rc.tintWarn, Icons.Rounded.Warning)
+            Slowdown.LIMITED -> Pill(stringResource(R.string.ui_slow_limited, h.cpuPercent ?: 0), Rc.text2, Rc.surface2)
+            Slowdown.NONE -> {}
+        }
         if (h.batteryPct >= 0) Pill(
             stringResource(if (h.charging) R.string.ui_battery_charging else R.string.ui_battery, h.batteryPct),
             if (h.charging) Rc.accent else Rc.warn, if (h.charging) Rc.tintAccent else Rc.tintWarn,
         )
-        h.batteryTempC?.let { Pill(stringResource(R.string.ui_battery_temp, it), Rc.text2, Rc.surface2, Icons.Rounded.Thermostat) }
+        // beside a heat warning a cool battery only looks like a contradiction: shown there only when the battery is hot itself
+        h.batteryTempC?.takeIf { (slow != Slowdown.HOT && slow != Slowdown.WARM) || it >= 40f }
+            ?.let { Pill(stringResource(R.string.ui_battery_temp, it), Rc.text2, Rc.surface2, Icons.Rounded.Thermostat) }
     }
+    if (slow == Slowdown.HOT) Text(
+        h.cpuPercent?.let { stringResource(R.string.ui_heat_hot_speed, it) } ?: stringResource(R.string.ui_heat_hot_tip),
+        style = MaterialTheme.typography.bodySmall, color = Rc.text2)
     if (!h.charging) Text(stringResource(R.string.ui_plug_in), style = MaterialTheme.typography.bodySmall, color = Rc.warn)
 }
 

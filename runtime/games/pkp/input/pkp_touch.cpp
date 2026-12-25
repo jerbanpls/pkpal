@@ -54,6 +54,8 @@
 #include "core/pkp_layout.h"
 #include "input/pkp_aim.h"
 #include "input/pkp_touch_controls.h"
+#include "input/pkp_touch_edit.h"
+#include "input/pkp_touch_layout.h"
 #include "input/pkp_touch_mode.h"
 #include "input/pkp_touch_move.h"
 #include "input/pkp_touch_photo.h"
@@ -76,6 +78,7 @@
 #include <cstdio>
 
 #include "nxrt/frame_limiter.h"
+#include "nxrt/input.h"
 #include "nxrt/log.h"
 
 namespace nxrt::games::pkp {
@@ -105,6 +108,7 @@ struct State {
     uint64_t base = 0;
     screens::Top top{};   // the top screen last logged, and its entry count (game thread only)
     int top_count = -2;   // -2: nothing logged yet (a count reads -1 when unknown)
+    bool editing = false; // the layout editor had the fingers at the last frame (main thread)
     bool menu = false;    // a screen was on the stack at the last frame (main thread)
     bool live = false;    // the world gestures were live at the last frame (no screen, the player loaded)
     bool visuals = false; // touch_mode::visuals() at the last frame (main thread)
@@ -301,6 +305,7 @@ void frame(bool, double, play::GameFrame*) {
     if (const bool vis = touch_mode::visuals(); vis != g.visuals) {
         g.visuals = vis;
         if (!swapped) drop_own(vis ? "touch visuals on" : "touch visuals off");
+        if (!vis) touch_edit::end("own controls off", now);
         touch_pinch::reset();   // mode 2 came or went: no step left to fire later
     }
     menu_picture::keep(!off);
@@ -310,6 +315,7 @@ void frame(bool, double, play::GameFrame*) {
     const size_t n = g.host->fingers(f, kMaxFingers);
     if (n) touch_controls::set_picture_mm(f[0].height_mm), g.aspect = f[0].aspect;   // the mm below hold with the controls not drawn
     if (off) {
+        input::mouse_touch_aim(true);
         for (size_t i = 0; i < n; ++i) {
             Track* t = std::find_if(g.tracks, g.tracks + g.count, [&](const Track& k) { return k.id == f[i].id; });
             if (t == g.tracks + g.count && f[i].down && g.count < kMaxFingers) g.tracks[g.count++] = Track{f[i].id};
@@ -345,7 +351,23 @@ void frame(bool, double, play::GameFrame*) {
     if (touch_mode::visuals()) touch_pinch::tick(now, snap.player_live);   // mode 2 only (no pinch, no lines in mode 1)
     touch_map::remember();
     touch_world::remember_cross(now);
+    touch_layout::frame();
     touch_controls::frame(g.host, now, snap.top.kind == screens::Kind::Title);
+    input::mouse_touch_aim(!m2);   // mode 2 moves the camera from the finger itself: SDL's emulated mouse motion of the same finger would turn it twice
+    if (touch_edit::active()) {   // the layout editor has every finger: nothing reaches the game meanwhile
+        if (!g.editing) {
+            g.editing = true;
+            release_all("layout editor");
+            menu_touch::reset(g.host, &snap);   // a finger still on a prompt lifts in the editor, where they do not see it
+            touch_photo::reset();
+            touch_pinch::reset();
+        }
+        g.count = 0;
+        touch_edit::frame(f, n, now);
+        output(0, 0, 0, 0, 0);
+        return;
+    }
+    g.editing = false;
     const bool photo = snap.top.kind == screens::Kind::Photo;
     play::Finger mf[kMaxFingers], pf[kMaxFingers];
     bool landed[kMaxFingers];
@@ -358,6 +380,7 @@ void frame(bool, double, play::GameFrame*) {
         const bool fresh = t == g.tracks + g.count;
         if (fresh) {
             if (g.count == kMaxFingers) continue;
+            if (f[i].down_ns <= touch_edit::ended_ns()) continue;   // landed in the layout editor: presses nothing until it lifts
             // where it landed, not where it is by now (a finger can move before the first frame that sees it)
             play::Finger landing = f[i];
             landing.u = f[i].down_u;
@@ -410,6 +433,7 @@ void frame(bool, double, play::GameFrame*) {
     if (joined) o.dragging = o.aiming = false;
     if (m2) pinch_frame();   // mode 2 only: no pinch and no "pinch:" lines in mode 1
     menu_touch::frame(g.host, snap, mf, landed, mn, now);
+    o.held |= menu_touch::held();
     touch_photo::Out po;
     touch_photo::frame(pf, pn, dt, &po);
     if (po.looking) touch_move::photo_look(po.vx, po.vy, o);
@@ -482,6 +506,8 @@ void install(const FeatureInstall& in) {
 void settings_changed(const play::Settings& s) { touch_controls::settings(s); }
 
 void remove() {
+    touch_edit::end("touch feature removed", g.last_ns);
+    input::mouse_touch_aim(true);
     menu_picture::keep(false);
     menu_touch::reset(nullptr, nullptr);
     touch_drag::remove();

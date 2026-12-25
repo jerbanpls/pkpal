@@ -20,6 +20,9 @@
 //    the inventory manager [0x3561928] +0x30 / +0x38 (0x71002ef480; kind 4: 0x71002ef77c), the path that also works in Link Play.
 //  * The key guide shows the hold as key guide 126 "Hold to Sort" (the second X prompt, next to "Swap", in every browsing set of
 //    these screens and in no holding set). Its part's layout goes to the menu pointer (pkp_key_guide.h), so a left click on it sorts.
+//    The part, not the widget's entry list, says what is on screen: the game empties the list a few milliseconds after the layout pass
+//    and leaves the parts drawn, and it can fill them before the screen's first frame. A part belongs to the prompt it was last filled
+//    with; a click waits for the screen's next browsing frame.
 #include "ui/pkp_sort.h"
 #include "core/pkp_game_version.h"
 #include "core/pkp_guest.h"
@@ -46,6 +49,7 @@ constexpr uint64_t kPlayerOf = M(0xb52398);         // (screen + 0x30) -> player
 constexpr uint64_t kPlayerHelper = 0x30, kType = 0x148, kId = 0x154, kState = 0x160, kScreenKind = 0x168, kCursorKind = 0x169;
 constexpr uint8_t kBrowsing = 1;
 constexpr auto kReopenGap = std::chrono::milliseconds(300);   // no screen frame for this long = the screen was closed
+constexpr auto kClickWait = std::chrono::seconds(1);          // a click no browsing frame took for this long is dropped
 constexpr uint16_t kHoldToSortGuide = 126;       // key guide "Hold to Sort" (X held)
 
 using guest::rd;
@@ -59,9 +63,10 @@ struct State {
     bool auto_pending = false;
     // the key guide prompt
     int client = -1;                              // the key guide client
-    std::atomic<uint64_t> widget{0};              // the key guide widget that last filled a "Hold to Sort" part
+    std::atomic<uint64_t> widget{0};              // the key guide widget whose part shows "Hold to Sort"
+    uint64_t part_layout = 0;                     // that part's layout, 0 = no part shows it (guest thread)
     uint64_t row = 0;                             // key guide 126's table row
-    std::atomic<bool> click{false};               // a click on the prompt (main thread), taken at the screen's next frame
+    std::atomic<int64_t> click_at{0};             // when the prompt was clicked (main thread, steady clock ticks), 0 = no click waiting
 };
 State g;
 
@@ -74,7 +79,10 @@ bool hold_sorts(uint8_t screen_kind, uint8_t cursor) {
 
 // Runs the game's sort of the panel of kind `kind`, as its hold does.
 void game_sort(::Ctx* c, uint64_t screen, uint8_t kind, const char* why) {
-    if (!(call(c, g.base + kCanAct, screen) & 1)) return;
+    if (!(call(c, g.base + kCanAct, screen) & 1)) {
+        NXLOG_I(kTag, "inventory sort: %s not taken: the container is gone (kind %u)", why, kind);
+        return;
+    }
     const uint8_t player = static_cast<uint8_t>(call(c, g.base + kPlayerOf, screen + kPlayerHelper));
     const uint8_t type = rd<uint8_t>(screen + kType);
     const uint16_t id = rd<uint16_t>(screen + kId);
@@ -90,51 +98,69 @@ int hook_screen_frame(::Ctx* c, uint64_t, void*) {
     if (screen != g.screen || now - g.last_frame > kReopenGap) {   // the screen (re)opened
         g.screen = screen;
         g.auto_pending = g.autosort;
-        g.click = false;
     }
     g.last_frame = now;
-    const bool clicked = g.click.exchange(false);
-    if (!clicked && !g.auto_pending) return 0;
-    if (rd<uint8_t>(screen + kState) != kBrowsing) return 0;   // as the hold: never while an item is held (the autosort waits)
+    int64_t at = g.click_at.load(std::memory_order_acquire);
+    const uint8_t state = rd<uint8_t>(screen + kState);
+    if (at && now - std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(at)) > kClickWait) {
+        if (g.click_at.compare_exchange_strong(at, 0))
+            NXLOG_I(kTag, "inventory sort: click not taken: the screen was not browsing within %lld s (state %u)",
+                    static_cast<long long>(kClickWait.count()), state);
+        at = 0;
+    }
+    if (!at && !g.auto_pending) return 0;
+    if (state != kBrowsing) return 0;   // as the hold: never while an item is held (the click and the autosort wait)
+    const bool clicked = at && g.click_at.exchange(0) != 0;
     if (g.auto_pending) {
         g.auto_pending = false;
         game_sort(c, screen, 0, "bag opened");
     }
     const uint8_t kind = rd<uint8_t>(screen + kCursorKind);
-    if (clicked && hold_sorts(rd<uint8_t>(screen + kScreenKind), kind)) game_sort(c, screen, kind, "click");
+    if (clicked) {
+        const uint8_t screen_kind = rd<uint8_t>(screen + kScreenKind);
+        if (hold_sorts(screen_kind, kind)) game_sort(c, screen, kind, "click");
+        else NXLOG_I(kTag, "inventory sort: click not taken: the game does not sort panel kind %u of screen kind %u", kind, screen_kind);
+    }
     return 0;
 }
 
 // ---- the key guide prompt ----
 
-// The screen is open now (its per-frame hook ran within the reopen gap).
-bool screen_up() { return g.screen && std::chrono::steady_clock::now() - g.last_frame < kReopenGap; }
-
-// A "Hold to Sort" part is filled while the bag / container screen is up: its layout takes the menu pointer's clicks.
+// A part is filled: "Hold to Sort" gives its layout to the menu pointer, any other prompt in the same part takes it away again.
 void part_filled(::Ctx* c, const key_guide::Part& p) {
     if (!g.row) g.row = key_guide::guide_row(c, kHoldToSortGuide);
-    if (!g.row || p.row != g.row || !screen_up()) return;
-    g.widget = p.widget;
-    key_guide::set_click_layout(g.client, key_guide::layout_of(c, p));
+    const bool ours = g.row && p.row == g.row;
+    if (!ours && !g.part_layout) return;
+    const uint64_t layout = key_guide::layout_of(c, p);
+    if (ours) {
+        g.widget.store(p.widget, std::memory_order_release);
+        g.part_layout = layout;
+    } else if (layout == g.part_layout) {
+        g.part_layout = 0;
+    } else {
+        return;
+    }
+    key_guide::set_click_layout(g.client, g.part_layout);
 }
 
-// Main thread: a left click on the prompt. Taken only while the screen is up and its key guide still shows "Hold to Sort" (the widget
-// reuses its part instances for other sets, whose clicks go on as before).
+// Main thread: a left click on the part that shows the prompt. Not taken once its key guide is hiding.
 bool click(play::Act* act) {
-    key_guide::Entries e;
-    if (!screen_up() || !key_guide::entries(g.widget.load(), &e)) return false;
-    for (uint64_t i = 0; i < e.count; ++i)
-        if (e.id(i) == kHoldToSortGuide) {
-            g.click = true;
-            *act = play::Act::None;
-            return true;
-        }
-    return false;
+    const uint64_t widget = g.widget.load(std::memory_order_acquire);
+    if (widget && !key_guide::shown(widget)) {
+        NXLOG_I(kTag, "inventory sort: click not taken: the key guide is not on screen (state %d)", key_guide::state(widget));
+        return false;
+    }
+    g.click_at.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_release);
+    *act = play::Act::None;
+    return true;
 }
 
 void install(const FeatureInstall& in) {
     const uint64_t base = in.base;
     g.base = base;
+    g.part_layout = 0;
+    g.widget = 0;
+    g.click_at = 0;
     g.click_sort = settings::get_bool(settings::Key::InventorySort);
     g.autosort = settings::get_bool(settings::Key::InventoryAutosort);
     g.log = settings::is_set(settings::Key::MenuLog) && settings::get_int(settings::Key::MenuLog) > 0;   // only when set: the menu's default 1 does not log

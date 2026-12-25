@@ -9,7 +9,7 @@
 namespace nxrt::games::pkp::touch_icons {
 
 // Atlas cells, in the tool's ICONS order. None: no icon.
-enum class Icon : int { Menu, Bag, Jump, PickUp, Emote, Photo, Action, Close, Settings, Info, Favorite, Sort, Confirm, None };
+enum class Icon : int { Menu, Bag, Jump, PickUp, Emote, Photo, Action, Close, Settings, Info, Favorite, Sort, Confirm, Walk, Run, None };
 
 // Overlay thread: icon centred at x, y in a square of side 2 s (canvas px), white with alpha = coverage, times tint. Nothing for None.
 void draw(gfx::OverlayCanvas& c, Icon icon, float x, float y, float s, uint32_t tint);

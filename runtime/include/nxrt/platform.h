@@ -123,6 +123,7 @@ void set_cursor_visible(bool on);             // the OS cursor over the window (
 // SDL text input on the window (input::EventType::Text events, the IME): off unless something takes typing (the overlay's on-screen
 // keyboard). Main thread; cheap when nothing changes.
 void set_text_input(bool on);
+bool screen_keyboard_shown();                 // the system's own keyboard (a phone's) covers part of the window. Main thread
 bool relative_mouse_is_raw();                 // true when the system-scale hint is off (the unaccelerated setup)
 
 // Polled gamepad state (play mode): what SDL's gamepad layer reports for one open pad. SDL normalises every controller to the Xbox
@@ -139,9 +140,9 @@ bool gamepad_sensors(uint32_t id, float accel[3], float gyro[3]);      // latest
                                                                        // A Steam virtual pad without sensors reads the hidden pad behind it (InitOptions::pad_motion)
 bool gamepad_rumble(uint32_t id, uint16_t low, uint16_t high, uint32_t duration_ms);   // 0..65535 per motor; (0, 0) stops it; false when unsupported
 // A short vibration of the device itself (touch feedback): strength 1 light (12 ms), 2 firmer (25 ms). Logged at debug level ("haptic N"); felt only
-// on Android with a vibrator, nothing elsewhere; off while the host app's press vibration switch is off (env NXRT_ANDROID_HAPTICS=0). Never
-// waits for the vibrator.
-void haptic(int strength);
+// on Android with a vibrator, nothing elsewhere. scale multiplies the amplitude (0 or less: 1; the result is kept within 0.1..1). Never waits for the vibrator. Whether to click at all is the
+// caller's choice (the game's [pkp] touch_haptics).
+void haptic(int strength, float scale = 1.f);
 // SDL lists a touch screen: a device of type SDL_TOUCH_DEVICE_DIRECT that is not SDL's mouse touch device nor, on desktop, its pen
 // device (a touchpad or a pen tablet does not count; on Android the pen is on the screen and counts). Always true on Android.
 bool direct_touch_present();

@@ -47,6 +47,9 @@ enum class Key : uint8_t {
     TouchCameraInvertX,
     TouchCameraInvertY,
     TouchPromptSize,
+    TouchHaptics,
+    TouchButtonNames,
+    TouchLayout,
     // graphics (pkp_quality.cpp, pkp_taa.cpp)
     QualityPreset,
     FogStrength,

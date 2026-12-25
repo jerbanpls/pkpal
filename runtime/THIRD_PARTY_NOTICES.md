@@ -193,10 +193,21 @@ Copyright 2015-2026 The Khronos Group Inc. Files fall under Apache-2.0 or MIT (S
 ### Tools linked at build time
 
 `nxrt_gfx` links `tools/textures` (astc2bc7, GPL-3.0-or-later; it bundles ARM astcenc 5.7.0, Apache-2.0, loaded as decoder DLLs next to the executable, and bc7e from bc7enc_rdo, Apache-2.0) and `tools/tiling` (GPL-3.0-or-later). Their notices are in those folders.
+## Bloodframe and lsfg-vk (MIT), with dxbc (zlib/libpng), pe-parse (MIT) and volk (MIT)
+
+`libbloodframe.so` in the Android app, a library of its own that the app loads only while the player has frame generation on (`src/gfx/extras/framegen.cpp`; nothing is linked against it). Built by `game-build/scripts/build-bloodframe.sh` from https://github.com/ducvd89/bloodframe, commit 2eff8c871a7dadc59dc42afd2ebaac9b6c4def79, with the small patches in `game-build/bloodframe/patches/`. Copyright (c) 2025 lsfg-vk (PancakeTAS), Copyright (c) 2026 Cid (ducvd89); Bloodframe is based on lsfg-vk 1.0 by way of GameNative's Android fork of it. Licence text: `third_party/bloodframe/LICENSE.txt` (with the C API header `bb_lsfg.h`, unmodified), `licenses/LICENSE.bloodframe-lsfg-vk.MIT.txt` in the release. Compiled into the same library:
+
+- dxbc, the DXBC to SPIR-V translator of DXVK as a library, from Bloodframe's `thirdparty/dxbc` (zlib/libpng licence; Copyright (c) 2017 Philip Rebohle, 2019 Joshua Ashton, 2019 Robin Kertels, 2023 Jeffrey Ellison): `licenses/LICENSE.dxbc-DXVK.zlib.txt`.
+- pe-parse, https://github.com/trailofbits/pe-parse, commit 31ac5966503689d5693cd9fb520bd525a8710e17 (MIT; Copyright (c) 2013 Andrew Ruef): `licenses/LICENSE.pe-parse.MIT.txt`.
+- volk, https://github.com/zeux/volk, commit be3dbd49bf77052665e96b6c7484af855e7e5f67 (MIT; Copyright (c) 2018-2025 Arseny Kapoulkine): `licenses/LICENSE.volk.MIT.txt`.
+
+Bloodframe's MAKO-FG back end is not built and nothing of it is shipped (its model is for non-commercial use only). The frame generation models themselves are part of Lossless Scaling, a program sold by its authors: this project neither contains, downloads nor links to them. The player chooses the `Lossless.dll` of their own copy, and it is read on the phone only.
+
 ## libvpx 1.16.0 (BSD-3-Clause; x86inc assembly macros ISC)
 
 Linked statically into Switch 2 builds for the host nn::codec VP9/VP8 decoders (src/media/video_codec.cpp, cmake/media_deps.cmake), built
-by vcpkg (`vcpkg install libvpx:x64-windows-static`, port libvpx 1.16.0#3). Upstream: https://chromium.googlesource.com/webm/libvpx.
+by vcpkg (`vcpkg install libvpx:x64-windows-static`, port libvpx 1.16.0#3) on Windows and by
+`game-build/scripts/build-libvpx.sh` from the unchanged v1.16.0 source on Linux, macOS and Android. Upstream: https://chromium.googlesource.com/webm/libvpx.
 Licence text as installed by vcpkg (`share/libvpx/copyright`), reproduced verbatim:
 
 ```text

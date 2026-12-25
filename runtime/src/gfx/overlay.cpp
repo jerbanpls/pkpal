@@ -2,6 +2,7 @@
 // Dear ImGui overlay (declarations in include/nxrt/overlay.h). ImGui and its Vulkan backend are pinned in cmake/gfx_deps.cmake.
 #include "overlay_impl.h"
 
+#include "extras/framegen.h"
 #include "nxrt/notices.h"
 #include "nxrt/platform_facts.h"
 
@@ -72,6 +73,47 @@ void Overlay::Impl::update_scale(const VkExtent2D& extent) {
     style.FontScaleDpi = want;
 }
 
+namespace {
+ImGui_ImplVulkan_PipelineInfo pipeline_info(const VkFormat* color_format) {   // ImGui copies the format
+    ImGui_ImplVulkan_PipelineInfo pi = {};
+    pi.PipelineRenderingCreateInfo = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR};
+    pi.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+    pi.PipelineRenderingCreateInfo.pColorAttachmentFormats = color_format;
+    return pi;
+}
+}  // namespace
+
+VkFormat Overlay::Impl::choose_target(bool hdr_output, VkFormat format) {
+    output_format = format;
+    output_hdr = hdr_output;
+    hdr = false;
+    if (!hdr_output) return format;
+    if (!composite_failed && !composite.init(*ctx.device)) {
+        composite_failed = true;
+        NXLOG_W(kTag, "HDR overlay composite failed to initialise: the overlay is drawn straight into the HDR swapchain (colours will look wrong)");
+    }
+    if (composite_failed) return format;
+    hdr = true;   // ImGui draws into an RGBA8 target that the composite maps onto the swapchain (see draw)
+    return VK_FORMAT_R8G8B8A8_UNORM;
+}
+
+// Everything of the overlay but its pipeline is independent of the target's format: the context (open menus, focus), fonts and textures stay.
+void Overlay::Impl::follow_output(const FrameInfo& f) {
+    if (f.format == output_format && f.hdr_output == output_hdr) return;
+    const VkFormat was = output_format;
+    const bool was_hdr = output_hdr;
+    const VkFormat want = choose_target(f.hdr_output, f.format);
+    if (!hdr) composite.shutdown();   // its full-size target is of no use to an SDR picture (waits for the GPU)
+    if (want != color_format) {
+        ctx.device->wait_idle();      // frames still running use the pipeline; every earlier one is submitted (nvn_present.cpp drains first)
+        const ImGui_ImplVulkan_PipelineInfo pi = pipeline_info(&want);
+        ImGui_ImplVulkan_CreateMainPipeline(&pi);
+        color_format = want;
+    }
+    NXLOG_I(kTag, "the swapchain changed from %s (format %d) to %s (format %d): the overlay follows%s", was_hdr ? "HDR" : "SDR", static_cast<int>(was),
+            f.hdr_output ? "HDR" : "SDR", static_cast<int>(f.format), hdr ? ", composited" : "");
+}
+
 std::unique_ptr<Overlay> Overlay::create(const Context& ctx, std::string* error) {
     if (!ctx.device || !ctx.renderer) {
         if (error) *error = "overlay needs a device and a renderer";
@@ -81,16 +123,7 @@ std::unique_ptr<Overlay> Overlay::create(const Context& ctx, std::string* error)
     o->impl_ = new Impl();
     Impl& s = *o->impl_;
     s.ctx = ctx;
-    s.color_format = ctx.renderer->format();
-    if (ctx.renderer->output_kind() != extras::OutputKind::Sdr8) {
-        // HDR swapchain: ImGui draws into an RGBA8 target that the composite maps onto the swapchain (see draw)
-        if (s.composite.init(*ctx.device)) {
-            s.hdr = true;
-            s.color_format = VK_FORMAT_R8G8B8A8_UNORM;
-        } else {
-            NXLOG_W(kTag, "HDR overlay composite failed to initialise: the overlay is drawn straight into the HDR swapchain (colours will look wrong)");
-        }
-    }
+    s.color_format = s.choose_target(ctx.renderer->output_kind() != extras::OutputKind::Sdr8, ctx.renderer->format());
     const std::string key = config_get_str("gfx", "overlay_key", "F1");
     if (const SDL_Scancode sc = SDL_GetScancodeFromName(key.c_str()); sc != SDL_SCANCODE_UNKNOWN) s.toggle_sc = sc;
     else NXLOG_W(kTag, "unknown [gfx] overlay_key '%s': using F1", key.c_str());
@@ -109,9 +142,6 @@ std::unique_ptr<Overlay> Overlay::create(const Context& ctx, std::string* error)
     const VkExtent2D e = ctx.renderer->extent();
     io.DisplaySize = ImVec2(static_cast<float>(e.width), static_cast<float>(e.height));
 
-    VkPipelineRenderingCreateInfoKHR rci = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR};
-    rci.colorAttachmentCount = 1;
-    rci.pColorAttachmentFormats = &s.color_format;
     ImGui_ImplVulkan_InitInfo ii = {};
     ii.ApiVersion = VK_API_VERSION_1_3;
     ii.Instance = ctx.device->instance();
@@ -121,9 +151,10 @@ std::unique_ptr<Overlay> Overlay::create(const Context& ctx, std::string* error)
     ii.Queue = ctx.device->queue();
     ii.DescriptorPoolSize = 16;
     ii.MinImageCount = 2;
-    ii.ImageCount = std::max(2u, ctx.renderer->image_count());
+    // sets of vertex buffers, one taken per draw: a frame with generated ones is drawn once for each of them as well
+    ii.ImageCount = std::max(2u, ctx.renderer->image_count()) * (extras::framegen::wanted() ? 3u : 1u);
     ii.UseDynamicRendering = true;
-    ii.PipelineInfoMain.PipelineRenderingCreateInfo = rci;
+    ii.PipelineInfoMain = pipeline_info(&s.color_format);
     ii.CheckVkResultFn = [](VkResult r) { if (r != VK_SUCCESS) NXLOG_E(kTag, "ImGui Vulkan call failed (%d)", static_cast<int>(r)); };
     if (!ImGui_ImplVulkan_Init(&ii)) {
         if (error) *error = "ImGui_ImplVulkan_Init failed";
@@ -279,8 +310,38 @@ void Overlay::apply_window_pending() {
     }
 }
 
+// The overlay of the frame just drawn once more, into a generated frame's image: it stands still between real frames.
+void Overlay::Impl::draw_again(const FrameInfo& f) {
+    if (!drew) return;
+    std::lock_guard<std::mutex> lk(mu);
+    ImGuiContext* prev = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(imgui);
+    render_into(f, f.view, VK_ATTACHMENT_LOAD_OP_LOAD);
+    ImGui::SetCurrentContext(prev);
+}
+
+// one dynamic-rendering pass that draws the ImGui draw data into view
+void Overlay::Impl::render_into(const FrameInfo& f, VkImageView view, VkAttachmentLoadOp load) {
+    VkRenderingAttachmentInfo att = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    att.imageView = view;
+    att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    att.loadOp = load;
+    att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    att.clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+    VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+    ri.renderArea = {{0, 0}, f.extent};
+    ri.layerCount = 1;
+    ri.colorAttachmentCount = 1;
+    ri.pColorAttachments = &att;
+    vkCmdBeginRendering(f.cmd, &ri);
+    ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), f.cmd);
+    vkCmdEndRendering(f.cmd);
+}
+
 void Overlay::draw(const FrameInfo& f) {
     Impl& s = *impl_;
+    if (f.repeat) return s.draw_again(f);
+    s.drew = false;
     s.px_per_mm(f);   // logged here, not only when a layer draws: the line says the scale before any control uses it
     const bool counter_on = s.counter_show.load(std::memory_order_relaxed);
     const auto now = std::chrono::steady_clock::now();
@@ -322,12 +383,14 @@ void Overlay::draw(const FrameInfo& f) {
         s.last_frame = now;
         return;
     }
-    const bool hdr_frame = s.hdr && f.hdr_output;
-    if (s.hdr && !f.hdr_output) return;      // the display left HDR mode: the RGBA8 overlay pipeline does not match the SDR swapchain, so no overlay until the next start
-    if (hdr_frame && !s.composite.ensure_target(f.extent)) return;
     std::lock_guard<std::mutex> lk(s.mu);
     ImGuiContext* prev = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(s.imgui);
+    s.follow_output(f);
+    if (s.hdr && !s.composite.ensure_target(f.extent)) {
+        ImGui::SetCurrentContext(prev);
+        return;
+    }
     ImGuiIO& io = ImGui::GetIO();
     io.DeltaTime = std::clamp(std::chrono::duration<float>(now - s.last_frame).count(), 1.0f / 1000.f, 0.25f);
     s.last_frame = now;
@@ -361,31 +424,15 @@ void Overlay::draw(const FrameInfo& f) {
     }
     ImGui::Render();
 
-    // one dynamic-rendering pass that draws the ImGui draw data into view
-    auto render_into = [&](VkImageView view, VkAttachmentLoadOp load) {
-        VkRenderingAttachmentInfo att = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        att.imageView = view;
-        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        att.loadOp = load;
-        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        att.clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
-        VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO};
-        ri.renderArea = {{0, 0}, f.extent};
-        ri.layerCount = 1;
-        ri.colorAttachmentCount = 1;
-        ri.pColorAttachments = &att;
-        vkCmdBeginRendering(f.cmd, &ri);
-        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), f.cmd);
-        vkCmdEndRendering(f.cmd);
-    };
-    if (hdr_frame) {
+    if (s.hdr) {
         // HDR: the overlay goes into the cleared RGBA8 target, then the composite maps it onto the swapchain image (UI white = paper white)
         const extras::HdrState hs = extras::hdr_state();
         s.composite.begin_overlay(f.cmd);
-        render_into(s.composite.target_view(), VK_ATTACHMENT_LOAD_OP_CLEAR);
+        s.render_into(f, s.composite.target_view(), VK_ATTACHMENT_LOAD_OP_CLEAR);
         s.composite.composite(f.cmd, f.view, f.format, f.extent, s.ctx.renderer->output_kind(), hs.paper_white_nits, hs.peak_nits);
     } else if (const ImDrawData* dd = ImGui::GetDrawData(); !facts::kPhone || (dd && dd->TotalVtxCount > 0)) {
-        render_into(f.view, VK_ATTACHMENT_LOAD_OP_LOAD);   // a phone, nothing drawn: no pass (a LOAD/STORE pass without draws changes nothing)
+        s.drew = true;
+        s.render_into(f, f.view, VK_ATTACHMENT_LOAD_OP_LOAD);   // a phone, nothing drawn: no pass (a LOAD/STORE pass without draws changes nothing)
     }
     s.drawn++;
     ImGui::SetCurrentContext(prev);

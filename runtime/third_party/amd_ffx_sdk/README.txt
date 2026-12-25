@@ -17,6 +17,10 @@ Changed from upstream (everything else is unmodified):
   contexts are not 32-byte aligned, and GCC copies an over-aligned struct with aligned SSE stores (a crash at context creation).
   sdk/src/backends/vk/ffx_vk.cpp: findMemoryTypeIndex skips the AMD device-coherent (uncached) memory types: they need
   VK_AMD_device_coherent_memory enabled on the device, which the runtime does not do (validation error VUID-vkAllocateMemory-deviceCoherentMemory-02790).
+  sdk/src/backends/vk/ffx_vk.cpp: findMemoryTypeIndex and the breadcrumbs buffer's choice skip the memory types with the PROTECTED
+  property. A driver with encrypted video memory (AMD on Linux) lists them last, where findMemoryTypeIndex took them for every internal
+  image; without the protectedMemory feature they must not be allocated (VUID-VkMemoryAllocateInfo-memoryTypeIndex-01872), and ordinary
+  work reads noise from them.
 Not taken: ffx-api/src/ffx_provider.cpp (it also asks the AMD Windows driver for providers through D3D12), frame generation, FSR 2, the
 DX12 backend, the samples and the Windows-only FidelityFX_SC.exe shader compiler.
 Recompia's own files (MIT, like the SDK), in linux/:

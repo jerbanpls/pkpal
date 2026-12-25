@@ -25,6 +25,7 @@
 // Threads: press / release / frame / hold on the main thread publish the state under a mutex; the presenting thread reads a copy.
 #include "ui/pkp_touch_feedback.h"
 #include "core/pkp_layout.h"
+#include "core/pkp_settings.h"
 #include "input/pkp_touch_icons.h"
 #include "input/pkp_touch_mode.h"
 #include "ui/pkp_menu_picture.h"
@@ -173,6 +174,11 @@ void remove() {
     std::fill(std::begin(g.ring), std::end(g.ring), Circle{});
 }
 
+// One click of the device's vibrator when [pkp] touch_haptics is on (live): GameHost::haptic yields to the game's own rumble.
+static void click(int strength) {
+    if (g.host && settings::get_bool(settings::Key::TouchHaptics)) g.host->haptic(strength);
+}
+
 void press(const touch_map::Where& w, const screens::Top& screen, float u, float v, float aspect) {
     if (w.hit != Hit::Entry && w.hit != Hit::Prompt && w.hit != Hit::PageButton) return;
     g.screen = screen;
@@ -189,7 +195,7 @@ void press(const touch_map::Where& w, const screens::Top& screen, float u, float
     s.fy = std::clamp(s.fy, s.y0, s.y1);
     s.pressed_ns = FrameLimiter::now_ns();
     set(s);
-    if (g.host) g.host->haptic(kTapStrength);
+    click(kTapStrength);
 }
 
 void release() {
@@ -198,7 +204,12 @@ void release() {
 }
 
 void dropped() {
-    if (g.host) g.host->haptic(kDropStrength);
+    click(kDropStrength);
+}
+
+void tap(int strength, const char* what) {
+    NXLOG_D("touch", "click %s", what);
+    click(strength);
 }
 
 void frame(const screens::Top& t) {

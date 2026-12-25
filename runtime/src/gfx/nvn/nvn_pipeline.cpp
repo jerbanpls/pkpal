@@ -728,7 +728,7 @@ static VkShaderModule no_output_module(const TranslatedShader* fs) {
     return e.first;
 }
 
-bool texture_scales_are_one() { return render_scale() == 1.0f && gfx::tuning().shadow_scale.load(std::memory_order_relaxed) == 1.0f; }
+bool texture_scales_are_one() { return render_scale() == 1.0f && gfx::shadow_map_scale() == 1.0f; }
 
 bool unscaled_shaders() {
     static const bool adreno = device().properties().vendorID == 0x5143;

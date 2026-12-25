@@ -180,7 +180,7 @@ void present_on_render_thread(Window* w, int index, bool again) {
     static thread_local std::vector<VkCommandBuffer> cmds;
     gfx::Renderer::SubmitPrefix pre;
     const bool merged = take_batch_for_present(&cmds, &pre);
-    { NXFT("present.end"); ft::SplitScope sp_end(ft::kSplPresentEnd); nxrt::HitchTimer ht(nxrt::kHpRenderPresentEnd); rend->end_frame(merged ? &pre : nullptr); }
+    { NXFT("present.end"); ft::SplitScope sp_end(ft::kSplPresentEnd); nxrt::HitchTimer ht(nxrt::kHpRenderPresentEnd); rend->end_frame(merged ? &pre : nullptr, again); }
     if (merged) present_batch_done(pre);
 }
 

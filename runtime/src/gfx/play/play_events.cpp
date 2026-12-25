@@ -352,13 +352,15 @@ void poll_pads(uint64_t now) {
                 mm::pointer().on_other_input();
             }
         }
-        if (look_ctx) tmp.right = adjust_look_stick(tmp.right, st.settings.pad);
+        LookStick look{tmp.right};
+        if (look_ctx) look = adjust_look_stick(tmp.right, st.settings.pad);
         pf.buttons |= tmp.buttons;
-        auto big = [](hid::StickValue a, hid::StickValue b) {
-            return static_cast<int64_t>(a.x) * a.x + static_cast<int64_t>(a.y) * a.y >= static_cast<int64_t>(b.x) * b.x + static_cast<int64_t>(b.y) * b.y ? a : b;
-        };
-        pf.left = big(pf.left, tmp.left);
-        pf.right = big(pf.right, tmp.right);
+        auto size2 = [](hid::StickValue v) { return static_cast<int64_t>(v.x) * v.x + static_cast<int64_t>(v.y) * v.y; };
+        if (size2(tmp.left) > size2(pf.left)) pf.left = tmp.left;
+        if (size2(look.stick) > size2(pf.right)) {
+            pf.right = look.stick;
+            pf.right_over = look.over;
+        }
         if (!have_six) {
             float a[3], gy[3];
             if (platform::gamepad_sensors(infos[i].id, a, gy)) {
@@ -397,6 +399,7 @@ void poll_pads(uint64_t now) {
         pf.buttons = 0;
         pf.left = hid::StickValue{};
         pf.right = hid::StickValue{};
+        pf.right_over = 1.f;
     }
     st.source_owner->set_pad(pf);
 }

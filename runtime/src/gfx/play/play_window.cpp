@@ -65,5 +65,11 @@ void apply_fps_counter(const FpsSettings& f) {
     st.overlay->set_counter(c);
 }
 
+// The overlay's "Preparing shaders" message: [nvn] compile_note wins over the settings where the ini or the environment has it.
+void apply_shader_note(const DisplaySettings& d) {
+    G& st = g();
+    if (st.overlay) st.overlay->set_shader_note(config_get_bool("nvn", "compile_note", d.shader_note));
+}
+
 }  // namespace detail
 }  // namespace nxrt::play

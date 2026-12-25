@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Input event queue, raw mouse accumulator and gamepad info table (declarations in include/nxrt/input.h).
 // Every container is guarded by its own mutex: the platform thread pushes, any thread may drain or read.
+#include <atomic>
 #include "nxrt/input.h"
 
 #include <algorithm>
@@ -107,6 +108,10 @@ MouseDelta mouse_delta_take() {
     g_delta.sum = MouseDelta{};
     return out;
 }
+
+static std::atomic<bool> g_touch_aim{true};
+void mouse_touch_aim(bool on) { g_touch_aim.store(on, std::memory_order_relaxed); }
+bool mouse_touch_aim() { return g_touch_aim.load(std::memory_order_relaxed); }
 
 MouseDelta mouse_delta_peek() {
     std::lock_guard<std::mutex> lk(g_delta.mu);

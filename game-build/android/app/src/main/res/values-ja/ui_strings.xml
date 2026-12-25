@@ -194,7 +194,11 @@
     <string name="ui_battery_charging">充電中、%1$d%%</string>
     <string name="ui_battery_temp">バッテリー %1$.0f °C</string>
     <string name="ui_heat_warm">発熱中: ビルドが遅くなることがあります</string>
-    <string name="ui_heat_hot">熱で速度低下中: 冷ましてください</string>
+    <string name="ui_heat_hot">本体が熱くなり、速度を下げています</string>
+    <string name="ui_heat_hot_speed">本体がプロセッサーを最高速度の約%1$d%%に抑えているため、ビルドに時間がかかります。扇風機や、涼しくて硬い場所に置くと効果的です。</string>
+    <string name="ui_heat_hot_tip">本体が冷めるまでビルドに時間がかかります。扇風機や、涼しくて硬い場所に置くと効果的です。</string>
+    <string name="ui_slow_power_save">バッテリーセーバーがオン: 動作が遅くなります</string>
+    <string name="ui_slow_limited">本体がプロセッサーを最高速度の約%1$d%%に抑えています</string>
     <string name="ui_plug_in">充電器につないでください。ビルドは電力を多く使います。</string>
     <string name="ui_notify_channel">ビルドとコピー</string>
     <string name="ui_notify_build">ゲームをビルド中</string>
@@ -239,6 +243,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPSと時間</string>
     <string name="ui_set_fps_detail_2">すべて: 温度と負荷も表示</string>
+    <string name="ui_set_shader_note">ゲーム中に「Preparing shaders」（シェーダー準備中）のメッセージを表示する</string>
     <string name="ui_set_upscale">アップスケーラー</string>
     <string name="ui_set_upscale_off">オフ</string>
     <string name="ui_set_upscale_note">SGSRは拡大した3D映像をくっきりさせます。メニューと文字は常に鮮明です。</string>
@@ -260,6 +265,7 @@
     <string name="ui_set_opacity">不透明度</string>
     <string name="ui_set_size">サイズ</string>
     <string name="ui_set_haptics">押したときに振動</string>
+    <string name="ui_set_button_names">フルタッチでボタン名を表示</string>
     <string name="ui_set_autohide">コントローラー接続時に隠す</string>
     <string name="ui_set_autohide_note">丸いメニューボタンも隠れます。コントローラーでゲームを終了するには、マイナスとプラスを同時に長押ししてください。</string>
     <string name="ui_set_layout_reset">タッチ配置をリセット</string>
@@ -532,4 +538,15 @@
     <string name="ui_profiles_err_too_long">名前は %1$d 文字以内にしてください。</string>
     <string name="ui_profiles_err_control">名前に使用できない文字が含まれています。</string>
     <string name="ui_profiles_err_duplicate">同じ名前のプレイヤーが既に存在します。</string>
+    <string name="ui_fg_group">フレーム生成</string>
+    <string name="ui_fg_what">ゲームが描くより多くのフレームを表示します。Lossless Scalingのフレーム生成で、フレームの間に新しいフレームを作ります。このアプリには含まれていません。自分で入手したLossless Scalingが必要です。そのLossless.dllをここで選んでください。ファイルはこのスマートフォンの外に出ません。</string>
+    <string name="ui_fg_choose">Lossless.dllを選ぶ</string>
+    <string name="ui_fg_remove">Lossless.dllを削除</string>
+    <string name="ui_fg_has">Lossless.dllの内容: %1$s</string>
+    <string name="ui_fg_version">バージョン</string>
+    <string name="ui_fg_auto">自動</string>
+    <string name="ui_fg_motion">動きの細かさ</string>
+    <string name="ui_fg_note">次にゲームを起動したときに有効になります。GPUの負荷と操作の遅れが少し増え、メニューでは働きません。フレームレートの上限はゲーム自身のフレームを数えます。60 Hzの画面で上限が60 FPSだと追加する余地がなく、30 FPSならあります。HDRでは使えません。</string>
+    <string name="ui_fg_err_not_dll">このファイルはLossless.dllではないか、壊れています。</string>
+    <string name="ui_fg_err_no_set">このLossless.dllには、フレーム生成のシェーダーが揃っていません。不足: %1$s。</string>
 </resources>

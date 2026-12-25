@@ -8,8 +8,9 @@
 // measured afresh every frame and the picture keeps the stack where the game puts it. The count is a text pane, whose quads are not
 // built there: its world matrix's translation is moved instead, from the quad hook of the stack's other panes, which the bag draws
 // before it (a phone run 2026-11-30: the count stayed behind with the quads alone). The game rewrites that matrix only when the stack
-// moves (the count stayed where the finger left it after a drop), so a value still equal to the one written is the game's base plus
-// the move: the base kept from before is used (nothing adds up), and the tick puts it back once the follow ends.
+// moves (the count stayed where the finger left it after a drop), and then by the stack's own step, on top of what stands there (a phone
+// run 2026-12-25: a stack swapped into the hand kept its count a drag's length away). So the count's place from the root is kept, and
+// a value equal to the one written, or a root's step from it, is still ours (nothing adds up); the tick puts it back once the follow ends.
 #include "ui/pkp_touch_drag.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
@@ -35,8 +36,10 @@ constexpr int kMaxDepth = 6;   // the stack's panes sit at most this far under i
 struct State {
     std::atomic<uint64_t> root{0};      // the carried stack's root pane while it follows, 0 otherwise
     std::atomic<uint64_t> text{0};      // its count's text pane
-    float base_x = 0, base_y = 0, wrote_x = 0, wrote_y = 0;   // game thread: the count's own translation, and the one written
-    uint64_t wrote_pane = 0;
+    float rel_x = 0, rel_y = 0;         // game thread: the count's own translation from the root's
+    float wrote_x = 0, wrote_y = 0;     // game thread: the translation written, and the root's at that time
+    float root_x = 0, root_y = 0;
+    uint64_t wrote_pane = 0, wrote_root = 0;
     std::atomic<float> tx{0}, ty{0};    // where the root's origin should be, canvas pixels
     std::atomic<bool> carrying{false};  // the bag reads "item carried" (game-frame tick)
     bool following = false;             // main thread: the last frame followed
@@ -67,6 +70,13 @@ bool find_stack(float* ox, float* oy, uint64_t* root, uint64_t* text) {
     return true;
 }
 
+// A count's translation (x, y) with its root at (rx, ry) is the one written here, as it was or moved by the game with the root since.
+bool still_ours(float x, float y, float rx, float ry) {
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
+    return (x == g.wrote_x && y == g.wrote_y) ||
+           (near(x - g.wrote_x, rx - g.root_x) && near(y - g.wrote_y, ry - g.root_y));
+}
+
 // The quad builder (layout::kQuadGeometry): s2 / s3 are the quad's centre in its pane's units.
 int hook_quad(::Ctx* c, uint64_t addr, void*) {
     const uint64_t root = g.root.load(std::memory_order_acquire);
@@ -93,13 +103,17 @@ int hook_quad(::Ctx* c, uint64_t addr, void*) {
     const uint64_t tm = text && ok(text + layout::kPaneWorld, 8) ? rd<uint64_t>(text + layout::kPaneWorld) : 0;
     if (!ok(tm, 64)) return 0;
     const float x = rd<float>(tm + 12 * 4), y = rd<float>(tm + 13 * 4);
-    if (text != g.wrote_pane || x != g.wrote_x || y != g.wrote_y) {   // the game's own (rewritten, or a new pane)
-        g.base_x = x;
-        g.base_y = y;
+    const float rx = rd<float>(rm + 12 * 4), ry = rd<float>(rm + 13 * 4);
+    if (text != g.wrote_pane || root != g.wrote_root || !still_ours(x, y, rx, ry)) {   // the game's own (rewritten, or a new pane)
+        g.rel_x = x - rx;
+        g.rel_y = y - ry;
     }
     g.wrote_pane = text;
-    g.wrote_x = g.base_x + dx * s;
-    g.wrote_y = g.base_y - dy * s;
+    g.wrote_root = root;
+    g.root_x = rx;
+    g.root_y = ry;
+    g.wrote_x = rx + g.rel_x + dx * s;
+    g.wrote_y = ry + g.rel_y - dy * s;
     guest::wr<float>(tm + 12 * 4, g.wrote_x);
     guest::wr<float>(tm + 13 * 4, g.wrote_y);
     return 0;
@@ -150,9 +164,13 @@ void tick(bool carrying) {
     if (g.root.load(std::memory_order_acquire) && carrying) return;
     if (!g.wrote_pane) return;   // the count's own translation back, unless the game has written its own since
     const uint64_t tm = ok(g.wrote_pane + layout::kPaneWorld, 8) ? rd<uint64_t>(g.wrote_pane + layout::kPaneWorld) : 0;
-    if (ok(tm, 64) && rd<float>(tm + 12 * 4) == g.wrote_x && rd<float>(tm + 13 * 4) == g.wrote_y) {
-        guest::wr<float>(tm + 12 * 4, g.base_x);
-        guest::wr<float>(tm + 13 * 4, g.base_y);
+    const uint64_t rm = ok(g.wrote_root + layout::kPaneWorld, 8) ? rd<uint64_t>(g.wrote_root + layout::kPaneWorld) : 0;
+    if (ok(tm, 64) && ok(rm, 64)) {
+        const float rx = rd<float>(rm + 12 * 4), ry = rd<float>(rm + 13 * 4);
+        if (still_ours(rd<float>(tm + 12 * 4), rd<float>(tm + 13 * 4), rx, ry)) {
+            guest::wr<float>(tm + 12 * 4, rx + g.rel_x);
+            guest::wr<float>(tm + 13 * 4, ry + g.rel_y);
+        }
     }
     g.wrote_pane = 0;
 }

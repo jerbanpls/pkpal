@@ -258,7 +258,7 @@ void pad_tab(const LiveStatus& live, Page& p) {   // the Gamepad tab of the Cont
     if (ImGui::Checkbox("Invert look (right stick up looks down)", &pad.invert_y)) mark(p);
     if (ImGui::IsItemHovered()) ImGui::SetItemTooltip("%s", "Applies in play only; adds to the game's own invert option.");
     if (slider("Look sensitivity", &pad.look_sens, 0.25, 3.0, "%.2f", ImGuiSliderFlags_Logarithmic)) mark(p);
-    if (ImGui::IsItemHovered()) ImGui::SetItemTooltip("%s", "Multiplies the right stick while playing. Below 1 the top turning speed is lower; above 1 you reach it with less stick.");
+    if (ImGui::IsItemHovered()) ImGui::SetItemTooltip("%s", "Multiplies the right stick while playing. Below 1 the top turning speed is lower than the game's own, above 1 it is higher.");
     if (slider("Trigger threshold", &pad.trigger_threshold, 0.05, 1.0, "%.2f")) mark(p);
     if (ImGui::Checkbox("Gyro (six-axis sensor)", &pad.gyro)) mark(p);
     if (slider("Gyro scale", &pad.gyro_scale, 0.1, 4.0, "%.2f", ImGuiSliderFlags_Logarithmic)) mark(p);

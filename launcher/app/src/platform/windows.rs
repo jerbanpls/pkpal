@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, POINT};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
@@ -20,6 +20,7 @@ use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation, QueryInformationJobObject,
     SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS};
 
 pub const OS_NAME: &str = "Windows";
@@ -62,6 +63,22 @@ pub fn system_language() -> Option<String> {
 /// The program has no console of its own. An error means that it was not started from one.
 pub fn attach_console() {
     let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+pub fn wake_pointer() {
+    let mut at = POINT::default();
+    // SAFETY: plain system calls; `at` is a valid out pointer
+    unsafe {
+        if GetCursorPos(&mut at).is_err() {
+            return;
+        }
+        // at the right edge of the screens the pointer cannot go further right
+        let _ = SetCursorPos(at.x + 1, at.y);
+        let mut now = at;
+        if GetCursorPos(&mut now).is_ok() && now == at {
+            let _ = SetCursorPos(at.x - 1, at.y);
+        }
+    }
 }
 
 pub fn catch_interrupt(flag: &'static AtomicBool) {

@@ -80,7 +80,7 @@ bool sparse_create(Mirror& m) {
         for (int pass = 0; pass < 2 && g_sp.mem_type == UINT32_MAX; ++pass)
             for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
                 const VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags;
-                if ((mr.memoryTypeBits & (1u << i)) && (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && (pass || !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))) {
+                if ((mr.memoryTypeBits & device().ordinary_memory_types() & (1u << i)) && (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && (pass || !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))) {
                     g_sp.mem_type = i;
                     break;
                 }

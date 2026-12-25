@@ -23,8 +23,14 @@ namespace nxrt::play {
 void map_pad(const platform::GamepadRaw& raw, const PadSettings& cfg, hid::NpadInput* out);
 
 // The right stick as the game's look input, in play: vertical flipped when cfg.invert_y, both axes times cfg.look_sens (clamped to 0.25..3), then pulled back
-// onto the unit circle. Menus and the map do not call this (their stick is not a look).
-hid::StickValue adjust_look_stick(hid::StickValue right, const PadSettings& cfg);
+// onto the unit circle. over: how many times past full deflection the product was before that (1 = within it, and always with look_sens at
+// 1 or below); a stick value cannot carry it, so the game layer turns the camera that much further (play_game.h look_over). Menus and the map
+// do not call this (their stick is not a look).
+struct LookStick {
+    hid::StickValue stick;
+    float over = 1.f;
+};
+LookStick adjust_look_stick(hid::StickValue right, const PadSettings& cfg);
 
 // The physical sources held on the raw pad, as a PadSrc bitmask (pad_src_bit): face buttons by position, the triggers past
 // cfg.trigger_threshold. Ignores cfg.remap (the quit shortcut, play.cpp, names physical buttons).

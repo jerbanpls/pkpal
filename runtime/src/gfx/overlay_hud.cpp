@@ -8,8 +8,11 @@
 #include <imgui_internal.h>   // RegisterUserTexture, UnregisterUserTexture
 
 #include "../diag/perf_system.h"
+#include "extras/framegen.h"
 #include "nxrt/gfx_tuning.h"
 #include "nxrt/memguard.h"
+#include "nxrt/present_timing.h"
+#include "nxrt/text.h"
 #include "../os/os_android_thermal.h"
 
 namespace nxrt::gfx {
@@ -28,8 +31,11 @@ void Overlay::set_counter(const CounterConfig& c) {
     s.counter_corner.store(std::clamp(c.corner, 0, 3), std::memory_order_relaxed);
     s.counter_detail.store(std::clamp(c.detail, 0, 2), std::memory_order_relaxed);
     s.counter_in_shots.store(c.in_screenshots, std::memory_order_relaxed);
+    extras::input_lag_measure(c.show && c.detail >= 2);   // only detail Full shows it
     s.counter_show.store(c.show, std::memory_order_relaxed);   // last: the other settings are in place when it turns on
 }
+
+void Overlay::set_shader_note(bool show) { impl_->note_enabled.store(show, std::memory_order_relaxed); }
 
 // Counter detail Full, on a phone: line 1 is Android's thermal status as a word (neutral up to light, amber for moderate and severe, red from critical
 // on), then each real temperature that can be read, named by its sensor (the skin sensor, else the thermal headroom, which is not a
@@ -82,7 +88,9 @@ void Overlay::Impl::refresh_counter_text(double now_s) {
     char buf[64];
     counter_n = 0;
     std::fill(std::begin(counter_colors), std::end(counter_colors), IM_COL32(255, 255, 255, 255));
-    if (snap.valid) std::snprintf(buf, sizeof buf, "%.0f FPS", snap.fps);
+    double shown = 0;                     // with frame generation: the game's own frames, then what the screen gets
+    if (snap.valid && extras::framegen::shown_fps(snap.fps, &shown)) std::snprintf(buf, sizeof buf, "%.0f > %.0f FPS", snap.fps, shown);
+    else if (snap.valid) std::snprintf(buf, sizeof buf, "%.0f FPS", snap.fps);
     else std::snprintf(buf, sizeof buf, "-- FPS");
     counter_lines[counter_n++] = buf;
     if (detail >= 1) {
@@ -97,6 +105,10 @@ void Overlay::Impl::refresh_counter_text(double now_s) {
         if (snap.valid) std::snprintf(buf, sizeof buf, "max %.1f ms", snap.max_ms);
         else std::snprintf(buf, sizeof buf, "max -- ms");
         counter_lines[counter_n++] = buf;
+        if (const extras::InputLag lag = extras::input_lag(); lag.valid) {   // no line where the driver gives no screen time
+            std::snprintf(buf, sizeof buf, "Input lag %.0f ms (max %.0f)", lag.now_ms, lag.max_ms);
+            counter_lines[counter_n++] = buf;
+        }
         refresh_thermal_text(now_s);
         if (!thermal_lines[0].empty()) {
             counter_colors[counter_n] = thermal_color;
@@ -201,12 +213,11 @@ void Overlay::Impl::draw_counter(const FrameInfo& f, double now_s) {
 }
 
 bool Overlay::Impl::note_visible(double now_s) {
-    if (!note_read) {
-        note_read = true;
-        note_enabled = nxrt::config_get_bool("nvn", "compile_note", true);
-    }
     const int pending = shader_backlog();
-    if (!note_enabled) return false;
+    if (!note_enabled.load(std::memory_order_relaxed)) {
+        note_since_s = -1.0;      // switched on again: the backlog has to stand anew
+        return false;
+    }
     if (pending > 0) {
         if (note_since_s < 0) { note_since_s = now_s; note_peak = 0; }
         note_empty_s = -1.0;
@@ -258,6 +269,14 @@ void Overlay::Impl::draw_save_notice(const FrameInfo& f) {
     dl->AddText(font, size, ImVec2(x0 + pad, y0 + pad), IM_COL32(255, 255, 255, 255), text);
 }
 
+namespace {
+bool font_has_all(ImFont* font, const std::string& utf8) {
+    for (const wchar_t c : text::widen(utf8))   // UTF-16 units: a character beyond the basic plane is two surrogates, in no font
+        if (c != L'\n' && (c == 0xFFFD || !font->IsGlyphInFont(static_cast<ImWchar>(c)))) return false;
+    return true;
+}
+}  // namespace
+
 void Overlay::Impl::draw_notices(const FrameInfo& f, const std::vector<notices::Notice>& list) {
     if (list.empty()) return;
     ImFont* font = ImGui::GetFont();
@@ -270,9 +289,10 @@ void Overlay::Impl::draw_notices(const FrameInfo& f, const std::vector<notices::
     float y = H - size * 1.5f;      // from the bottom up: the newest lowest
     for (auto it = list.rbegin(); it != list.rend(); ++it) {
         ImTextureData* tex = it->image ? notice_texture(it->image) : nullptr;
+        const std::string& text = it->plain.empty() || font_has_all(font, it->text) ? it->text : it->plain;
         const float pic_w = tex ? pic_h * static_cast<float>(it->image->w) / static_cast<float>(it->image->h) : 0.f;
-        const float lead = tex ? pic_w + (it->text.empty() ? 0.f : pad) : 0.f;   // the text starts right of the picture
-        const ImVec2 sz = it->text.empty() ? ImVec2(0, 0) : font->CalcTextSizeA(size, FLT_MAX, wrap, it->text.c_str());
+        const float lead = tex ? pic_w + (text.empty() ? 0.f : pad) : 0.f;   // the text starts right of the picture
+        const ImVec2 sz = text.empty() ? ImVec2(0, 0) : font->CalcTextSizeA(size, FLT_MAX, wrap, text.c_str());
         const float body_h = std::max(sz.y, tex ? pic_h : 0.f);
         const float x0 = size, y0 = y - body_h - 2.f * pad;
         if (y0 < 0) break;
@@ -281,8 +301,8 @@ void Overlay::Impl::draw_notices(const FrameInfo& f, const std::vector<notices::
             const float py = y0 + pad + (body_h - pic_h) * 0.5f;
             dl->AddImage(tex->GetTexRef(), ImVec2(x0 + pad, py), ImVec2(x0 + pad + pic_w, py + pic_h));
         }
-        if (!it->text.empty())
-            dl->AddText(font, size, ImVec2(x0 + pad + lead, y0 + pad + (body_h - sz.y) * 0.5f), IM_COL32(255, 255, 255, 240), it->text.c_str(), nullptr, wrap);
+        if (!text.empty())
+            dl->AddText(font, size, ImVec2(x0 + pad + lead, y0 + pad + (body_h - sz.y) * 0.5f), IM_COL32(255, 255, 255, 240), text.c_str(), nullptr, wrap);
         y = y0 - gap;
     }
 }

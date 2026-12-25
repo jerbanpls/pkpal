@@ -613,12 +613,22 @@ uint32_t save_byte(uint64_t off) {
     return r && guest::ok(r + off, 1) ? guest::rd<uint8_t>(r + off) : 0xffu;
 }
 
+// The game asks this every tick while the character stands at a door (20 lines a second, a phone run 2026-12-25): deduped.
 void gate_press(::Ctx* c) {
+    static Dedupe d;
+    const uint64_t key = c->x[0] ^ (static_cast<uint64_t>(static_cast<uint32_t>(c->x[1])) << 48) ^ (static_cast<uint64_t>(session_byte()) << 40);
+    const double t = now();
+    if (d.have && key == d.key && t - d.last < kRepeatEvery) {
+        ++d.n;
+        return;
+    }
     Rec rec(kArea, "gate press 0x7b0420");
     rec.in("door=0x%llx w1=%u actor=0x%llx session=0x%02x; from=0x%llx", static_cast<unsigned long long>(c->x[0]),
            static_cast<uint32_t>(c->x[1]), static_cast<unsigned long long>(c->x[2]), session_byte(), static_cast<unsigned long long>(lr(c)));
     rec.out("next: the open test 0x7b0f20 (gate not recorded) or the entry 0x7b0d80 (recorded)");
+    if (d.have && d.n) rec.note("%u calls since the last line", d.n);
     rec.step();
+    d = {key, true, 0, t};
 }
 
 // 0x7b0f20(door): the gate id is the door's s8 +0x118 (ldrsb at 0x7b0f7c).

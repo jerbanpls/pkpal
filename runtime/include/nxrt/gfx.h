@@ -142,6 +142,8 @@ struct DeviceFeatures {
     // VK_ANDROID_external_memory_android_hardware_buffer (+ VK_EXT_queue_family_foreign), offered only by Android drivers: guest pool
     // memory moved onto AHardwareBuffers is imported instead of copied (nvn_gpu_pool.cpp, pool_ahb)
     bool ahb_import = false;
+    // VK_KHR_external_semaphore_fd and VK_GOOGLE_display_timing, asked for only with frame generation on (extras/framegen.h)
+    bool semaphore_fd = false, display_timing = false;
     bool dynamic_rendering_unused_attachments = false;
     bool transform_feedback = false, transform_feedback_queries = false;   // VK_EXT_transform_feedback (the feedback queries: transformFeedbackQueries)
     bool fragment_shading_rate = false;   // VK_KHR_fragment_shading_rate, a rate per draw; asked for only when [gfx] coarse_shading is on
@@ -156,7 +158,8 @@ struct DeviceFeatures {
     bool swapchain_colorspace = false;    // VK_EXT_swapchain_colorspace (instance): HDR10 and scRGB colour spaces in the surface format list
     bool hdr_metadata = false;            // VK_EXT_hdr_metadata
     bool present_id = false;              // VK_KHR_present_id (feature presentId)
-    bool present_wait = false;            // VK_KHR_present_wait (feature presentWait); enabled only for present_timing.h (present_wait_wanted)
+    bool present_wait = false;            // VK_KHR_present_wait (feature presentWait); used only by present_timing.h, while it keeps records
+    bool present_wait2 = false;           // VK_KHR_present_wait2 with VK_KHR_present_id2, only where present_wait is missing; each surface also says whether it can
     bool low_latency2 = false;            // VK_NV_low_latency2 (NVIDIA Reflex)
     bool anti_lag = false;                // VK_AMD_anti_lag (AMD Anti-Lag 2)
     // Device-lost diagnostics: enabled whenever offered ([gfx] gpu_checkpoints = off leaves the checkpoints off)
@@ -197,6 +200,9 @@ public:
     VkQueue aux_compute_queue() const { return aux_queue_; }
     uint32_t aux_compute_family() const { return aux_family_; }
     VmaAllocator allocator() const { return vma_; }
+    // The memory types an ordinary resource may use, as memoryTypeBits: all but the PROTECTED ones (a driver with encrypted video memory
+    // lists them for ordinary resources too, but this device does not enable protectedMemory).
+    uint32_t ordinary_memory_types() const { return ordinary_memory_types_; }
     VkSurfaceKHR surface() const { return surface_; }              // null when headless
     bool headless() const { return surface_ == VK_NULL_HANDLE; }
     bool replace_surface();   // a new window surface for the platform's current native surface (the old one is destroyed); swapchains of the old one must be gone
@@ -284,6 +290,7 @@ private:
     uint32_t timestamp_valid_bits_ = 0;
     std::mutex queue_mutex_;
     VmaAllocator vma_ = nullptr;
+    uint32_t ordinary_memory_types_ = UINT32_MAX;
     VkPhysicalDeviceProperties props_ = {};
     DeviceFeatures features_;
     DeviceLimitsExt limits_;
@@ -322,6 +329,7 @@ struct FrameInfo {
     uint32_t slot = 0;                    // frame-in-flight index
     uint32_t image_index = 0;
     uint64_t frame_number = 0;            // counts successful begin_frame calls from 0
+    bool repeat = false;                  // the overlay drawn for this frame again, into another image of it (a generated frame)
     bool hdr_output = false;              // the target is an HDR swapchain image (HDR10 / scRGB): colours are encoded, not sRGB
 };
 
@@ -370,7 +378,8 @@ public:
     void set_submit_queue(std::function<void(std::function<void()>)> q, std::function<void()> drain);
     // Runs the overlay hook, finishes and submits the command buffer (GPU timestamp 1), saves a requested screenshot and
     // presents.
-    void end_frame(SubmitPrefix* prefix = nullptr);
+    // repeated: the picture of the frame before, shown again (no frames are generated towards it).
+    void end_frame(SubmitPrefix* prefix = nullptr, bool repeated = false);
 
     // Called from end_frame, after the caller's drawing, with the image still in COLOR_ATTACHMENT_OPTIMAL: record draws that
     // go on top (the ImGui overlay) with a dynamic-rendering pass that loads the image.

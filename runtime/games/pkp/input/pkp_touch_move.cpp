@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Touch input, the stick and the camera (pkp_touch_move.h). Distances in mm through touch_controls::mm_per_height.
-//   stick   (touch mode Full) a finger landing within kStickZoneMm of the picture's left edge and below its top third (kStickTop), when
-//           none is the stick yet: the left stick (travel kStickRadiusMm), centred where it landed and following a thumb that runs past
-//           its edge; pushed to the edge it also holds Run (the game's button for Run, not a fixed B), never as a tap: that button's tap
+//   stick   (touch mode Full) a finger landing in the left kStickZoneU of the picture's width and below kStickTop of its height (the bottom left area), when
+//           none is the stick yet: the left stick (travel kStickRadiusMm), centred where it landed and staying there (a push past its
+//           edge is a full push); pushed to the edge it also holds Run (the game's button for Run, not a fixed B), never as a tap: that button's tap
 //           puts a held item away (run_frame). Drawn while the own controls are (touch_controls::set_stick). When its ray meets a
 //           creature's body (a resident standing left takes taps) a tap there is A
 //           (effective(6), not when A is on a prompt), decided at the lift: a resident following the player sits bottom left, a world
@@ -16,6 +16,7 @@
 #include "input/pkp_touch_move.h"
 #include "core/pkp_settings.h"
 #include "input/pkp_touch_controls.h"
+#include "nxrt/input.h"
 #include "ui/pkp_touch_map.h"
 
 #include <algorithm>
@@ -31,19 +32,15 @@ using touch_world::kMs;
 using touch_world::mm;
 
 constexpr const char* kTag = "touch";
-constexpr float kStickZoneMm = 35.f;         // from the picture's left edge: a left thumb's landing (the old 46 % of the width took residents)
-constexpr float kStickTop = 1.f / 3.f;       // of the height: a landing above it is the world (the sky, residents' heads), never the stick
-constexpr float kStickRadiusMm = 6.f;        // full deflection (Full only: Surfaces has no stick)
-constexpr float kStickDead = 0.18f;          // of the radius
-constexpr float kRunAt = 0.97f;              // deflection from which B (run) is held
 // Mode 2's run (run_frame): the run button's tap puts a held item away (also undoes a transformation, calls the water ride), and a
 // thumb resting at the edge wobbles under kRunAt. So the button is pressed only after kRunOnNs at or above kRunAt, let go only after
 // kRunOffNs under kRunOffAt (or with the stick lifted), and once pressed held at least kRunMinNs: never a tap.
-constexpr float kRunOffAt = 0.75f;
-constexpr uint64_t kRunOnNs = 300 * kMs, kRunOffNs = 250 * kMs, kRunMinNs = 800 * kMs;
+constexpr float kRunOffAt = 0.6f;
+constexpr uint64_t kRunOnNs = 150 * kMs, kRunOffNs = 500 * kMs, kRunMinNs = 800 * kMs;
 constexpr float kSlop = touch_map::kTapSlop;   // Surfaces: a finger that moved less than this has not moved
 constexpr uint64_t kTapNs = touch_map::kTapNs;   // Surfaces: a tap's longest contact
 constexpr uint64_t kMinTapNs = touch_map::kMinTapNs;
+constexpr float kTurnPerHeight = 1.0f;       // direct camera: radians for a finger travelling one picture height at touch_camera_speed 100 (the default 200 turns 2 rad: a third of the width, 0.8 heights on a phone, is about 90 degrees)
 constexpr float kCamFull = 1.2f;             // finger speed (heights per second) of a full right stick at touch_camera_speed 100
 constexpr float kCamSmooth = 0.5f, kCamDead = 0.02f, kPadDead = 0.12f;
 constexpr float kPhotoDead = 0.26f;          // the photo camera ignores |stick| <= 0.25 (input/pkp_photo_camera.cpp): a slow drag still turns
@@ -70,9 +67,11 @@ State g;
 // The floating stick, both stick paths: the centre follows a thumb that runs past the edge (radius), the left stick past the dead
 // zone, run held from kRunAt.
 // run Act::None: no button (mode 2's run_frame decides it).
-void deflect(touch_world::Track& t, const play::Finger& f, float radius, Act run, touch_world::Out& o) {
+// follow: the centre moves along when the finger goes past the radius (Surfaces/upstream); false: the stick stays where the finger landed and
+// the deflection stays full beyond the radius (mode 2).
+void deflect(touch_world::Track& t, const play::Finger& f, float radius, Act run, touch_world::Out& o, bool follow = true) {
     const float dx = (t.u - t.u0) * f.aspect, dy = t.v - t.v0, dist = std::hypot(dx, dy);
-    if (dist > radius) {
+    if (follow && dist > radius) {
         const float k = (dist - radius) / dist;
         t.u0 += dx * k / f.aspect;
         t.v0 += dy * k;
@@ -99,7 +98,7 @@ void camera_keys() {
 }
 
 bool stick_landing(const play::Finger& f, touch_world::Track* t) {
-    if (f.u * f.aspect >= mm(kStickZoneMm) || f.v <= kStickTop) return false;
+    if (f.u >= kStickZoneU || f.v <= kStickTop) return false;
     float at[3];
     if (touch_world::creature_in_way(f.u, f.v, nullptr, at)) {
         t->a_tap = true;
@@ -124,7 +123,7 @@ void stick_finger(touch_world::Track& t, const play::Finger& f, touch_world::Out
                 static_cast<double>(held) / kMs, a == Act::BtnA ? "A" : play::act_info(a).name);
         return;
     }
-    deflect(t, f, mm(kStickRadiusMm), Act::None, o);
+    deflect(t, f, mm(kStickRadiusMm), Act::None, o, false);
     g.run_len = std::hypot(o.lx, o.ly);
     o.stick = true;   // drawn where deflect left the centre
     o.stick_uv[0] = t.u0, o.stick_uv[1] = t.v0, o.stick_uv[2] = t.u, o.stick_uv[3] = t.v;
@@ -152,6 +151,12 @@ void run_frame(bool m2, bool live, uint64_t now, touch_world::Out& o) {
         g.run_since = 0;
         return;
     }
+    if (!touch_controls::sprint_enabled()) {   // the Sprint button is off: the stick's edge is only a full push
+        if (g.run_on) NXLOG_I(kTag, "world touch: run let go (%s, held %llu ms): sprint off", play::act_info(g.run_act).name, static_cast<unsigned long long>((now - g.run_pressed) / kMs));
+        g.run_on = false;
+        g.run_since = 0;
+        return;
+    }
     const bool cross = g.run_on ? len < kRunOffAt : len >= kRunAt;
     if (!cross) g.run_since = 0;
     else if (!g.run_since) g.run_since = now;
@@ -170,10 +175,29 @@ void run_frame(bool m2, bool live, uint64_t now, touch_world::Out& o) {
     if (g.run_on) o.held |= 1ull << static_cast<int>(g.run_act);
 }
 
-void camera_drag(const touch_world::Track& t, const play::Finger& f, float pu, float pv, float dt, touch_world::Out& o) {
-    o.dragging = true;
+// flip_vertical (mode 2): a drag to the right turns the view right (as a mouse and as the other touch
+// modes), a drag up looks down. false (the other touch modes): a drag up looks up, as before. The Invert switches reverse each axis.
+void camera_drag(const touch_world::Track& t, const play::Finger& f, float pu, float pv, float dt, touch_world::Out& o, bool flip_vertical) {
+    const float sv = flip_vertical ? -1.f : 1.f;
+    if (settings::get_bool(settings::Key::MouseCamera) && g.host) {
+        // Direct: the finger's travel since the last frame goes to the game's mouse camera as counts (finger = turn, no easing, no
+        // sampling of a speed); the mouse camera's own signs and inverts are undone, the touch inverts apply instead.
+        const play::MouseSettings& m = g.host->settings().mouse;
+        if (m.yaw_rad > 0.0 && m.pitch_rad > 0.0) {
+            const double k = static_cast<double>(kTurnPerHeight * g.cam_speed);
+            static bool logged = false;   // once per run: which of the two camera paths is in use
+            if (!logged) {
+                logged = true;
+                NXLOG_I(kTag, "world touch: camera drag goes straight to the mouse camera (%.2f rad per picture height); drag right = view right, drag up = look %s (invert x %d, y %d)", static_cast<double>(k), flip_vertical ? "down" : "up", g.cam_sx < 0 ? 1 : 0, g.cam_sy < 0 ? 1 : 0);
+            }
+            input::mouse_delta_add(static_cast<double>((t.u - pu) * f.aspect) * k / m.yaw_rad * g.cam_sx * (m.invert_x ? -1.0 : 1.0),
+                                   static_cast<double>(sv * -(t.v - pv)) * k / m.pitch_rad * g.cam_sy * (m.invert_y ? -1.0 : 1.0));
+            return;
+        }
+    }
+    o.dragging = true;   // the mouse camera is off: the right stick by the finger's speed (camera())
     o.tx = (t.u - pu) * f.aspect / dt / kCamFull * g.cam_speed * g.cam_sx;
-    o.ty = -(t.v - pv) / dt / kCamFull * g.cam_speed * g.cam_sy;
+    o.ty = sv * -(t.v - pv) / dt / kCamFull * g.cam_speed * g.cam_sy;
 }
 
 void surfaces_finger(touch_world::Track& t, const play::Finger& f, float pu, float pv, float dt, touch_world::Out& o) {

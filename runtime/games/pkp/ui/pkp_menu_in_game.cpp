@@ -25,6 +25,13 @@ bool key_guide_drawn(const State& s) {
     return false;
 }
 
+// The selection cursor sits on the item row of the world's HUD (the handy bag row, shown all the time in play) and no screen is open: play,
+// not a menu. The bag draws the same row, with its own screen on top. Taken for a menu it stayed "up" until the next screen closed, and
+// the mouse and the touch camera did not turn the view meanwhile.
+bool hud_row_only(const State& s) {
+    return s.focused >= 0 && s.panes[s.focused].lay_id == layout::kLayHandyRow && screens::top(s.base, 0).kind == screens::Kind::None;
+}
+
 bool menu_in_game(bool in_game) {
     State& s = st();
     constexpr int kPollFrames = 6, kOpenHits = 2, kCloseFrames = 10;
@@ -77,6 +84,7 @@ bool menu_in_game(bool in_game) {
         if (s.log_level >= 3) log_layouts();   // what play-time screens (the title too) draw
         present = (s.cursor >= 0 && s.focused >= 0) || key_guide_drawn(s);
     }
+    if (present && hud_row_only(s)) present = false;
     if (!s.ig_up) {
         s.ig_hits = present ? s.ig_hits + 1 : 0;
         if (s.ig_hits >= kOpenHits) {

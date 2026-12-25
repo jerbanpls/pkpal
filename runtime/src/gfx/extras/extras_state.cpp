@@ -13,6 +13,7 @@
 #include "nxrt/log.h"
 #include "nxrt/platform_facts.h"
 #include "nxrt/text.h"
+#include "extras/framegen.h"
 #include "extras/hdr_math.h"
 #include "extras/temporal.h"
 #include "extras/win_display.h"
@@ -95,6 +96,8 @@ Settings settings_from_config() {
 #endif
     s.upscale.sharpness = std::clamp(config_get_double("upscale", "sharpness", kSharpness), 0.0, 1.0);
     s.upscale.scene_scale = static_cast<int>(std::clamp<int64_t>(config_get_int("upscale", "scene_scale", 100), 25, 100));
+    s.upscale.frame_generation_flow = static_cast<int>(std::clamp<int64_t>(config_get_int("upscale", "frame_generation_flow", 50), 25, 100));
+    s.upscale.lossless_dll = config_get_str("upscale", "lossless_dll", "");
     s.upscale.fsr_dll = config_get_str("upscale", "fsr_dll", "");
     s.upscale.dlss_dll = config_get_str("upscale", "dlss_dll", "");
 
@@ -132,6 +135,19 @@ Settings settings() {
 
 void set_upscale_sharpness_live(float v) { g_upscale_sharp.store(std::clamp(v, 0.0f, 1.0f)); }
 void set_scene_scale_live(int pct) { g_scene_scale.store(std::clamp(pct, 25, 100)); }
+
+void frame_generation_has(bool* lsfg4, bool* lsfg3) {
+    // The in-game settings rows ask while the library is still being loaded, before the config and the settings exist: nothing is known
+    // then, and asking must not fix this start's choice. They ask again whenever the page opens.
+    bool known;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        known = g_settings_set;
+    }
+    *lsfg4 = *lsfg3 = false;
+    if (known) framegen::available(lsfg4, lsfg3);
+}
+std::string frame_generation_status() { return framegen::status(); }
 
 void set_settings(const Settings& in) {
     Settings s = in;

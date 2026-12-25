@@ -43,6 +43,7 @@ public:
         *x = *y = 0;
         if (g().source_owner) g().source_owner->right_stick(x, y);
     }
+    float look_over() const override { return g().source_owner ? g().source_owner->look_over() : 1.f; }
     bool pad_look(bool gyro_enabled) const override { return g().source_owner && g().source_owner->pad_look(gyro_enabled); }
     bool has_input() const override { return g().source_owner != nullptr; }
     void input_tick(double* dx, double* dy) override {
@@ -113,7 +114,13 @@ public:
     void pulse(Act a) override {
         if (g().engine) g().engine->pulse(a, now_ns());
     }
-    void haptic(int strength) override { platform::haptic(strength); }
+    // The click yields to the game's own rumble (the device's motor is playing it now) and follows the player's vibration strength
+    // ([pad] rumble_scale; 0 turns the game's rumble off, the click then takes its default level).
+    void haptic(int strength) override {
+        G& st = g();
+        if (st.motor_strength > 0.f) return;
+        platform::haptic(strength, static_cast<float>(st.settings.pad.rumble_scale));
+    }
     InputDevices input_devices() const override {
         G& st = g();
         input::GamepadInfo infos[8];

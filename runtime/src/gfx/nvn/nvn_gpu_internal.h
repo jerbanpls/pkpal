@@ -640,6 +640,7 @@ namespace gpu {
 // copies the pages of the range it touches that the CPU wrote since their last copy (nvn_pool_track.h; at most once per submission, never
 // over a page with a GPU write in flight); GPU writes are recorded at record time and copied back into guest memory when their serial
 // completes, before any caller sees it complete (read_completed).
+bool pool_in_parts(uint64_t size);                    // nvn_gpu_pool.cpp: a pool of `size` heap bytes would be copied or imported piece by piece
 bool pool_copy_on();                                  // read once (auto: Wine, or an integrated GPU with <=8 GiB of device-local memory); logged
 uint64_t pool_copy_cell();                            // [nvn] pool_copy_cell_mb in bytes
 uint32_t pool_copy_idle();                            // [nvn] pool_copy_idle presents

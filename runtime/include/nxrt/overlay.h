@@ -19,7 +19,7 @@
 namespace nxrt::gfx {
 
 // Background shader work (S24). The threads that compile pipeline parts publish how many jobs are waiting or running; while there are some
-// the overlay shows a small note ("Preparing shaders ..."). Any thread. [nvn] compile_note = false keeps the note off.
+// the overlay shows a small note ("Preparing shaders ..."). Any thread. Overlay::set_shader_note(false) keeps the note off.
 void set_shader_backlog(int pending);
 int shader_backlog();
 
@@ -50,6 +50,9 @@ public:
     // clicks its keys; the pad walks the key grid (d-pad or left stick, with repeat): A types the key, B deletes, Y space, X shift, L/R
     // move the caret, + answers, - cancels. Nothing here depends on the menu being visible.
     bool keyboard_open() const;
+    // The system's own keyboard is up (platform::screen_keyboard_shown) and covers the lower part of the screen: the question and its text
+    // field move to the top, and of the on-screen keys only Cancel and OK stay. Main thread.
+    void set_system_keyboard(bool shown);
     bool blocks_game() const;                // the menu is visible, the on-screen keyboard or the quit prompt is open: the game gets no input
     // The "Close the game?" prompt (play mode's quit shortcut and the F1 page's Quit button): drawn over the game, menu or not (the menu and
     // the on-screen keyboard are not drawn meanwhile). It takes the keyboard, the mouse and the pad: Enter / Space or pad A quits, Escape or
@@ -85,10 +88,13 @@ public:
     struct CounterConfig {
         bool show = false;
         int corner = 0;                  // 0 top left, 1 top right, 2 bottom left, 3 bottom right
-        int detail = 1;                  // 0 frame rate; 1 also the frame time; 2 also the 1 % low and the worst frame, and on a phone the heat and load (src/os/os_android_thermal.h)
+        int detail = 1;                  // 0 frame rate; 1 also the frame time; 2 also the 1 % low, the worst frame and the input lag (present_timing.h), and on a phone the heat and load (src/os/os_android_thermal.h)
         bool in_screenshots = false;     // leave it in screenshots too (by default it is not drawn into them)
     };
     void set_counter(const CounterConfig& c);
+
+    // Whether the "Preparing shaders" note may show. Until it is called, [nvn] compile_note decides (on by default). Any thread.
+    void set_shader_note(bool show);
 
     // A drawn arrow at a window pixel (test aid, S28: a screenshot of the game's own frame does not contain the OS cursor). Any thread.
     void set_pointer(bool show, float x, float y, bool in_screenshots);

@@ -333,15 +333,20 @@ bool import_range(PoolGpu* g, PoolChunk& c, uint64_t off, uint64_t size, const c
 // bytes are not held twice (guest pages plus shadow). Spans stay shadows (a span can cross two buffers); a cell that cannot be moved or
 // imported gets its shadow as before. Dropping the chunk (idle, pool gone) moves the bytes back onto private memory.
 // auto is off on ARM Mali (0x13b5): on a Mali-G715 the GPU faulted writing to an unmapped address with cells on AHardwareBuffers (garbled
-// 2D and 3D from the first screen, then device lost); on is still offered there for testing.
+// 2D and 3D from the first screen, then device lost); on is still offered there for testing. It is off on PowerVR (0x1010) too: the
+// picture flickered there and the game froze later.
+bool ahb_auto(uint32_t vendor) { return vendor != 0x13b5 && vendor != 0x1010; }
+
 bool ahb_on_once() {
     static const bool on = [] {
         const std::string v = config_get_str("nvn", "pool_ahb", "auto");
         const bool can = device().features().ahb_import;
+        const uint32_t vendor = device().properties().vendorID;
         const bool asked = v == "on" || v == "1" || v == "true";
-        const bool r = can && v != "off" && v != "0" && v != "false" && (asked || device().properties().vendorID != 0x13b5);
+        const bool r = can && v != "off" && v != "0" && v != "false" && (asked || ahb_auto(vendor));
         if (can)   // logged only where it can apply (desktop logs stay as they were)
-            NXLOG_I(kTag, "pool_ahb %s (%s)", r ? "on: cells are moved onto AHardwareBuffers and imported, not copied" : "off", v.c_str());
+            NXLOG_I(kTag, "pool_ahb %s (%s, GPU vendor 0x%04x)", r ? "on: cells are moved onto AHardwareBuffers and imported, not copied" : "off",
+                    v.c_str(), vendor);
         return r;
     }();
     return on;
@@ -441,6 +446,23 @@ void destroy_chunk(PoolChunk& c) {
     c = PoolChunk{};
 }
 
+// How the GPU reaches a pool of `size` bytes: shadows of its cells ([nvn] pool_copy), imports of runs of cells as binds touch them ([nvn]
+// pool_lazy; a pool larger than one cell, viewed or not), overlapping imports of chunks, or one import. Chunks overlap, and without
+// private views (viewed) two of them would import the same host pages: the driver refuses the second (VK_ERROR_INVALID_EXTERNAL_HANDLE,
+// seen on the RX 9060 XT with [memory] heap_section = 0). Unviewed pools are imported whole.
+enum class PoolShape { Copy, Lazy, Chunked, Whole };
+PoolShape pool_shape(uint64_t size, bool viewed) {
+    if (pool_copy_on()) return PoolShape::Copy;
+    if (lazy_on() && size > lazy_cell()) return PoolShape::Lazy;
+    const uint64_t stride = import_stride();
+    return viewed && stride && size > stride + import_overlap() ? PoolShape::Chunked : PoolShape::Whole;
+}
+// [nvn] pool_view = 0: import the pool's own address (slow)
+bool pool_view_on() {
+    static const bool on = config_get_bool("nvn", "pool_view", true);
+    return on;
+}
+
 // The Vulkan side of a pool. A pool no larger than one chunk (every pool, with [nvn] pool_import_chunk_mb = 0) is imported here, whole; a
 // larger one only gets its chunk table here, and its chunks are imported as they are touched (pool_chunk).
 PoolGpu* import_pool(MemoryPool* p) {
@@ -459,15 +481,11 @@ PoolGpu* import_pool(MemoryPool* p) {
     const uint64_t start = reinterpret_cast<uint64_t>(p->base) & ~(align - 1);
     const uint64_t end = (reinterpret_cast<uint64_t>(p->base) + p->size + align - 1) & ~(align - 1);
     VkDeviceSize size = end - start;
-    static const bool use_view = config_get_bool("nvn", "pool_view", true);      // [nvn] pool_view = 0: import the pool's own address (slow)
-    const bool viewed = use_view && mem::heap_has_section() && start >= mem::kHeapBase && start + size <= mem::kHeapBase + mem::heap_reserved();
+    const bool viewed = pool_view_on() && mem::heap_has_section() && start >= mem::kHeapBase && start + size <= mem::kHeapBase + mem::heap_reserved();
     const uint64_t stride = import_stride();
-    // [nvn] pool_lazy: a pool larger than one cell is imported in runs of cells as binds touch them (lazy_chunk), viewed or not.
-    const bool lazy = !copy && lazy_on() && size > lazy_cell();
-    // Chunks overlap, and without private views two of them would import the same host pages: the driver refuses the second
-    // (VK_ERROR_INVALID_EXTERNAL_HANDLE, seen on the RX 9060 XT with [memory] heap_section = 0). Unviewed pools are imported whole.
-    const bool chunked = !copy && !lazy && viewed && stride && size > stride + import_overlap();
-    if (!copy && !chunked && !lazy && size > dev.limits_ext().max_buffer_size && dev.limits_ext().max_buffer_size) {
+    const PoolShape shape = pool_shape(size, viewed);
+    const bool lazy = shape == PoolShape::Lazy, chunked = shape == PoolShape::Chunked;
+    if (shape == PoolShape::Whole && size > dev.limits_ext().max_buffer_size && dev.limits_ext().max_buffer_size) {
         NXLOG_W(kTag, "pool of 0x%llx bytes is larger than maxBufferSize 0x%llx: the tail is not reachable by the GPU",
                 static_cast<unsigned long long>(size), static_cast<unsigned long long>(dev.limits_ext().max_buffer_size));
         size = dev.limits_ext().max_buffer_size & ~(align - 1);
@@ -779,6 +797,8 @@ void make_dummy() {
 }
 
 }  // namespace
+
+bool pool_in_parts(uint64_t size) { return pool_shape(size, pool_view_on() && mem::heap_section_planned()) != PoolShape::Whole; }
 
 bool pool_ahb_on() { return ahb_on_once(); }
 

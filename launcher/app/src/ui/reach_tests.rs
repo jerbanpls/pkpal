@@ -41,7 +41,7 @@ fn players() -> Players {
 }
 
 fn play(stage: Stage) -> Box<PlayPage> {
-    Box::new(PlayPage { data: Some(ready(PlayData { stage: Ok(stage), players: Ok(players()) })), crashed: true, starting: None })
+    Box::new(PlayPage { data: Some(ready(PlayData { stage: Ok(stage), players: Ok(players()) })), crashed: true, starting: None, ..PlayPage::default() })
 }
 
 fn together() -> Box<TogetherPage> {

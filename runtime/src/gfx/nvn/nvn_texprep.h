@@ -58,6 +58,9 @@ bool take(Texture* t, PreparedTexture& out, gfx::Buffer* staged = nullptr, uint6
 bool wants_provisional(Texture* t);
 void provisional_uploaded(Texture* t);
 void final_uploaded(Texture* t);
+// Render thread: the image got the storage's content without take (the GPU untile): a queued job is cancelled, a running one's result is dropped
+// when it ends, a finished one gives its memory and its upload buffer back. Takes the module's lock only when a job was queued for t.
+void discard(Texture* t);
 // Any thread: hash of the texture's storage as take checks it (false: no storage or a page is gone).
 bool hash_storage(const Texture& t, uint64_t& h);
 // The GPU layer is going away (gpu::tex_shutdown): finished results give their upload buffers back and no new ones are made until reopen_staging.
@@ -66,7 +69,7 @@ void reopen_staging();
 
 // Counters for the log line and the tests.
 struct Stats {
-    uint64_t scheduled = 0, hits = 0, waited_hits = 0, stale = 0, stolen = 0, none = 0, mismatches = 0, verified = 0, crashes = 0, failed = 0, skipped_budget = 0, evicted = 0;
+    uint64_t scheduled = 0, hits = 0, waited_hits = 0, stale = 0, stolen = 0, none = 0, mismatches = 0, verified = 0, crashes = 0, failed = 0, skipped_budget = 0, evicted = 0, discarded = 0;
 };
 Stats stats();
 // Test aid: returns when no job is queued or running (at most 10 s).

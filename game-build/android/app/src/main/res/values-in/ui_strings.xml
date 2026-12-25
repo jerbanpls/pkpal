@@ -194,7 +194,11 @@
     <string name="ui_battery_charging">Mengisi daya, %1$d%%</string>
     <string name="ui_battery_temp">Baterai %1$.0f °C</string>
     <string name="ui_heat_warm">Ponsel hangat: proses build bisa melambat</string>
-    <string name="ui_heat_hot">Ponsel menurunkan performa karena panas: biarkan dingin dulu</string>
+    <string name="ui_heat_hot">Ponsel panas dan melambat sendiri</string>
+    <string name="ui_heat_hot_speed">Ponsel membatasi prosesor sekitar %1$d%% dari kecepatan penuh, jadi proses build lebih lama. Kipas atau permukaan keras yang sejuk membantu.</string>
+    <string name="ui_heat_hot_tip">Proses build lebih lama sampai ponsel dingin. Kipas atau permukaan keras yang sejuk membantu.</string>
+    <string name="ui_slow_power_save">Penghemat Baterai aktif: ponsel berjalan lebih lambat</string>
+    <string name="ui_slow_limited">Ponsel membatasi prosesor sekitar %1$d%% dari kecepatan penuh</string>
     <string name="ui_plug_in">Cas ponsel: build memakai banyak daya.</string>
     <string name="ui_notify_channel">Build dan penyalinan</string>
     <string name="ui_notify_build">Membangun game</string>
@@ -239,6 +243,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPS dan waktu</string>
     <string name="ui_set_fps_detail_2">Lengkap: juga panas dan beban</string>
+    <string name="ui_set_shader_note">Tampilkan pesan \"Preparing shaders\" (menyiapkan shader) di game</string>
     <string name="ui_set_upscale">Upscaler</string>
     <string name="ui_set_upscale_off">Mati</string>
     <string name="ui_set_upscale_note">SGSR mempertajam gambar 3D yang diperbesar; menu dan teks tetap tajam.</string>
@@ -260,6 +265,7 @@
     <string name="ui_set_opacity">Opasitas</string>
     <string name="ui_set_size">Ukuran</string>
     <string name="ui_set_haptics">Bergetar saat ditekan</string>
+    <string name="ui_set_button_names">Nama tombol pada mode sentuh penuh</string>
     <string name="ui_set_autohide">Sembunyikan saat kontroler terhubung</string>
     <string name="ui_set_autohide_note">Tombol menu bundar juga ikut disembunyikan. Untuk keluar dari game dengan kontroler, tahan Minus dan Plus bersamaan.</string>
     <string name="ui_set_layout_reset">Reset tata letak sentuh</string>
@@ -532,4 +538,15 @@
     <string name="ui_profiles_err_too_long">Nama maksimal %1$d karakter.</string>
     <string name="ui_profiles_err_control">Nama mengandung karakter tidak valid.</string>
     <string name="ui_profiles_err_duplicate">Pemain dengan nama tersebut sudah ada.</string>
+    <string name="ui_fg_group">Pembuatan frame</string>
+    <string name="ui_fg_what">Menampilkan lebih banyak frame daripada yang digambar game: frame baru dibuat di antaranya dengan pembuatan frame dari Lossless Scaling. Aplikasi ini tidak menyertakannya. Kamu perlu salinan Lossless Scaling milikmu sendiri, lalu pilih Lossless.dll-nya di sini. File itu tetap di ponsel ini.</string>
+    <string name="ui_fg_choose">Pilih Lossless.dll</string>
+    <string name="ui_fg_remove">Hapus Lossless.dll</string>
+    <string name="ui_fg_has">Lossless.dll milikmu berisi: %1$s</string>
+    <string name="ui_fg_version">Versi</string>
+    <string name="ui_fg_auto">Otomatis</string>
+    <string name="ui_fg_motion">Detail gerakan</string>
+    <string name="ui_fg_note">Berlaku saat game dimulai berikutnya. Memakai daya GPU, menambah sedikit jeda input, dan nonaktif di menu. Batas frame menghitung frame asli game: 60 FPS di layar 60 Hz tidak menyisakan ruang, 30 FPS menyisakan. Tidak berfungsi dengan HDR.</string>
+    <string name="ui_fg_err_not_dll">File ini bukan Lossless.dll, atau rusak.</string>
+    <string name="ui_fg_err_no_set">Lossless.dll ini tidak punya set shader pembuatan frame yang lengkap. Yang kurang: %1$s.</string>
 </resources>

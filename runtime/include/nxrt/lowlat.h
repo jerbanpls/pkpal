@@ -57,6 +57,9 @@ public:
     uint64_t present_begin();     // the id for VkPresentIdKHR (0 when disabled)
     void present_end();
     uint32_t present_sim_id() const;   // simulation id the present in progress shows (0: none); for the frame trace probe
+    // When the input that the present in progress shows was read, FrameLimiter::now_ns() (the last read of that frame: the mouse is read once
+    // more right before the game uses it). 0: a present with no simulation behind it, or DLSS Frame Generation is on (it picks the screen time).
+    uint64_t present_input_ns() const;
 
     // Timings. Reflex: the driver's own frame reports; always: the host proxy input sample -> present returned.
     struct Stats {

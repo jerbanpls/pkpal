@@ -7,6 +7,13 @@
 
 namespace nxrt::games::pkp::touch_move {
 
+// The floating stick of mode 2. Its area (a landing there is the stick): this much of the picture's width from the left edge, and below this
+// much of its height (above it is the world: the camera, residents).
+constexpr float kStickZoneU = 0.36f, kStickTop = 0.47f;
+constexpr float kStickRadiusMm = 6.5f;       // full deflection
+constexpr float kStickDead = 0.18f;          // of the radius
+constexpr float kRunAt = 0.92f;              // deflection from which the run button is held
+
 void install(play::GameHost* host);   // the host the stick zone's tap pulses through (null at remove)
 void camera_keys();                   // the camera keys, read again when the settings' generation moved (logged)
 // Full: a landing in the stick zone is the stick; one whose ray meets a creature also takes a tap as A (t->a_tap).
@@ -17,7 +24,7 @@ void stick_finger(touch_world::Track& t, const play::Finger& f, touch_world::Out
 // let go). Not live (a screen or a load): let go at once, the minimum hold overridden. Outside mode 2 it only forgets its state.
 void run_frame(bool m2, bool live, uint64_t now, touch_world::Out& o);
 // The camera from a world finger that moved: the right stick by its speed since the previous frame (pu, pv).
-void camera_drag(const touch_world::Track& t, const play::Finger& f, float pu, float pv, float dt, touch_world::Out& o);
+void camera_drag(const touch_world::Track& t, const play::Finger& f, float pu, float pv, float dt, touch_world::Out& o, bool flip_vertical = false);
 // Touch mode Surfaces: the camera once the finger moved past the slop, nothing else (a tap is logged).
 void surfaces_finger(touch_world::Track& t, const play::Finger& f, float pu, float pv, float dt, touch_world::Out& o);
 // Touch mode Full outside mode 2 (auto with no pad counted, or the setting full with a pad): upstream's stick and world finger. The

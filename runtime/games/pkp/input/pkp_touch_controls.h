@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Game layer, touch mode 2 (Full, no pad): the port's own on-screen controls, drawn over the picture on foot (pkp_touch_controls.cpp).
-// Menu, Bag, Jump, Pick Up, Action, Emote and Photo are round buttons in the soft look (the game's own HUD language:
+// Menu, Bag, Jump, Pick Up, Action, Sprint, Emote and Photo are round buttons in the soft look (the game's own HUD language:
 // off-white discs, purple-grey ink, a soft shadow), sized in millimetres and anchored to the picture's edges, so a thumb finds them
-// at the same place on every screen shape. Move is the
+// at the same place on every screen shape (input/pkp_touch_layout.h, with the player's own places). Move is the
 // game's own HUD widget: here its circle (13 mm on the move wheel's centre) for the layout, and a pill with a triangle at each end of
 // its swipe zone that changes to the previous / next move on a tap.
 // Threads: tick on the game thread, frame and hit on the main thread, overlay_* on the presenting thread, which reads only what the
@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "input/pkp_touch_layout.h"
 #include "nxrt/overlay_canvas.h"
 #include "play_game.h"
 #include "play_types.h"
@@ -21,14 +22,8 @@ struct Ctx;
 
 namespace nxrt::games::pkp::touch_controls {
 
-// No camera distance (right stick click) button: its "expand" arrows read as full screen; camera distance is a
-// two-finger pinch (input/pkp_touch_pinch.h), the habitat area a long press of Menu (press).
-enum class Id : uint8_t { Action, Jump, PickUp, Bag, Menu, Emote, Photo, Move, kCount };
-struct Circle { float x = 0, y = 0, r = 0; };   // picture heights: x = u * aspect, y = v; r 0 = not placed
-
-// The layout for a picture of this aspect (width / height), mm_per_height = the picture's height in mm. move_hud: the move wheel's
-// centre button in canvas pixels (x0, y0, x1, y1), null for the canvas's 1720, 955.
-void layout(float aspect, float mm_per_height, const float move_hud[4], Circle out[size_t(Id::kCount)]);
+using touch_layout::Circle;
+using touch_layout::Id;
 
 // Play mode's settings in force (install, every change): the frame rate counter shown in the top right corner ([fps] show, corner =
 // top_right) would cover Menu there, so Menu takes the top left slot the counter's default corner keeps free.
@@ -43,6 +38,7 @@ void frame(play::GameHost* host, uint64_t now, bool title);
 // Main thread: the canvas rectangles (x0, y0, x1, y1) of the controls' circles as drawn now (none while not visible() or before a draw).
 size_t canvas_rects(float (*out)[4], size_t max);
 bool visible();                // any thread: visuals(), the last tick's visibility and the game's HUD drawn (the fade's target)
+bool move_hud(float out[4]);   // any thread: the move wheel's centre button (canvas px) at the last frame, false when the game does not draw it
 float mm_per_height();         // any thread: picture height in mm at the last draw or set_picture_mm (64 before either, and on a desktop)
 // Main thread: the picture's height in mm a finger carries (play::Finger::height_mm; 0 unknown, ignored), so the world gestures' mm hold
 // while the controls are not drawn (forced Full with a pad).
@@ -65,10 +61,11 @@ void press(Id id, const play::Finger& f, uint64_t now, bool fresh);
 uint64_t held(uint64_t now);   // main thread: the Act bits the controls hold this frame (and ends the minimum tails that ran out)
 void release_all(const char* why);   // main thread: every bit and tail dropped; logs "own: release all (<why>)" when any was held
 bool changing_move();               // main thread: a swipe's move change (L, the wheel, its slot) is running
+// Any thread: the Sprint button is on (the default): the left stick pushed to its edge holds Run (input/pkp_touch_move.cpp run_frame); off: the edge is only a full push. A tap on Sprint flips it.
+bool sprint_enabled();
 // Main thread, every frame: the stick (input/pkp_touch.cpp, touch mode Full) is on, its centre u0, v0 and the finger u, v (picture
-// fractions; the finger stays within the stick's travel of the centre). Drawn while visible(): the base (16 mm, the fill at half its
-// alpha) and the knob (8 mm, the soft look) on the finger. Until the stick is first used in a load (touch_visibility::loads()), a faint ring of
-// the base's size shows where a left thumb lands (the first-run hint).
+// fractions). Drawn while visible(), only with a thumb on it: a soft ring where the thumb landed, the knob on the thumb (it stops at the
+// stick's travel) and a leaf outside the ring that points the way the thumb pushes (in the accent while the push runs).
 void set_stick(bool on, float u0, float v0, float u, float v);
 bool overlay_active();         // presenting thread
 void overlay_draw(gfx::OverlayCanvas& c);

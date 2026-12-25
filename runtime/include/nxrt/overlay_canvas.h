@@ -34,8 +34,11 @@ public:
     // pixels of the frame per millimetre of the screen: the window's published height in mm (Overlay::set_window_height_mm) when there is one,
     // else the picture's height over 64 mm
     virtual float px_per_mm() const = 0;
-    virtual void text(float x, float y, uint32_t rgba, const char* s) = 0;   // x, y = the top left of the first line; '\n' starts a line
-    virtual float text_width(const char* s) const = 0;
+    // x, y = the top left of the first line; '\n' starts a line. size: the line's height in pixels (0: line_height())
+    virtual void text(float x, float y, uint32_t rgba, const char* s, float size = 0.f) = 0;
+    virtual float text_width(const char* s, float size = 0.f) const = 0;
+    // a filled convex shape, its n points in clockwise order on screen
+    virtual void convex(const float (*points)[2], int n, uint32_t rgba) = 0;
 };
 
 // The game's layer: active() says whether there is anything to draw this frame (false or null: the overlay does no work for it).

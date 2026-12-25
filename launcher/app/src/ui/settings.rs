@@ -48,6 +48,7 @@ const SHADOWS: Key = controls("display", "shadow_quality");
 const SCALE: Key = controls("display", "render_scale");
 const FPS: Key = controls("display", "fps_limit");
 const VSYNC: Key = controls("display", "vsync");
+const SHADER_NOTE: Key = controls("display", "shader_note");
 const UPSCALER: Key = controls("upscale", "mode");
 const SMOOTHING: Key = controls("upscale", "aa");
 const VOLUME: Key = controls("audio", "volume");
@@ -57,7 +58,7 @@ const ICONS: Key = controls("prompts", "style");
 const CONTROLLER: Key = controls("pad", "controller");
 const SAVE_DIR: Key = Key(File::Game, "fs", "save_dir");
 
-const KEYS: [Key; 10] = [LANGUAGE, WINDOW, WIDTH, HEIGHT, PRESET, FPS, VSYNC, UPSCALER, ICONS, CONTROLLER];
+const KEYS: [Key; 11] = [LANGUAGE, WINDOW, WIDTH, HEIGHT, PRESET, FPS, VSYNC, SHADER_NOTE, UPSCALER, ICONS, CONTROLLER];
 
 /// What the F1 page's presets set (runtime/games/pkp/render/pkp_quality.cpp): detail, filtering, shadows, smoothing, and for the
 /// device presets render scale and frame limit.
@@ -187,6 +188,14 @@ impl SettingsPage {
         self.row(ui, cx, v, (named(choice.0), choice.1, choice.2), &all)
     }
 
+    /// A setting that is on or off: its name, its key, and what the game does when the file says nothing.
+    fn toggle(&mut self, ui: &mut egui::Ui, cx: &mut Cx, v: &Values, (name, key, def): (&str, Key, bool)) {
+        let mut on = v.get(&(key.1, key.2)).map_or(def, |now| matches!(now.as_str(), "1" | "true"));
+        if widgets::switch(ui, &mut on, name).changed() {
+            self.write(cx, &[(key, Some(if on { "1" } else { "0" }))]);
+        }
+    }
+
     fn picture(&mut self, ui: &mut egui::Ui, cx: &mut Cx, v: &Values) {
         self.choice(ui, cx, v, &WINDOWS);
         let get = |key: Key, def: &str| v.get(&(key.1, key.2)).map_or_else(|| def.to_string(), Clone::clone);
@@ -211,11 +220,9 @@ impl SettingsPage {
         if self.choice(ui, cx, v, &LIMITS).is_some() && sets_frame(&preset) {
             self.write(cx, &[(PRESET, Some("custom"))]); // a device preset sets the limit: changed by hand, it is no longer that preset
         }
-        let mut vsync = matches!(get(VSYNC, "0").as_str(), "1" | "true");
-        if widgets::switch(ui, &mut vsync, t("settings.vsync")).changed() {
-            self.write(cx, &[(VSYNC, Some(if vsync { "1" } else { "0" }))]);
-        }
+        self.toggle(ui, cx, v, (t("settings.vsync"), VSYNC, false));
         self.choice(ui, cx, v, &UPSCALERS);
+        self.toggle(ui, cx, v, (t("settings.shader_note"), SHADER_NOTE, true));
     }
 
     fn sound_and_pad(&mut self, ui: &mut egui::Ui, cx: &mut Cx, v: &Values) {

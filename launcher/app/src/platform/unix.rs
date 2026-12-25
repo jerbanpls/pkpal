@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 /// How long a tool may take to end by itself: pkp_build.py ends its compilers in that time.
 const PATIENCE: Duration = Duration::from_secs(3);
 
+pub fn wake_pointer() {}
+
 /// The tool leads a process group; its children are in it unless they leave on purpose.
 pub struct Group;
 

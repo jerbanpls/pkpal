@@ -84,6 +84,7 @@ bool is_mapped(uint64_t addr, uint64_t size);                // every byte of th
 bool heap_create(uint64_t reserve_bytes);       // 0 = use the configured size; a second call is ignored
 bool heap_exists();
 bool heap_has_section();                        // false: private memory, no other views of the heap pages
+bool heap_section_planned();                    // the same, or before the heap exists what heap_create makes
 // [memory] zero_reclaim: large zero fills and decommitted pages are given back to the host (libc_hle.cpp, heap_decommit, the POSIX
 // shim's VirtualFree). Default: on on a phone whose heap is a section (heap_has_section: a shared file or memfd mapping), off
 // elsewhere; an ini or environment value wins. No lock: safe from any thread, also while the heap lock is held.

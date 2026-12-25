@@ -82,6 +82,9 @@ struct State {
     double pend_dx = 0, pend_dy = 0;
     uint64_t last_turn_ns = 0;
     std::atomic<uint64_t> cam_field{0}, follow_forced{0}, cam_dropped{0};
+    // main thread: the follow camera whose stick turn is to be carried further (0 = none), by how much, and its angles before that turn
+    struct LookOver { uint64_t cam = 0; float over = 1.f, yaw = 0.f, pitch = 0.f; } look_over;
+    std::atomic<uint64_t> cam_over{0};
     // main thread (the photo camera's turn, pkp_photo_camera.cpp): mouse turn not handed to the game yet, radians (the stick's dead zone)
     double photo_yaw = 0, photo_pitch = 0;
     int photo_sites = 0;                      // 0 = not checked yet, 1 = main has the expected words, -1 = not: the photo hooks stay off

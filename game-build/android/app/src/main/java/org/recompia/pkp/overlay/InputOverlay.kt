@@ -106,6 +106,7 @@ class InputOverlay(context: Context, private val sink: OverlayInputSink) : View(
     private var inEditMode = false
     private var selected: OverlayControlData? = null
     private var dragging: Any? = null
+    private var dragId = -1   // the finger that drags; the others change nothing until it lifts
     private var touchStartX = 0f
     private var touchStartY = 0f
     private var hasMoved = false
@@ -377,55 +378,62 @@ class InputOverlay(context: Context, private val sink: OverlayInputSink) : View(
     }
 
     private fun onTouchWhileEditing(event: MotionEvent): Boolean {
-        val pointerIndex = event.actionIndex
-        val x = event.getX(pointerIndex).toInt()
-        val y = event.getY(pointerIndex).toInt()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                val x = event.x.toInt()
+                val y = event.y.toInt()
                 dragging = (overlayJoysticks.firstOrNull { it.bounds.contains(x, y) }
                     ?: overlayDpads.firstOrNull { it.bounds.contains(x, y) }
                     ?: overlayButtons.firstOrNull { it.bounds.contains(x, y) }
                     ?: menuButton?.takeIf { it.bounds.contains(x, y) })
+                dragId = event.getPointerId(0)
                 selected = dataOf(dragging)
                 touchStartX = event.x
                 touchStartY = event.y
                 hasMoved = false
-                configure(dragging, event)
+                configure(dragging, MotionEvent.ACTION_DOWN, x, y)
                 invalidate()
             }
 
-            MotionEvent.ACTION_MOVE -> if (dragging != null) {
-                val dx = event.x - touchStartX
-                val dy = event.y - touchStartY
+            MotionEvent.ACTION_MOVE -> {
+                val i = event.findPointerIndex(dragId)
+                if (dragging == null || i < 0) return true
+                val dx = event.getX(i) - touchStartX
+                val dy = event.getY(i) - touchStartY
                 if (hasMoved || dx * dx + dy * dy > moveThreshold * moveThreshold) {
                     hasMoved = true
-                    configure(dragging, event)
+                    configure(dragging, MotionEvent.ACTION_MOVE, event.getX(i).toInt(), event.getY(i).toInt())
                     invalidate()
                 }
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val d = dragging
-                dragging = null
-                if (d != null && hasMoved) {
-                    val b = boundsOf(d)
-                    dataOf(d)?.let {
-                        it.x = fractionX(b.exactCenterX())
-                        it.y = fractionY(b.exactCenterY())
-                        OverlayPrefs.saveControl(layoutPrefs, layout, it)
-                    }
-                    refreshControls()
-                }
-            }
+            MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == dragId) endDrag()
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endDrag()
         }
         return true
     }
 
-    private fun configure(d: Any?, event: MotionEvent) {
+    /** The dragging finger is gone: the control stays where it is, and its place is saved when it moved. */
+    private fun endDrag() {
+        val d = dragging
+        dragging = null
+        dragId = -1
+        if (d == null || !hasMoved) return
+        val b = boundsOf(d)
+        dataOf(d)?.let {
+            it.x = fractionX(b.exactCenterX())
+            it.y = fractionY(b.exactCenterY())
+            OverlayPrefs.saveControl(layoutPrefs, layout, it)
+        }
+        refreshControls()
+    }
+
+    private fun configure(d: Any?, action: Int, x: Int, y: Int) {
         when (d) {
-            is InputOverlayDrawableButton -> d.onConfigureTouch(event)
-            is InputOverlayDrawableDpad -> d.onConfigureTouch(event)
-            is InputOverlayDrawableJoystick -> d.onConfigureTouch(event)
+            is InputOverlayDrawableButton -> d.onConfigureTouch(action, x, y)
+            is InputOverlayDrawableDpad -> d.onConfigureTouch(action, x, y)
+            is InputOverlayDrawableJoystick -> d.onConfigureTouch(action, x, y)
         }
     }
 

@@ -8,7 +8,7 @@ use crate::i18n::t;
 use crate::jobs::{Loader, Outcome};
 use crate::play::start::{self, Exit, Running};
 use crate::players::list::{self, Players};
-use crate::Result;
+use crate::{platform, Result};
 use eframe::egui::{self, ViewportCommand};
 use std::sync::mpsc::{self, Receiver};
 
@@ -27,6 +27,8 @@ pub struct PlayPage {
     pub(super) crashed: bool,
     /// The game from the job that starts it.
     pub(super) starting: Option<Receiver<Running>>,
+    /// The game has ended, and this page was not looked at since.
+    pub(super) returns: bool,
 }
 
 impl PlayPage {
@@ -123,13 +125,20 @@ impl Page for PlayPage {
     }
 
     fn game_ended(&mut self, cx: &mut Cx, exit: &Exit) {
-        self.crashed = !exit.well();
+        (self.crashed, self.returns) = (!exit.well(), true);
         if cx.cfg.minimize_on_play {
             cx.ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         }
     }
 
     fn show(&mut self, ui: &mut egui::Ui, cx: &mut Cx) {
+        // a mouse that rested over the window while the game ran has to count at the first click
+        if self.returns && ui.input(|i| i.focused) {
+            self.returns = false;
+            if ui.input(|i| i.pointer.latest_pos()).is_none() {
+                platform::wake_pointer();
+            }
+        }
         // a card of its own in the middle of the scene, a little under the garland
         ui.add_space(ui.ctx().screen_rect().height() * 0.09);
         widgets::column(ui, CARD_WIDTH, |ui| widgets::card(ui, |ui| self.welcome(ui, cx)));

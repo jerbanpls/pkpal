@@ -62,7 +62,7 @@ fn every_choice_is_one_the_game_takes() {
             assert!(takes(&row, value), "{} = {value}", key.2);
         }
     }
-    for (key, default) in [(LANGUAGE, "auto"), (WIDTH, "1280"), (HEIGHT, "720"), (PRESET, PRESETS[0].0), (VSYNC, "0"), (VOLUME, "1")] {
+    for (key, default) in [(LANGUAGE, "auto"), (WIDTH, "1280"), (HEIGHT, "720"), (PRESET, PRESETS[0].0), (VSYNC, "0"), (SHADER_NOTE, "1"), (VOLUME, "1")] {
         assert_eq!(text(&row(&schema, key), "default"), default, "{}", key.2);
     }
     for size in SIZES {

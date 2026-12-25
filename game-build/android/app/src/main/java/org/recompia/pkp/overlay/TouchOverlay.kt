@@ -60,6 +60,10 @@ object TouchOverlay {
     const val MSG_TOUCH_MODE = 0x8101
     /** The runtime's own controls (full native touch): OWN_OFF not drawn, OWN_HIDDEN hidden now, OWN_SHOWN shown. */
     const val MSG_OWN_CONTROLS = 0x8103
+    /** App -> runtime: open the runtime's own layout editor for the buttons it draws in full native touch; the value is the Snap switch. */
+    const val MSG_EDIT_LAYOUT = 0x8104
+    /** The runtime's layout editor: its Snap switch was turned on (1) or off (0). */
+    const val MSG_EDIT_SNAP = 0x8105
     const val OWN_OFF = 0
     const val OWN_HIDDEN = 1
     const val OWN_SHOWN = 2
@@ -79,7 +83,7 @@ object TouchOverlay {
     fun attach(activity: SDLActivity) {
         this.activity = activity
         inbox.clear()   // a pick left from an earlier session in this process is not applied to this one
-        OverlayPrefs.syncCameraFromIni(OverlayPrefs.of(activity))
+        OverlayPrefs.syncFromIni(OverlayPrefs.of(activity))
         val ini = Ini.load(Paths.pkpIni).get("pkp", "touch_mode")?.trim()?.lowercase()
         // as the runtime reads it: missing is the Android default auto (kTouchModeDefault), a value it does not know is off
         runtimeSetting = if (ini == null) SETTING_AUTO else SETTINGS.indexOf(ini).takeIf { it >= 0 } ?: SETTINGS.indexOf("off")
@@ -138,6 +142,7 @@ object TouchOverlay {
                 if (value == OWN_HIDDEN) main.postDelayed(hiddenTimeout, HIDDEN_TIMEOUT_MS)
                 applyOwnControls()
             }
+            MSG_EDIT_SNAP -> OverlayPrefs.of(activity).edit().putBoolean(OverlayPrefs.SNAP, value != 0).apply()
             else -> return false
         }
         return true
@@ -184,7 +189,7 @@ object TouchOverlay {
 
     /** Re-reads the preferences (the app's Settings page or the game's own Settings rows may have changed them) and rebuilds the controls. */
     private fun applyPrefs() {
-        OverlayPrefs.syncCameraFromIni(OverlayPrefs.of(activity))
+        OverlayPrefs.syncFromIni(OverlayPrefs.of(activity))
         overlay.refreshControls()
         updateVisibility()
     }
@@ -256,7 +261,8 @@ object TouchOverlay {
     private fun showMenu() {
         val p = OverlayPrefs.of(activity)
         val enabled = OverlayPrefs.enabled(p)
-        // with full native touch the on-screen pad is out of play: no show / hide or layout entries (showing it would end mode 2)
+        // with full native touch the on-screen pad is out of play: no show / hide entry (showing it would end mode 2), and Edit layout is
+        // the runtime's own editor (it draws, moves and saves its buttons), offered while those buttons are in use
         // the touch screen setting in every mode: the way back from full native touch
         // Back to the game leads and is highlighted; the panel's scrim, Back and the pad's B do the same
         val items = buildList<Pair<Int, () -> Unit>> {
@@ -269,6 +275,8 @@ object TouchOverlay {
                     updateVisibility()
                 })
                 add(R.string.overlay_menu_edit to { setEditing(true) })
+            } else if (ownControls != OWN_OFF) {
+                add(R.string.overlay_menu_edit to { inbox.add(MSG_EDIT_LAYOUT.toLong() shl 32 or (if (OverlayPrefs.snap(p)) 1L else 0L)) })
             }
             add(R.string.overlay_menu_exit to ::exitToApp)
         }

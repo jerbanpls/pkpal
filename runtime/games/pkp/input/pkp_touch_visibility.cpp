@@ -50,7 +50,6 @@ struct State {
     std::atomic<bool> real{false};           // frame(): that held kRealHideNs (real_hide())
     bool wait_logged = false;                // main thread: the wait for the first HUD was logged (this world up)
     std::atomic<bool> unloaded{false};       // tick: the player object was unloaded since frame() last looked
-    std::atomic<uint32_t> unloads{0};        // frame(): frames that found the player unloaded (loads())
 };
 State g;
 
@@ -82,7 +81,6 @@ void frame(uint64_t now, bool have, bool pouch, bool bubble) {
         }
     }
     const bool unloaded = g.unloaded.exchange(false, std::memory_order_relaxed);
-    if (unloaded) g.unloads.fetch_add(1, std::memory_order_relaxed);
     if (unloaded && (g.hud_ever || g.no_hud)) {
         NXLOG_I("touch", "touch controls: the player was unloaded: the HUD rule starts over (HUD seen %d, world rule alone %d)", g.hud_ever,
                 g.no_hud);
@@ -143,7 +141,5 @@ bool real_hide() { return g.real.load(std::memory_order_relaxed); }
 bool world() { return g.shown.load(std::memory_order_relaxed); }
 
 float alpha() { return g.alpha.load(std::memory_order_relaxed); }
-
-uint32_t loads() { return g.unloads.load(std::memory_order_relaxed); }
 
 }  // namespace nxrt::games::pkp::touch_visibility

@@ -319,6 +319,8 @@ void gpu_group(Page& p) {
     if (ImGui::Checkbox("Prepare shaders ahead (pipeline prewarm)", &d.shader_prewarm)) mark(p);
     tip("Builds the pipelines that earlier runs recorded when the game loads a program, on background threads, so draws do not stall on a first compile. [nvn] prewarm in the ini wins over this.");
     restart_badge();
+    if (ImGui::Checkbox("Show the \"Preparing shaders\" message", &d.shader_note)) mark(p);
+    tip("The small message at the bottom of the picture while shaders are being built. Off hides only the message. [nvn] compile_note in the ini wins over this.");
     if (const int left = gfx::shader_backlog(); left > 0) ImGui::TextDisabled("Preparing shaders: %d left", left);
     else ImGui::TextDisabled("No shaders waiting to be prepared");
 }

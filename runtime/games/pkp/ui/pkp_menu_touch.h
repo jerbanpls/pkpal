@@ -25,5 +25,8 @@ void frame(play::GameHost* host, const touch_map::Snapshot& snap, const play::Fi
 // through host (the item goes back), as a canceled finger's carry does; snap: the caller's snapshot of this frame (the carry is read
 // there). host and snap null (the feature's remove): no press.
 void reset(play::GameHost* host, const touch_map::Snapshot* snap);
+// Main thread, after frame: the buttons a finger kept on a hold prompt holds down now (one bit per action, 1 << Act), for
+// GameHost::touch_output.
+uint64_t held();
 
 }  // namespace nxrt::games::pkp::menu_touch

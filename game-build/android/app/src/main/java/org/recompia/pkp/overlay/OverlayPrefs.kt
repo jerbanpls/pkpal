@@ -52,15 +52,26 @@ object OverlayPrefs {
 
     /**
      * Copies pkp.ini's `[pkp] touch_camera_speed / touch_camera_invert_x / _y` (the game's own Settings rows write them) into
-     * [CAMERA_SENSITIVITY] / [CAMERA_INVERT_X] / [CAMERA_INVERT_Y]: the ini wins, a missing key keeps the pref.
+     * [CAMERA_SENSITIVITY] / [CAMERA_INVERT_X] / [CAMERA_INVERT_Y], and `touch_haptics` (the game's Vibrate on Touch row) into [HAPTICS]:
+     * the ini wins, a missing key keeps the pref.
      */
-    fun syncCameraFromIni(p: SharedPreferences) {
+    fun syncFromIni(p: SharedPreferences) {
         val ini = Ini.load(Paths.pkpIni)
         val e = p.edit()
         ini.get("pkp", "touch_camera_speed")?.trim()?.toIntOrNull()?.let { e.putInt(CAMERA_SENSITIVITY, it.coerceIn(10, CAMERA_SENSITIVITY_MAX)) }
         ini.get("pkp", "touch_camera_invert_x")?.let { e.putBoolean(CAMERA_INVERT_X, SettingsModel.truthy(it)) }
         ini.get("pkp", "touch_camera_invert_y")?.let { e.putBoolean(CAMERA_INVERT_Y, SettingsModel.truthy(it)) }
+        ini.get("pkp", "touch_haptics")?.let { e.putBoolean(HAPTICS, SettingsModel.truthy(it)) }
         e.apply()
+    }
+
+    /** Before the game starts: the switch turned off by an app version without `touch_haptics` in pkp.ini goes there, so the game keeps the choice. */
+    fun migrateHaptics(p: SharedPreferences) {
+        if (haptics(p)) return
+        val ini = Ini.load(Paths.pkpIni)
+        if (ini.get("pkp", "touch_haptics") != null) return
+        ini.set("pkp", "touch_haptics", "0")
+        ini.save(Paths.pkpIni)
     }
 
     /** The layout's controls: the saved ones ("id:x,y,scale;..."), every other control at its default. */

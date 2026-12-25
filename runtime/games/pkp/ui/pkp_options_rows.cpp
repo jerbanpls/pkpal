@@ -146,6 +146,27 @@ void phone_upscaler_set(S& s, int v) {
     settings::set_int(settings::Key::SceneUpscaler, v == 1 ? 1 : 0);   // the game ini, like a key row
 }
 
+// Frame generation on a phone (nxrt extras/framegen.h): the version row offers Auto and what the player's Lossless.dll has.
+bool framegen_file() {
+    bool v40 = false, v31 = false;
+    extras::frame_generation_has(&v40, &v31);
+    return nxrt::host_is_phone() && (v40 || v31);
+}
+int framegen_version(int row) {        // the setting's value of a row's choice
+    bool v40 = false, v31 = false;
+    extras::frame_generation_has(&v40, &v31);
+    return row == 0 ? 0 : row == 1 && v40 ? 1 : 2;
+}
+int framegen_version_max() {
+    bool v40 = false, v31 = false;
+    extras::frame_generation_has(&v40, &v31);
+    return (v40 ? 1 : 0) + (v31 ? 1 : 0);
+}
+const char* framegen_version_text(int row, char*, size_t) {
+    constexpr const char* kNames[] = {"Auto", "LSFG 4.0", "LSFG 3.1"};
+    return kNames[framegen_version(row)];
+}
+
 constexpr int kWidths[] = {1280, 1600, 1920, 2560, 3840}, kHeights[] = {720, 900, 1080, 1440, 2160};
 constexpr int kSizeCount = static_cast<int>(std::size(kWidths));
 constexpr const char* kSizeNames[kSizeCount + 1] = {"1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160", "Custom"};
@@ -296,6 +317,14 @@ constexpr Row kPerformance[] = {
                      phone_upscaler_choices), nxrt::host_is_phone),
     when(live_row(number("Sharpness", "How much SGSR 2 sharpens its picture; SGSR does not use it. Higher is crisper, and fine detail can shimmer more.", 0,
                          20, "%.2f", 0, 0.05, ROW_STEP(extras.upscale.sharpness, 0.0, 0.05))), nxrt::host_is_phone),
+    when(choice("Frame Generation", "Adds frames between the game's own. Needs your own copy of Lossless Scaling: choose its Lossless.dll in the app's settings. Costs GPU power and a little input delay.",
+                {"Off", "2x", "3x"}, 3, ROW_INT(extras.upscale.frame_generation), true), nxrt::host_is_phone),
+    when(dynamic("Frame Generation Version", "Auto takes the newest version your Lossless.dll has. If one does not start on this phone, the other is used.",
+                 framegen_version_text, framegen_version_max,
+                 [](const S& s) { for (int i = 0; i <= framegen_version_max(); ++i) if (framegen_version(i) == s.extras.upscale.frame_generation_model) return i; return 0; },
+                 [](S& s, int v) { s.extras.upscale.frame_generation_model = framegen_version(v); }, true), framegen_file),
+    when(restart_row(number("Frame Generation Motion", "How finely the motion between two frames is searched. Lower costs less GPU power.", 25, 100, "%.0f%%", 0, 1,
+                            ROW_INT(extras.upscale.frame_generation_flow))), framegen_file),
     when(number("Scene Resolution", "Renders the 3D scene smaller and keeps the menus sharp. 100% turns it off.", 25, 100, "%.0f%%", 0, 1, ROW_INT(extras.upscale.scene_scale)), not_phone),
     names("Anti-Aliasing", "Smooths jagged edges of the 3D scene. The menus are not filtered.", kAaNames, 5,
           [](const S& s) { return static_cast<int>(s.extras.upscale.aa); },
@@ -305,8 +334,8 @@ constexpr Row kPerformance[] = {
           [](const S& s) { return s.extras.latency.frames_ahead + 1; }, [](S& s, int v) { s.extras.latency.frames_ahead = v - 1; }, true),
     choice("Frame Rate Counter", "Show the frame rate on screen.", kOffOn, 2, ROW_BOOL(fps.show)),
     names("Counter Corner", "Where the frame rate counter sits.", kCornerNames, 4, ROW_ENUM(fps.corner, play::Corner)),
-    when(choice("Counter Detail", "What the frame rate counter shows.", {"FPS", "FPS and Time", "Full"}, 3, ROW_INT(fps.detail)), not_phone),
-    when(choice("Counter Detail", "What the frame rate counter shows. Full adds the 1% low, the worst frame, how hot the phone is and how busy the GPU and CPU are against the clock limits the heat sets.",
+    when(choice("Counter Detail", "What the frame rate counter shows. Full adds the 1% low, the worst frame and the input lag: the time from reading your input to seeing it on the screen.", {"FPS", "FPS and Time", "Full"}, 3, ROW_INT(fps.detail)), not_phone),
+    when(choice("Counter Detail", "What the frame rate counter shows. Full adds the 1% low, the worst frame, the input lag, how hot the phone is and how busy the GPU and CPU are against the clock limits the heat sets.",
                 {"FPS", "FPS and Time", "Full"}, 3, ROW_INT(fps.detail)), nxrt::host_is_phone),
     key_row("Camera aim: show the ray", "Draws camera aim's ray over the picture: the blocks it tested, the block it hit and the block it selected, with the reason in a panel at the top left. For finding aiming bugs.", settings::Key::CameraAimDebug),
 };
@@ -342,6 +371,7 @@ const Row kGraphics[] = {
            [](S& s, int v) { s.display.uniform_snapshot = kUniformSnapshotKeys[v]; }, true),
     choice("Fewer GPU Waits", "Skips pipeline waits that are not needed.", kOffOn, 2, ROW_BOOL(display.fewer_gpu_waits), true),
     choice("Prepare Shaders", "Builds known shaders early to reduce stutter.", kOffOn, 2, ROW_BOOL(display.shader_prewarm), true),
+    choice("Shader Message", "Shows \"Preparing shaders\" at the bottom of the screen while shaders are being built. Off hides only the message.", kOffOn, 2, ROW_BOOL(display.shader_note)),
 };
 
 const Row kPicture[] = {
@@ -381,6 +411,8 @@ const Row kPicture[] = {
     number("Black Level", "Below 0 deepens the blacks, above 0 lifts them.", 0, 150, "%+.3f", -0.5, 0.005, ROW_STEP(extras.picture.black, -0.5, 0.005), true),
     number("Gamma", "Mid-tone brightness. 1.00 is the game's own.", 0, 150, "%.2f", 0.5, 0.01, ROW_STEP(extras.picture.gamma, 0.5, 0.01), true),
     number("Brightness", "Dims the whole picture, white included. 1.00 is the game's own.", 0, 75, "%.2f", 0.25, 0.01, ROW_STEP(extras.picture.brightness, 0.25, 0.01), true),
+    // here because Keyboard & Mouse, which has the other touch rows, is full
+    when(key_row("Touch Button Names", "Shows small names under the round buttons of the full touch screen.", settings::Key::TouchButtonNames), &touch_screen_row),
 };
 
 // Game actions bound in play. A new key replaces that input's play binding; an all-context binding still works elsewhere.
@@ -436,9 +468,10 @@ const Row kMouse[] = {
                 g_mouse_mode_key),
     capture_row("Quick Save Key", "Saves while you play. Press left or right on this row (or click it), then press a keyboard key. It replaces that key's action in play. Esc cancels.", g_save_key),
     when(key_row("Touch Camera Speed", "How fast a drag on the world turns the camera.", settings::Key::TouchCameraSpeed, 10, "%.0f%%"), &touch_screen_row),
-    when(key_row("Touch Camera Invert Horizontal", "A drag to the left turns the camera right.", settings::Key::TouchCameraInvertX), &touch_screen_row),
-    when(key_row("Touch Camera Invert Vertical", "A drag up tilts the camera down.", settings::Key::TouchCameraInvertY), &touch_screen_row),
+    when(key_row("Touch Camera Invert Horizontal", "Reverses the sideways drag. Off: a drag to the right turns the view right.", settings::Key::TouchCameraInvertX), &touch_screen_row),
+    when(key_row("Touch Camera Invert Vertical", "Reverses the up and down drag. Off: a drag up looks up; with the full touch screen it looks down.", settings::Key::TouchCameraInvertY), &touch_screen_row),
     when(key_row("Prompt Size", "How large the button prompts are drawn with the full touch screen.", settings::Key::TouchPromptSize, 10, "%.0f%%"), &touch_screen_row),
+    when(key_row("Vibrate on Touch", "A short buzz of the phone when you tap a button. Skipped while the game itself rumbles.", settings::Key::TouchHaptics), &touch_screen_row),
 };
 
 const Row kController[] = {
@@ -450,7 +483,7 @@ const Row kController[] = {
     number("Left Stick Range", "How much of the stick's travel counts as full. Lower it for a worn stick.", 50, 100, "%.0f%%", 0, 1, ROW_PCT(pad.stick_max)),
     number("Right Stick Range", "How much of the stick's travel counts as full. Lower it for a worn stick.", 50, 100, "%.0f%%", 0, 1, ROW_PCT(pad.right_stick_max)),
     choice("Invert Look", "Stick up looks down. Adds to the game's own invert option.", kOffOn, 2, ROW_BOOL(pad.invert_y)),
-    number("Look Sensitivity", "Multiplies the right stick while playing.", 0, 55, "%.2fx", 0.25, 0.05, ROW_STEP(pad.look_sens, 0.25, 0.05)),
+    number("Look Sensitivity", "How fast the right stick turns the camera. 1.00x is the game's own speed, above it the camera turns faster than the game allows.", 0, 55, "%.2fx", 0.25, 0.05, ROW_STEP(pad.look_sens, 0.25, 0.05)),
     number("Trigger Threshold", "How far a trigger must be pressed to count.", 5, 100, "%.0f%%", 0, 1, ROW_PCT(pad.trigger_threshold)),
     choice("Motion Sensor", "Pass the controller's gyro to the game.", kOffOn, 2, ROW_BOOL(pad.gyro)),
     number("Motion Strength", "Scales the gyro.", 0, 78, "%.2fx", 0.1, 0.05, ROW_STEP(pad.gyro_scale, 0.1, 0.05)),

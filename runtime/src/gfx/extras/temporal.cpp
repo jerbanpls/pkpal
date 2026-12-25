@@ -615,6 +615,9 @@ VkImageView temporal_evaluate(void* gfx_device, VkCommandBuffer cb, VkImageView 
     const bool inverted = ndc_at(1.0) > ndc_at(1000.0);
     f.depth_inverted = inverted;
     f.hdr = hdr;
+    // A display-referred picture for an SDR display is already exposed: measuring it again darkens it and shifts where the upscaler sees detail.
+    f.auto_exposure = hdr || hdr_state().output != OutputKind::Sdr8;
+    f.meters_per_unit = static_cast<float>(temporal_camera_block()->meters_per_unit);
     const double z_near_ndc = inverted ? 1.0 : (depth_neg_one ? -1.0 : 0.0), z_far_ndc = inverted ? (depth_neg_one ? -1.0 : 0.0) : 1.0;
     auto dist_at = [&](double z) {
         const double den = z * a32 - cur.p22 * cur.zsgn;

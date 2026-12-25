@@ -135,7 +135,7 @@ bool create_sparse_texture(Texture* t, TexGpu* g, const Shape& s, std::string* w
     vkGetPhysicalDeviceMemoryProperties(device().physical(), &mp);
     int type = -1;
     for (uint32_t i = 0; i < mp.memoryTypeCount && type < 0; ++i)
-        if ((mr.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) type = static_cast<int>(i);
+        if ((mr.memoryTypeBits & device().ordinary_memory_types() & (1u << i)) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) type = static_cast<int>(i);
     if (!req || type < 0 || (req->formatProperties.flags & VK_SPARSE_IMAGE_FORMAT_NONSTANDARD_BLOCK_SIZE_BIT)) {
         vkDestroyImage(vkdev(), img, nullptr);
         *why = !req ? "no colour sparse requirements" : type < 0 ? "no device-local memory type" : "non-standard sparse block size";

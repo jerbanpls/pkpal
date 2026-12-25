@@ -17,8 +17,7 @@ inline float shadow_scale_of(ShadowQuality q) {
 struct Tuning {
     std::atomic<int> anisotropy{0};        // 0 = what the game's samplers ask for; 2, 4, 8, 16 = at least this much on every filtering sampler
     std::atomic<float> lod_bias{0.0f};     // added to the LOD bias of every sampler (negative = sharper)
-    std::atomic<float> shadow_scale{1.0f};  // shadow_scale_of(shadow quality): the NVN back end makes the game's shadow maps this many times larger per side
-    std::atomic<float> shadow_map_scale{0.0f};  // the scale the back end made the last shadow map at (shadow_scale x [gfx] shadow_map_scale); 0 = none yet
+    std::atomic<float> shadow_scale{1.0f};  // shadow_scale_of(shadow quality): the NVN back end makes the game's shadow maps this many times larger per side (read shadow_map_scale() for the size)
     std::atomic<float> render_scale{0.0f};  // the NVN back end's resolution scale from the game's play settings ([display] render_scale); 0 = not set
     // What the NVN back end presented last (its present path writes them every frame, the F1 page reads them): the game picture handed to the
     // output stage (the window texture's crop in rendered pixels, so the render scale is in it) and the size it is shown at (the swapchain
@@ -57,5 +56,8 @@ inline const char* res_upscaler_name(int u) {   // Tuning::res_upscaler
 }
 
 Tuning& tuning();                          // process-wide
+// The scale shadow maps are made at, per side: Tuning::shadow_scale (live) times [gfx] shadow_map_scale (0.25..1, default 1, read once; the
+// phone app's "Shadow quality" row writes it: 0.5 = half the size the game made them). Everything that asks for a shadow map's size asks here.
+float shadow_map_scale();
 
 }  // namespace nxrt::gfx

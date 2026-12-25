@@ -172,7 +172,7 @@ struct Texture : Obj {
     // Background preparation of the upload data (nvn_texprep.cpp). prep_gen counts the CPU-write notifications; a prepared result is only used
     // when the count has not moved since the job read the storage.
     std::atomic<uint32_t> prep_gen{0};
-    std::atomic<uint8_t> prep_flags{0};     // bit 0: the render thread uploaded it at least once
+    std::atomic<uint8_t> prep_flags{0};     // bit 0: the render thread uploaded it at least once; the others: nvn_texprep.cpp
     std::atomic<uint32_t> prep_sched{0};    // 0x80000000 | prep_gen when a background job was requested for that generation
     std::atomic<uint32_t> prep_prov{0};     // 0x80000000 | prep_gen when the image holds a quick stand-in for that generation (texprep::provisional_uploaded)
     TexGpu* gpu = nullptr;                  // render thread only

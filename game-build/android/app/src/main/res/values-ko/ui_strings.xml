@@ -194,7 +194,11 @@
     <string name="ui_battery_charging">충전 중, %1$d%%</string>
     <string name="ui_battery_temp">배터리 %1$.0f °C</string>
     <string name="ui_heat_warm">휴대폰이 따뜻함: 빌드가 느려질 수 있음</string>
-    <string name="ui_heat_hot">열 때문에 느려짐: 휴대폰을 식혀 주세요</string>
+    <string name="ui_heat_hot">휴대폰이 뜨거워져 속도를 낮췄습니다</string>
+    <string name="ui_heat_hot_speed">휴대폰이 프로세서를 최고 속도의 약 %1$d%%로 제한하고 있어 빌드가 더 오래 걸립니다. 선풍기나 시원하고 단단한 바닥이 도움이 됩니다.</string>
+    <string name="ui_heat_hot_tip">휴대폰이 식을 때까지 빌드가 더 오래 걸립니다. 선풍기나 시원하고 단단한 바닥이 도움이 됩니다.</string>
+    <string name="ui_slow_power_save">절전 모드 켜짐: 휴대폰이 더 느리게 동작합니다</string>
+    <string name="ui_slow_limited">휴대폰이 프로세서를 최고 속도의 약 %1$d%%로 제한하고 있습니다</string>
     <string name="ui_plug_in">휴대폰을 충전기에 연결하세요. 빌드는 전력을 많이 사용합니다.</string>
     <string name="ui_notify_channel">빌드 및 복사</string>
     <string name="ui_notify_build">게임 빌드 중</string>
@@ -239,6 +243,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPS와 시간</string>
     <string name="ui_set_fps_detail_2">전체: 발열과 부하도 표시</string>
+    <string name="ui_set_shader_note">게임에서 \"Preparing shaders\"(셰이더 준비 중) 메시지 표시</string>
     <string name="ui_set_upscale">업스케일러</string>
     <string name="ui_set_upscale_off">끔</string>
     <string name="ui_set_upscale_note">SGSR은 확대된 3D 화면을 선명하게 합니다. 메뉴와 글자는 항상 선명합니다.</string>
@@ -260,6 +265,7 @@
     <string name="ui_set_opacity">불투명도</string>
     <string name="ui_set_size">크기</string>
     <string name="ui_set_haptics">누를 때 진동</string>
+    <string name="ui_set_button_names">전체 터치에서 버튼 이름 표시</string>
     <string name="ui_set_autohide">컨트롤러 연결 시 숨기기</string>
     <string name="ui_set_autohide_note">둥근 메뉴 버튼도 숨겨집니다. 컨트롤러로 게임을 나가려면 마이너스와 플러스를 함께 길게 누르세요.</string>
     <string name="ui_set_layout_reset">터치 배치 초기화</string>
@@ -532,4 +538,15 @@
     <string name="ui_profiles_err_too_long">이름은 최대 %1$d자까지 입력할 수 있습니다.</string>
     <string name="ui_profiles_err_control">이름에 사용할 수 없는 문자가 포함되어 있습니다.</string>
     <string name="ui_profiles_err_duplicate">같은 이름의 플레이어가 이미 있습니다.</string>
+    <string name="ui_fg_group">프레임 생성</string>
+    <string name="ui_fg_what">게임이 그리는 것보다 많은 프레임을 보여 줍니다. Lossless Scaling의 프레임 생성으로 프레임 사이에 새 프레임을 만듭니다. 이 앱에는 포함되어 있지 않습니다. 직접 구한 Lossless Scaling이 필요하며, 그 Lossless.dll을 여기에서 선택하세요. 파일은 이 휴대전화에만 남습니다.</string>
+    <string name="ui_fg_choose">Lossless.dll 선택</string>
+    <string name="ui_fg_remove">Lossless.dll 제거</string>
+    <string name="ui_fg_has">Lossless.dll에 있는 버전: %1$s</string>
+    <string name="ui_fg_version">버전</string>
+    <string name="ui_fg_auto">자동</string>
+    <string name="ui_fg_motion">움직임 세밀도</string>
+    <string name="ui_fg_note">다음에 게임을 시작할 때 적용됩니다. GPU를 더 쓰고 입력이 조금 늦어지며 메뉴에서는 꺼집니다. 프레임 제한은 게임 자체의 프레임을 셉니다. 60 Hz 화면에서 60 FPS로 제한하면 더 넣을 자리가 없고, 30 FPS면 있습니다. HDR에서는 작동하지 않습니다.</string>
+    <string name="ui_fg_err_not_dll">이 파일은 Lossless.dll이 아니거나 손상되었습니다.</string>
+    <string name="ui_fg_err_no_set">이 Lossless.dll에는 완전한 프레임 생성 셰이더 세트가 없습니다. 없는 것: %1$s.</string>
 </resources>

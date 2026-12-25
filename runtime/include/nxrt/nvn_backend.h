@@ -74,6 +74,15 @@ struct ShaderPrepareResult {
 };
 bool prepare_shaders(const ShaderPrepareOptions& o, ShaderPrepareResult* r);
 
+// For a game layer that sizes a memory pool before the game makes it: what this device and configuration would do with one of `size` bytes in
+// the heap. All zero without a Vulkan back end.
+struct PoolOutlook {
+    bool in_parts = false;          // reached by the GPU piece by piece, so no single buffer or allocation has the pool's size
+    bool discrete = false;          // a graphics card with memory of its own
+    uint64_t vram_bytes = 0;        // the largest device-local heap
+};
+PoolOutlook pool_outlook(uint64_t size);
+
 struct BackendStats {
     uint64_t submits = 0, lists_replayed = 0, draws = 0, draws_skipped = 0, dispatches = 0, clears = 0, copies = 0, presents = 0;
     uint64_t passes = 0, pass_breaks = 0, pipelines_created = 0, pipeline_cache_hits = 0, descriptor_sets = 0;

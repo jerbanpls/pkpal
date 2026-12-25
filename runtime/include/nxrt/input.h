@@ -67,6 +67,10 @@ struct MouseDelta { double dx = 0, dy = 0; uint64_t events = 0; };
 void mouse_delta_add(double dx, double dy);      // called by the platform for every relative motion event
 MouseDelta mouse_delta_take();                   // returns the sum since the last take and resets it
 MouseDelta mouse_delta_peek();
+// Whether motion SDL makes from a finger (the touch screen's emulated mouse, kFlagTouch) is summed above. On by default; the game layer
+// turns it off while its own touch controls move the camera themselves (the finger would turn it twice).
+void mouse_touch_aim(bool on);
+bool mouse_touch_aim();
 
 // ---- gamepads ---------------------------------------------------------------------------------------------------------
 // The platform opens a gamepad when it is plugged in (GamepadAdded) and closes it when it is unplugged (GamepadRemoved).

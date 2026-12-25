@@ -59,7 +59,10 @@ bool small_targets();
 enum class AaMode : uint8_t { Off = 0, SmaaLow, SmaaMedium, SmaaHigh, SmaaUltra };
 enum class UpscaleQuality : uint8_t { Native = 0, Quality, Balanced, Performance, UltraPerformance, Custom };
 struct UpscaleSettings {
-    int frame_generation = 0;        // Generated frames per render: 0 off, 1 for 2x, 2 for 3x.
+    int frame_generation = 0;        // Generated frames per render: 0 off, 1 for 2x, 2 for 3x (DLSS on a PC, extras/framegen.h on a phone).
+    int frame_generation_model = 0;  // phone: 0 the best the file has, 1 LSFG 4.0, 2 LSFG 3.1
+    int frame_generation_flow = 50;  // phone: 25 .. 100, percent of the picture's size the motion is searched at
+    std::string lossless_dll;        // phone: path of the player's own Lossless.dll (empty: no frames are generated)
     UpscaleMode mode = UpscaleMode::Off;
     UpscaleQuality quality = UpscaleQuality::Quality;
     AaMode aa = AaMode::Off;         // anti-aliasing of the 3D scene (see AaMode)
@@ -115,6 +118,10 @@ Settings settings_from_config();
 // The settings in force (set once by play mode / the boot code from the file; the live fields change from the F1 page).
 Settings settings();
 void set_settings(const Settings& s);
+// Frame generation on a phone (src/gfx/extras/framegen.h), for the settings: which versions the chosen Lossless.dll has (both false: none is
+// chosen or it does not work), and one line on what runs or why nothing does (empty: off).
+void frame_generation_has(bool* lsfg4, bool* lsfg3);
+std::string frame_generation_status();
 // Lock-free reads of the live upscale fields (the render thread asks every frame).
 UpscaleMode upscale_mode();
 float upscale_sharpness();

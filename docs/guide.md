@@ -56,7 +56,7 @@ Android, Windows and macOS. We tried the Windows version on one laptop and have 
 - **Play at any resolution**, 4K and above. Lower **Render scale** if it runs slowly.
 - **Quality presets** (Switch 2, High, Ultra) set how far you can see and how sharp textures are.
 - **HDR** on HDR screens.
-- **Window, borderless or full screen.** Choose the monitor, cap the frame rate, show an FPS counter. Alt+Enter switches modes while playing.
+- **Window, borderless or full screen.** Choose the monitor, cap the frame rate, show an FPS counter. Its **Counter Detail** **Full** also shows the input lag: the time from reading your input to seeing it on the screen, where the graphics driver can tell. The **Preparing shaders** message can be hidden: **Shader Message** in the game's **Settings**, **Graphics**, or in the launcher's **Settings**. Alt+Enter switches modes while playing.
 - **Upscalers:** FSR 1 and NVIDIA Image Scaling work.
 - **FSR 3 and DLSS / DLAA are there but don't look good yet** and need rework. Leave them off for now.
 
@@ -106,6 +106,8 @@ To start from Steam (Game Mode on the Deck): use **Add to Steam** in the launche
 - Drag on an empty part of the screen to turn the camera; a short tap there goes to the game. Sensitivity and inverted axes are in the app's **Settings**, **Touch camera**.
 - **Controllers** over USB or Bluetooth work. The touch controls hide while one is connected (**Hide when a controller is connected** in **Settings**).
 - Opacity, size, vibration and **Reset touch layout** are in the app's **Settings**, **Touch controls**.
+- **Touch screen: Full (Experimental)** in the touch menu plays with your fingers alone. The game draws its own round buttons on the right. Put your left thumb down in the bottom left corner for the walking stick: a leaf shows the way you push, and it turns purple when you run. Tap **Run** to walk instead. Drag anywhere else to look around, pinch to change the camera's distance, and swipe on the move wheel to change moves.
+- **Edit layout** works there too: drag a round button, or tap one and press **Smaller** or **Bigger**. A wide, a normal and an upright or folded-out screen each keep their own layout. The names under the buttons can be turned off with **Button names in full touch**.
 
 #### Android settings
 

@@ -72,6 +72,7 @@ struct Overlay::Impl {
     bool restore_relative = false;
     std::chrono::steady_clock::time_point last_frame = std::chrono::steady_clock::now();
     uint64_t drawn = 0;
+    bool drew = false;                // the last frame had something to draw (draw_again)
 
     struct Panel { std::string title; std::function<void()> fn; };
     std::vector<Panel> panels;
@@ -85,9 +86,14 @@ struct Overlay::Impl {
     float frame_ms[120] = {};
     int frame_ms_pos = 0;
     int fps_choice = 0;
-    VkFormat color_format = VK_FORMAT_UNDEFINED;
+    VkFormat color_format = VK_FORMAT_UNDEFINED;   // what ImGui's pipeline draws into
+    VkFormat output_format = VK_FORMAT_UNDEFINED;  // the swapchain's, and whether it is an HDR one
+    bool output_hdr = false;
     bool hdr = false;                 // HDR swapchain: the overlay is drawn into an RGBA8 target and composited (draw)
+    bool composite_failed = false;    // the composite could not be made: not tried again
     extras::OverlayComposite composite;
+    VkFormat choose_target(bool hdr_output, VkFormat format);   // sets hdr and output_*; the format ImGui's pipeline must have
+    void follow_output(const FrameInfo& f);   // the swapchain changed between HDR and SDR: the pipeline alone is made again (ImGui's context current)
 
     // Corner frame-rate counter. set_counter() stores the settings from any thread; the rest is used by the presenting thread only.
     std::atomic<bool> ptr_show{false}, ptr_in_shots{true};
@@ -117,7 +123,7 @@ struct Overlay::Impl {
     double text_s = -1e9;                 // time of the last text refresh, seconds (far past: refresh at once)
     FpsStats::Snapshot snap;              // the snapshot taken at text_s
     // a phone has one more line in detail Full: the live 3D resolution (overlay_hud.cpp)
-    static constexpr int kCounterLines = facts::kPhone ? 9 : 8;
+    static constexpr int kCounterLines = facts::kPhone ? 10 : 9;
     std::string counter_lines[kCounterLines];
     ImU32 counter_colors[kCounterLines] = {};
     int counter_n = 0;
@@ -134,9 +140,10 @@ struct Overlay::Impl {
     void refresh_counter_text(double now_s);
     void refresh_thermal_text(double now_s);
     void draw_counter(const FrameInfo& f, double now_s);
+    void draw_again(const FrameInfo& f);
+    void render_into(const FrameInfo& f, VkImageView view, VkAttachmentLoadOp load);
     // The "Preparing shaders" note: shown once the backlog has stood for a second and a half, gone a second after it is empty.
-    bool note_enabled = true;
-    bool note_read = false;
+    std::atomic<bool> note_enabled{nxrt::config_get_bool("nvn", "compile_note", true)};
     double note_since_s = -1.0, note_empty_s = -1.0;
     int note_peak = 0;
     bool note_visible(double now_s);
@@ -183,6 +190,7 @@ struct Overlay::Impl {
     bool kb_steam_want = false, kb_steam_open = false;
     int kb_frames = 0;                    // frames drawn for the question on screen (its layout settles after the first)
     bool kb_keys = true;                  // the on-screen keys are shown (with Steam's keyboard: only after a pad press reached the game)
+    std::atomic<bool> kb_system{false};   // the system's own keyboard is up (Overlay::set_system_keyboard)
     void kb_steam_close();                // kb_mu held
 
     bool kb_poll();                       // follows swkbdui::pending(): opens a new question, drops one answered elsewhere; true while open

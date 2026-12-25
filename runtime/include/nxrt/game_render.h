@@ -38,6 +38,7 @@ struct CameraBlock {
     uint32_t view = 0;                      // float index of the view matrix (an orthonormal rotation plus translation)
     // History reset on a camera cut: the camera moved more than max(cut_min, cut_per_ms * frame ms) world units since the last frame.
     double cut_min = 0, cut_per_ms = 0;
+    double meters_per_unit = 1.0;           // the length of one world unit in metres (the upscaler's depth heuristics are in metres)
 };
 
 // The game's tone-map fragment shader, matched by structure (src/gfx/extras/hdr_tonemap_patch.h). The first entry that matches a shader wins.

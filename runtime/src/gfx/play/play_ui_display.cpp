@@ -55,7 +55,7 @@ void fps_label(int fps, char* buf, std::size_t n) {
 // page reads the host's value every frame and never writes a stale copy. These controls do not mark the page as changed.
 constexpr const char* kCornerNames[] = {"Top left", "Top right", "Bottom left", "Bottom right"};   // in Corner order
 constexpr int kCornerCount = static_cast<int>(sizeof kCornerNames / sizeof kCornerNames[0]);
-constexpr const char* kFpsDetailNames[] = {"Frame rate", "Frame rate and frame time", "Plus 1% low and worst frame"};
+constexpr const char* kFpsDetailNames[] = {"Frame rate", "Frame rate and frame time", "Plus 1% low, worst frame and input lag"};
 constexpr int kFpsDetailCount = static_cast<int>(sizeof kFpsDetailNames / sizeof kFpsDetailNames[0]);
 
 void set_fps_live(UiHost& host, const FpsSettings& f) {
@@ -181,6 +181,25 @@ void upscale_group(Page& p) {
         tip("Restart to apply. 3x requires multi-frame support and falls back to 2x when unavailable.");
         restart_badge();
         if (extras::dlssg::ready()) ImGui::TextDisabled("Current session: %dx", extras::dlssg::multiplier());
+    }
+
+    if (nxrt::host_is_phone()) {
+        bool v40 = false, v31 = false;
+        extras::frame_generation_has(&v40, &v31);
+        constexpr const char* modes[] = {"Off", "2x", "3x"};
+        if (ImGui::Combo("Frame Generation", &u.frame_generation, modes, 3)) mark(p);
+        tip("Adds frames between the game's own with the Lossless Scaling models. You need your own copy of Lossless Scaling: choose its Lossless.dll in "
+            "the app's settings. It costs GPU power and a little input delay. Restart to apply.");
+        restart_badge();
+        const bool has[] = {true, v40, v31};
+        constexpr const char* versions[] = {"Auto", "LSFG 4.0", "LSFG 3.1"};
+        if ((v40 || v31) && ImGui::BeginCombo("LSFG version", versions[std::clamp(u.frame_generation_model, 0, 2)])) {
+            for (int i = 0; i < 3; ++i)
+                if (has[i] && ImGui::Selectable(versions[i], i == u.frame_generation_model)) { u.frame_generation_model = i; mark(p); }
+            ImGui::EndCombo();
+        }
+        if ((v40 || v31) && ImGui::SliderInt("Motion search", &u.frame_generation_flow, 25, 100, "%d%%")) mark(p);
+        if (const std::string line = extras::frame_generation_status(); !line.empty()) ImGui::TextWrapped("%s", line.c_str());
     }
 
     {   // anti-aliasing of the 3D scene: SMAA on the HDR scene before the tone map, so the HUD and the menus stay sharp. Applies with Apply and save.

@@ -179,6 +179,7 @@ const char* window_mode_name(platform::FullscreenMode m);
 void set_window_mode(const std::string& mode);
 void toggle_fullscreen();
 void apply_fps_counter(const FpsSettings& f);
+void apply_shader_note(const DisplaySettings& d);
 
 // play_split.cpp: split screen (nxrt/split.h)
 bool split_active();

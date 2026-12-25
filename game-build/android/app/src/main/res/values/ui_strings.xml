@@ -262,7 +262,11 @@
     <string name="ui_battery_charging">Charging, %1$d%%</string>
     <string name="ui_battery_temp">Battery %1$.0f °C</string>
     <string name="ui_heat_warm">Phone is warm: building may slow down</string>
-    <string name="ui_heat_hot">Phone is throttling: let it cool down</string>
+    <string name="ui_heat_hot">Phone is hot and has slowed itself down</string>
+    <string name="ui_heat_hot_speed">The phone holds its processor to about %1$d%% of full speed, so building takes longer. A fan or a cool, hard surface helps.</string>
+    <string name="ui_heat_hot_tip">Building takes longer until the phone cools. A fan or a cool, hard surface helps.</string>
+    <string name="ui_slow_power_save">Battery Saver is on: the phone runs slower</string>
+    <string name="ui_slow_limited">The phone holds its processor to about %1$d%% of full speed</string>
     <string name="ui_plug_in">Plug the phone in: a build uses a lot of power.</string>
     <string name="ui_notify_channel">Building and copying</string>
     <string name="ui_notify_build">Building the game</string>
@@ -312,6 +316,7 @@
     <string name="ui_set_fps_detail_0">FPS</string>
     <string name="ui_set_fps_detail_1">FPS and time</string>
     <string name="ui_set_fps_detail_2">Full: also heat and load</string>
+    <string name="ui_set_shader_note">Show the \"Preparing shaders\" message in the game</string>
     <string name="ui_set_upscale">Upscaler</string>
     <string name="ui_set_upscale_off">Off</string>
     <string name="ui_set_upscale_note">SGSR sharpens the enlarged 3D picture; menus and text stay sharp.</string>
@@ -336,6 +341,7 @@
     <string name="ui_set_opacity">Opacity</string>
     <string name="ui_set_size">Size</string>
     <string name="ui_set_haptics">Vibrate on press</string>
+    <string name="ui_set_button_names">Button names in full touch</string>
     <string name="ui_set_autohide">Hide when a controller is connected</string>
     <string name="ui_set_autohide_note">This hides the round menu button too. To leave the game with a controller, hold Minus and Plus together.</string>
     <string name="ui_set_layout_reset">Reset touch layout</string>
@@ -620,4 +626,15 @@
     <string name="ui_profiles_err_too_long">Name must be at most %1$d characters.</string>
     <string name="ui_profiles_err_control">Name contains invalid characters.</string>
     <string name="ui_profiles_err_duplicate">A player with that name already exists.</string>
+    <string name="ui_fg_group">Frame generation</string>
+    <string name="ui_fg_what">Shows more frames than the game draws: new ones are made between them with the frame generation of Lossless Scaling. This app does not contain it. You need your own copy of Lossless Scaling and choose its Lossless.dll here. The file stays on this phone.</string>
+    <string name="ui_fg_choose">Choose Lossless.dll</string>
+    <string name="ui_fg_remove">Remove Lossless.dll</string>
+    <string name="ui_fg_has">Your Lossless.dll has: %1$s</string>
+    <string name="ui_fg_version">Version</string>
+    <string name="ui_fg_auto">Automatic</string>
+    <string name="ui_fg_motion">Motion detail</string>
+    <string name="ui_fg_note">Takes effect at the next game start. It costs GPU power and a little input delay, and is off in menus. The frame rate limit counts the game’s own frames: a 60 FPS limit on a 60 Hz screen leaves no room for more, 30 FPS does. Does not work with HDR.</string>
+    <string name="ui_fg_err_not_dll">This file is not a Lossless.dll, or it is damaged.</string>
+    <string name="ui_fg_err_no_set">This Lossless.dll has no complete set of frame generation shaders. Missing: %1$s.</string>
 </resources>

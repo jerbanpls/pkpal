@@ -70,6 +70,7 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: () -> Unit) {
             LinkPlayCard()
             CloudIslandsCard()   // a home Cloud Islands server shared with Switch consoles (pkp2nx-cloud-server)
             GpuDriverCard()
+            FrameGenCard()
             ColoursCard()
             UpdateSettingsCard(onUpdate)
         },
@@ -153,7 +154,6 @@ private fun TouchCard() {
     var enabled by remember { mutableStateOf(OverlayPrefs.enabled(p)) }
     var opacity by remember { mutableIntStateOf(OverlayPrefs.opacity(p)) }
     var scale by remember { mutableIntStateOf(OverlayPrefs.scale(p)) }
-    var haptics by remember { mutableStateOf(OverlayPrefs.haptics(p)) }
     var autohide by remember { mutableStateOf(OverlayPrefs.autohide(p)) }
     var reset by remember { mutableStateOf(false) }
     // unset: auto (the Android default); a value the game does not know reads off there (with a warning), so it shows Off here too
@@ -161,7 +161,10 @@ private fun TouchCard() {
     var mode by remember { mutableStateOf(effectivePkp.get("pkp", "touch_mode")?.trim()?.let { if (it in TOUCH_MODES) it else "off" } ?: "auto") }
     // the game's own Settings row (Prompt Size) writes the same key live: the ini is read each time this card is composed
     var promptSize by remember { mutableIntStateOf(effectivePkp.get("pkp", "touch_prompt_size")?.trim()?.toIntOrNull()?.coerceIn(100, 200) ?: 150) }
-    val running = remember { GameSession.gameRunning(ctx) }   // the game reads touch_mode and touch_prompt_size at its start
+    // the ini's value when present (the game's own Settings row writes it live), else the app's switch
+    var haptics by remember { mutableStateOf(effectivePkp.get("pkp", "touch_haptics")?.let { SettingsModel.truthy(it) } ?: OverlayPrefs.haptics(p)) }
+    var buttonNames by remember { mutableStateOf(effectivePkp.get("pkp", "touch_button_names")?.let { SettingsModel.truthy(it) } ?: true) }
+    val running = remember { GameSession.gameRunning(ctx) }   // the game reads this card's pkp.ini keys at its start
     GlassCard(Modifier.fillMaxWidth(), padding = 12.dp) {
         SectionTitle(stringResource(R.string.ui_set_touch_group))
         ChoiceRow(stringResource(R.string.ui_set_touch_mode), listOf("auto" to stringResource(R.string.ui_set_touch_mode_auto),
@@ -170,18 +173,23 @@ private fun TouchCard() {
         Text(stringResource(R.string.ui_set_touch_mode_note), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
         // the experimental mode is marked in the warning tint, whichever choice is on
         Text(stringResource(R.string.ui_set_touch_mode_full_note), style = MaterialTheme.typography.bodySmall, color = Rc.warn, modifier = Modifier.padding(horizontal = 12.dp))
+        SwitchRow(stringResource(R.string.ui_set_button_names), buttonNames, { buttonNames = it; writePkp(ctx, "touch_button_names", if (it) "1" else "0") })
         SliderRow(stringResource(R.string.ui_set_prompt_size), promptSize, 100, 200, true, { writePkp(ctx, "touch_prompt_size", promptSize.toString()) }, step = 10) { promptSize = (it + 5) / 10 * 10 }   // the slider's float floors to 139: the nearest step
         Text(stringResource(R.string.ui_set_prompt_size_note), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
         if (running) Text(stringResource(R.string.ui_set_touch_running), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
         SwitchRow(stringResource(R.string.ui_set_touch), enabled, { enabled = it; p.edit().putBoolean(OverlayPrefs.ENABLED, it).apply() })
         SliderRow(stringResource(R.string.ui_set_opacity), opacity, 0, 100, enabled) { opacity = it; p.edit().putInt(OverlayPrefs.OPACITY, it).apply() }
         SliderRow(stringResource(R.string.ui_set_size), scale, 50, 150, enabled) { scale = it; p.edit().putInt(OverlayPrefs.SCALE, it).apply() }
-        SwitchRow(stringResource(R.string.ui_set_haptics), haptics, { haptics = it; p.edit().putBoolean(OverlayPrefs.HAPTICS, it).apply() }, enabled = enabled)
-        // not tied to the Touch controls switch: it also hides the menu button, which shows with the on-screen pad off too
+        // not tied to the Touch controls switch: full touch vibrates with the on-screen pad off
+        SwitchRow(stringResource(R.string.ui_set_haptics), haptics, {
+            haptics = it; p.edit().putBoolean(OverlayPrefs.HAPTICS, it).apply(); writePkp(ctx, "touch_haptics", if (it) "1" else "0")
+        })
+        // nor is this one: it also hides the menu button, which shows with the on-screen pad off too
         SwitchRow(stringResource(R.string.ui_set_autohide), autohide, { autohide = it; p.edit().putBoolean(OverlayPrefs.AUTOHIDE, it).apply() })
         Text(stringResource(R.string.ui_set_autohide_note), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
         RcButton(stringResource(if (reset) R.string.ui_set_layout_reset_done else R.string.ui_set_layout_reset), {
             OverlayPrefs.layouts(ctx).edit().clear().apply() // the edited layouts live in their own file
+            writePkp(ctx, "touch_layout", "")   // and full touch's buttons in pkp.ini, where the game's own editor saves them
             reset = true
         }, Modifier.padding(horizontal = 12.dp), icon = Icons.Rounded.RestartAlt, enabled = !reset)
         Text(stringResource(R.string.ui_set_layout_note), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
@@ -210,7 +218,7 @@ private val TOUCH_MODES = setOf("auto", "hybrid", "full", "off")
 private fun CameraCard() {
     val ctx = LocalContext.current
     // the ini's values when present (the game's own Settings rows write them live), else the overlay prefs'
-    val p = remember { OverlayPrefs.of(ctx).also(OverlayPrefs::syncCameraFromIni) }
+    val p = remember { OverlayPrefs.of(ctx).also(OverlayPrefs::syncFromIni) }
     var drag by remember { mutableStateOf(OverlayPrefs.cameraDrag(p)) }
     var speed by remember { mutableIntStateOf(OverlayPrefs.cameraSensitivity(p)) }
     var invert by remember { mutableStateOf(OverlayPrefs.cameraInvertY(p)) }

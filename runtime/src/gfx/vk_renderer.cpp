@@ -16,6 +16,7 @@
 
 #include "nxrt/config.h"
 #include "extras/dlssg.h"
+#include "extras/framegen.h"
 #include "nxrt/extras.h"
 #include "nxrt/frame_limiter.h"
 #include "nxrt/ftrace.h"
@@ -59,7 +60,10 @@ void barrier(VkCommandBuffer cmd, VkImage img, const ImageState& from, const Ima
     vkCmdPipelineBarrier2(cmd, &di);
 }
 
-const ImageState kUndefined = {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0};
+// The stage of the frame's submission that waits for the acquire semaphore. The first barrier of the image names it as its source: that
+// chains the layout change behind the wait. With an earlier source stage the change may run while the display still reads the image.
+constexpr VkPipelineStageFlags2 kAcquireWaitStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+const ImageState kAcquired = {VK_IMAGE_LAYOUT_UNDEFINED, kAcquireWaitStage, 0};
 const ImageState kColorAtt = {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                               VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT};
 const ImageState kTransferSrc = {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT};
@@ -170,6 +174,7 @@ struct Renderer::Impl {
     VkColorSpaceKHR color_space = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     uint32_t format_serial = 0;
     std::unique_ptr<extras::LowLatency> latency;
+    std::unique_ptr<extras::framegen::Presenter> framegen;    // frame generation on Android (null when off)
     std::unique_ptr<extras::GpuKeepAlive> keepalive;          // [gfx] gpu_keepalive (null when off)
     VkExtent2D extent = {0, 0};
     uint32_t headless_w = 0, headless_h = 0;
@@ -262,7 +267,7 @@ struct Renderer::Impl {
     std::atomic<uint64_t> probe_published{0};
 
     void probe_init() {
-        if (probe_sem || headless || !(ft::on() || extras::present_timing_on())) return;
+        if (probe_sem || headless || !(ft::on() || extras::present_timing_gpu_wanted())) return;
         VkSemaphoreTypeCreateInfo tci = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
         tci.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
         VkSemaphoreCreateInfo ci = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &tci};
@@ -291,33 +296,65 @@ struct Renderer::Impl {
         if (probe_sem) { vkDestroySemaphore(vk(), probe_sem, nullptr); vk_gauge_semaphores().sub(1); probe_sem = VK_NULL_HANDLE; }
     }
 
-    // Present waiter (present_timing.h, with VK_KHR_present_wait): every present of a recorded frame carries a present id; this thread waits
+    // Present waiter (present_timing.h, with VK_KHR_present_wait, or VK_KHR_present_wait2 where only that is offered): every present of a recorded frame carries a present id; this thread waits
     // for each in turn and reports when it reached the screen (f). It waits in steps of 8 ms holding pw_wait_mu, which recreate() and
     // destroy_all() take before the swapchain it waits on is retired (pw_live is then another handle or null and the entry is dropped).
     struct PwEntry {
         VkSwapchainKHR sc = VK_NULL_HANDLE;
         uint64_t id = 0, frame = 0, queued_ns = 0;
     };
+    enum class PwKind { None, Wait, Wait2 };
     bool pw_on = false, pw_started = false;
+    PwKind pw_kind = PwKind::None;            // how the presents of the current swapchain can be waited for (recreate, end_frame)
     uint64_t pw_next_id = 0;                  // render thread: the last present id given out
     std::mutex pw_mu;                         // pw_q, pw_stop
     std::condition_variable pw_cv;
     std::deque<PwEntry> pw_q;
     bool pw_stop = false;
-    std::mutex pw_wait_mu;                    // held during vkWaitForPresentKHR; guards pw_live
+    std::mutex pw_wait_mu;                    // held during the wait call; guards pw_live, pw_live_kind
     VkSwapchainKHR pw_live = VK_NULL_HANDLE;
+    PwKind pw_live_kind = PwKind::None;
     std::thread pw_th;
 
-    void pw_init() {
-        if (pw_started) return;
-        pw_started = true;
-        pw_on = !headless && dev->features().present_wait && extras::present_timing_on();
-        extras::present_timing_set_waiter(pw_on);
-        if (!pw_on) return;
-        {
-            std::lock_guard<std::mutex> wl(pw_wait_mu);
-            pw_live = swapchain;
+    void pw_tell() const {
+        extras::present_timing_set_waiter(!pw_on || pw_kind == PwKind::None ? nullptr
+                                          : pw_kind == PwKind::Wait2 ? VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME : VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+    }
+    // With present_wait2 the surface has a say, and a swapchain is made for it. The flags to create the next swapchain with; sets pw_kind.
+    VkSwapchainCreateFlagsKHR pw_choose(VkSurfaceKHR surf) {
+        pw_kind = dev->features().present_wait ? PwKind::Wait : PwKind::None;
+        if (!dev->features().present_wait2) return 0;
+        VkSurfaceCapabilitiesPresentWait2KHR wait2 = {VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_WAIT_2_KHR};
+        VkSurfaceCapabilitiesPresentId2KHR id2 = {VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_ID_2_KHR, &wait2};
+        VkSurfaceCapabilities2KHR caps = {VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR, &id2};
+        VkPhysicalDeviceSurfaceInfo2KHR info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR};
+        info.surface = surf;
+        const VkResult r = vkGetPhysicalDeviceSurfaceCapabilities2KHR(dev->physical(), &info, &caps);
+        if (r != VK_SUCCESS || !id2.presentId2Supported || !wait2.presentWait2Supported) {
+            NXLOG_I(kTag, "present wait: the device has VK_KHR_present_wait2, this surface does not take it (result %d, ids %u, wait %u)", static_cast<int>(r),
+                    id2.presentId2Supported, wait2.presentWait2Supported);
+            return 0;
         }
+        pw_kind = PwKind::Wait2;
+        return VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR | VK_SWAPCHAIN_CREATE_PRESENT_WAIT_2_BIT_KHR;
+    }
+    VkResult pw_wait_step(const PwEntry& e) {      // pw_wait_mu held
+        constexpr uint64_t kStepNs = 8ull * 1000 * 1000;
+        if (e.sc != pw_live) return VK_ERROR_OUT_OF_DATE_KHR;
+        if (pw_live_kind != PwKind::Wait2) return vkWaitForPresentKHR(vk(), e.sc, e.id, kStepNs);
+        VkPresentWait2InfoKHR wi = {VK_STRUCTURE_TYPE_PRESENT_WAIT_2_INFO_KHR};
+        wi.presentId = e.id;
+        wi.timeout = kStepNs;
+        return vkWaitForPresent2KHR(vk(), e.sc, &wi);
+    }
+
+    void pw_init() {
+        if (pw_started || !extras::present_timing_on()) return;     // the counter's input lag can ask for it at any frame
+        pw_started = true;
+        pw_on = !headless && pw_kind != PwKind::None;
+        pw_tell();
+        if (!pw_on) return;
+        pw_set_live(swapchain, pw_kind);
         pw_th = std::thread([this] {
             log_set_thread_name("present-wait");
             for (;;) {
@@ -331,7 +368,7 @@ struct Renderer::Impl {
                 VkResult r;
                 {
                     std::lock_guard<std::mutex> wl(pw_wait_mu);
-                    r = e.sc == pw_live ? vkWaitForPresentKHR(vk(), e.sc, e.id, 8ull * 1000 * 1000) : VK_ERROR_OUT_OF_DATE_KHR;
+                    r = pw_wait_step(e);
                 }
                 const uint64_t t = FrameLimiter::now_ns();
                 if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) extras::present_timing_shown(e.frame, t);
@@ -350,9 +387,10 @@ struct Renderer::Impl {
         pw_cv.notify_all();
         pw_th.join();
     }
-    void pw_set_live(VkSwapchainKHR sc) {
+    void pw_set_live(VkSwapchainKHR sc, PwKind kind) {
         std::lock_guard<std::mutex> wl(pw_wait_mu);
         pw_live = sc;
+        pw_live_kind = kind;
     }
     void pw_push(VkSwapchainKHR sc, uint64_t id, uint64_t frame) {
         {
@@ -550,7 +588,8 @@ struct Renderer::Impl {
         vkGetPhysicalDeviceSurfacePresentModesKHR(pd, surf, &n, nullptr);
         supported_modes.assign(n, VK_PRESENT_MODE_FIFO_KHR);
         vkGetPhysicalDeviceSurfacePresentModesKHR(pd, surf, &n, supported_modes.data());
-        active = resolve(extras::dlssg::ready() ? PresentMode::Immediate : requested);
+        const bool generating = framegen && framegen->active();
+        active = resolve(extras::dlssg::ready() ? PresentMode::Immediate : generating ? PresentMode::Fifo : requested);
 
         vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &n, nullptr);
         std::vector<VkSurfaceFormatKHR> fmts(n);
@@ -570,7 +609,8 @@ struct Renderer::Impl {
                 NXLOG_W(kTag, "HDR output was chosen but the surface does not offer it any more (HDR switched off?): the picture is shown as SDR");
         }
         if (got == extras::OutputKind::Sdr8) {
-            for (VkFormat want : {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM}) {
+            const VkFormat first = generating ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_B8G8R8A8_UNORM;   // generated frames are RGBA
+            for (VkFormat want : {first, VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM}) {
                 bool found = false;
                 for (auto& f : fmts) if (f.format == want && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { chosen = f; found = true; break; }
                 if (found) break;
@@ -579,6 +619,8 @@ struct Renderer::Impl {
         VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         capture_supported = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
         if (capture_supported) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        const bool copy_target = generating && capture_supported && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        if (copy_target) usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         {   // the swapchain format goes through the same check as every image
             ImageDesc id;
             id.format = chosen.format;
@@ -631,12 +673,15 @@ struct Renderer::Impl {
         }
 
         uint32_t images = std::max(caps.minImageCount + (active == PresentMode::Mailbox ? 1u : 0u), desc.frames_in_flight + 1);
+        if (generating) images += framegen->extra_images();
         if (caps.maxImageCount) images = std::min(images, caps.maxImageCount);
 
         VkSwapchainKHR old = swapchain;
-        pw_set_live(VK_NULL_HANDLE);      // the present waiter lets go of the swapchain before it is retired
+        if (framegen) framegen->swapchain_gone();
+        pw_set_live(VK_NULL_HANDLE, PwKind::None);      // the present waiter lets go of the swapchain before it is retired
         VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
         ci.surface = surf;
+        ci.flags = pw_choose(surf);
         ci.minImageCount = images;
         ci.imageFormat = chosen.format;
         ci.imageColorSpace = chosen.colorSpace;
@@ -678,7 +723,8 @@ struct Renderer::Impl {
             return false;
         }
         swapchain = fresh;
-        pw_set_live(fresh);
+        pw_set_live(fresh, pw_kind);
+        if (pw_started) pw_tell();
         set_kind(got, chosen.colorSpace, chosen.format);
         extent = ext;
         if (latency) latency->swapchain_created(swapchain);
@@ -699,6 +745,11 @@ struct Renderer::Impl {
             vk_gauge_image_views().add(1);
             if (!create_semaphore(&t.render_done)) return false;
             targets.push_back(t);
+        }
+        if (framegen) {
+            std::vector<extras::framegen::Image> gi;
+            for (const Target& t : targets) gi.push_back({t.image, t.view, t.render_done});
+            framegen->swapchain_made(swapchain, format, extent, kind == extras::OutputKind::Sdr8, copy_target, std::move(gi));
         }
         dirty = false;
         st.swapchain_creates++;
@@ -761,7 +812,8 @@ struct Renderer::Impl {
     void replace_surface() {
         surface_gen = platform::surface_generation();
         dev->wait_idle();
-        pw_set_live(VK_NULL_HANDLE);
+        pw_set_live(VK_NULL_HANDLE, PwKind::None);
+        if (framegen) framegen->swapchain_gone();
         destroy_targets();
         if (swapchain) {
             if (latency) latency->swapchain_destroyed(swapchain);
@@ -789,6 +841,7 @@ struct Renderer::Impl {
             }
         }
         slots.clear();
+        framegen.reset();
         destroy_targets();
         if (swapchain && latency) latency->swapchain_destroyed(swapchain);
         if (swapchain) { vkDestroySwapchainKHR(vk(), swapchain, nullptr); vk_gauge_swapchains().sub(1); }
@@ -818,6 +871,7 @@ std::unique_ptr<Renderer> Renderer::create(Device& dev, const RendererDesc& desc
         if (error) *error = "could not create the frame slots";
         return nullptr;
     }
+    if (!s.headless) s.framegen = extras::framegen::Presenter::create(dev, s.desc.frames_in_flight);
     int pw = static_cast<int>(s.headless_w), ph = static_cast<int>(s.headless_h);
     if (!s.headless) platform::pixel_size(&pw, &ph);
     if (!s.headless && (pw == 0 || ph == 0)) {
@@ -860,6 +914,7 @@ bool Renderer::begin_frame(FrameInfo* out) {
         s.last_px_w = pw;
         s.last_px_h = ph;
     }
+    if (s.framegen && s.framegen->take_rebuild()) s.mark_dirty("frame generation ended");
     if (s.dirty && !s.recreate(static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), s.dirty_why)) {
         if (!s.headless) s.unusable("the swapchain could not be made");
         s.st.skipped++;
@@ -916,16 +971,16 @@ bool Renderer::begin_frame(FrameInfo* out) {
         vkCmdWriteTimestamp2(slot.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.queries, 0);
     }
     Impl::Target& t = s.targets[idx];
-    barrier(slot.cmd, t.image, kUndefined, kColorAtt);
+    barrier(slot.cmd, t.image, kAcquired, kColorAtt);
 
     s.cur_image = idx;
-    s.info = FrameInfo{slot.cmd, t.image, t.view, s.format, s.extent, s.cur_slot, idx, s.frame_number, s.kind != extras::OutputKind::Sdr8};
+    s.info = FrameInfo{slot.cmd, t.image, t.view, s.format, s.extent, s.cur_slot, idx, s.frame_number, false, s.kind != extras::OutputKind::Sdr8};
     s.in_frame = true;
     if (out) *out = s.info;
     return true;
 }
 
-void Renderer::end_frame(SubmitPrefix* prefix) {
+void Renderer::end_frame(SubmitPrefix* prefix, bool repeated) {
     Impl& s = *impl_;
     if (!s.in_frame) return;
     s.in_frame = false;
@@ -935,7 +990,10 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
     }
     Impl::Slot& slot = s.slots[s.cur_slot];
     Impl::Target& t = s.targets[s.cur_image];
+    const uint32_t slot_index = s.cur_slot;
+    const bool generate = s.framegen && !repeated && s.framegen->copy_real(slot_index, slot.cmd, t.image);   // the picture without the overlay
     if (s.overlay) s.overlay(s.info);
+    if (generate) s.framegen->record(s.info, s.overlay);
 
     const bool capturing = s.cap_pending.load(std::memory_order_acquire) && (s.headless || s.capture_supported);
     Buffer cap;
@@ -987,7 +1045,7 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
 
     VkSemaphoreSubmitInfo wait = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
     wait.semaphore = slot.acquire;
-    wait.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    wait.stageMask = kAcquireWaitStage;
     VkSemaphoreSubmitInfo signal = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
     signal.semaphore = t.render_done;
     signal.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -997,10 +1055,18 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
     VkSubmitInfo2 si = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
     si.commandBufferInfoCount = static_cast<uint32_t>(cbs.size());
     si.pCommandBufferInfos = cbs.data();
-    VkSemaphoreSubmitInfo signals[3] = {};
+    VkSemaphoreSubmitInfo signals[4] = {};
     if (!s.headless) {
         si.waitSemaphoreInfoCount = 1;
         si.pWaitSemaphoreInfos = &wait;
+        signals[si.signalSemaphoreInfoCount++] = signal;
+    }
+    VkSemaphoreSubmitInfo generation_wait = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
+    if (generate) {
+        const extras::framegen::Presenter::Sync sy = s.framegen->sync(slot_index);
+        generation_wait.semaphore = sy.wait;
+        generation_wait.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+        signal.semaphore = sy.signal;
         signals[si.signalSemaphoreInfoCount++] = signal;
     }
     // split prefix ([nvn] one_submit = split): its command buffers get a VkSubmitInfo2 of their own, first in the same call, which signals
@@ -1017,17 +1083,21 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
     si.pSignalSemaphoreInfos = signals;
     // low latency markers go outside the queue lock (they take it themselves: the validation layer wants calls on one swapchain from different threads apart)
     uint64_t present_id = 0;
+    bool id_v1 = false, id_v2 = false;      // which present id structs carry it
     uint64_t probe_value = 0;
     const uint64_t pt_frame = s.headless ? 0 : extras::present_timing_render_frame();   // present_timing.h record of this frame (0: none)
     bool pw_wait = false;
     if (!s.headless && s.latency) {
         const uint64_t id = s.latency->present_begin();
         if (s.latency->enabled() && s.latency->backend() == extras::LowLatency::Backend::Reflex) present_id = id;
+        if (pt_frame) extras::present_timing_input(pt_frame, s.latency->present_input_ns());
+        id_v1 = present_id != 0;
         s.pw_init();
-        if (s.pw_on) {      // ids increase per swapchain; a Reflex id is used as it is (its markers carry it)
+        if (s.pw_on && s.pw_kind != Impl::PwKind::None) {      // ids increase per swapchain; a Reflex id is used as it is (its markers carry it)
             if (!present_id && pt_frame) present_id = s.pw_next_id + 1;
             s.pw_next_id = std::max(s.pw_next_id, present_id);
             pw_wait = pt_frame && present_id;
+            (s.pw_kind == Impl::PwKind::Wait2 ? id_v2 : id_v1) = present_id != 0;
         }
         s.probe_init();
         if (s.probe_sem) {
@@ -1046,8 +1116,8 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
     // the swapchain are not touched by both threads at once). A screenshot frame drains the queue at once: its copy is read back below.
     // Off (no queue): the job runs right here, as before.
     const uint32_t generation_id = s.latency ? s.latency->present_sim_id() : 0;
-    auto job = [&s, generation_id, cbs = std::move(cbs), si, wait, sigs = std::vector<VkSemaphoreSubmitInfo>(signals, signals + si.signalSemaphoreInfoCount),
-                fence = slot.fence, render_done = t.render_done, swapchain = s.swapchain, image = s.cur_image, present_id, probe_value, split_n, pre_sig,
+    auto job = [&s, generation_id, generate, slot_index, generation_wait, cbs = std::move(cbs), si, wait, sigs = std::vector<VkSemaphoreSubmitInfo>(signals, signals + si.signalSemaphoreInfoCount),
+                fence = slot.fence, render_done = t.render_done, swapchain = s.swapchain, image = s.cur_image, present_id, id_v1, id_v2, probe_value, split_n, pre_sig,
                 pt_frame, pw_wait, fifo = s.active == PresentMode::Fifo, after = prefix ? prefix->after_submit : std::function<void(bool)>{}, prefix_sync = s.submit_queue ? nullptr : prefix]() mutable {
         VkSubmitInfo2 subs[2] = {};
         uint32_t nsub = 0;
@@ -1063,14 +1133,17 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
         sub = si;
         sub.commandBufferInfoCount = static_cast<uint32_t>(cbs.size()) - split_n;
         sub.pCommandBufferInfos = cbs.data() + split_n;
-        sub.pWaitSemaphoreInfos = sub.waitSemaphoreInfoCount ? &wait : nullptr;
+        const VkSemaphoreSubmitInfo waits[2] = {wait, generation_wait};
+        sub.pWaitSemaphoreInfos = sub.waitSemaphoreInfoCount ? waits : nullptr;
+        if (generation_wait.semaphore) sub.waitSemaphoreInfoCount = 2;
         sub.pSignalSemaphoreInfos = sigs.data();
         bool ok = false;
         uint64_t q0 = 0, q1 = 0, held = 0;        // present_timing.h (d): the vkQueuePresentKHR call, and how long it was held
         bool presented = false;
         // [latency] vblank_lock: an early frame's present waits until just after the vblank before its slot (FIFO cannot show it before the
         // slot then); the submit goes first, the queue lock is not held while waiting
-        const uint64_t hold_until = pt_frame && !s.headless ? extras::present_timing_hold_until(pt_frame, fifo) : 0;
+        const uint64_t hold_until = pt_frame && !s.headless && !generate ? extras::present_timing_hold_until(pt_frame, fifo) : 0;
+        uint64_t show_at = 0;           // frame generation: when this frame is shown, after the ones generated before it
         auto queue_present = [&] {      // under the queue lock
             static const uint16_t z_vpres = ft::zone_id("present.vk_present");
             VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -1080,10 +1153,26 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
             pi.pSwapchains = &swapchain;
             pi.pImageIndices = &image;
             VkPresentIdKHR pid = {VK_STRUCTURE_TYPE_PRESENT_ID_KHR};
-            if (present_id) {
+            VkPresentId2KHR pid2 = {VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR};
+            if (id_v1) {
                 pid.swapchainCount = 1;
                 pid.pPresentIds = &present_id;
                 pi.pNext = &pid;
+            }
+            if (id_v2) {
+                pid2.pNext = pi.pNext;
+                pid2.swapchainCount = 1;
+                pid2.pPresentIds = &present_id;
+                pi.pNext = &pid2;
+            }
+            VkPresentTimeGOOGLE when = {};
+            VkPresentTimesInfoGOOGLE times = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE};
+            if (show_at && s.dev->features().display_timing) {
+                when = {s.framegen->next_present_id(), show_at};
+                times.swapchainCount = 1;
+                times.pTimes = &when;
+                times.pNext = pi.pNext;
+                pi.pNext = &times;
             }
             const uint64_t ft0 = ft::on() ? ft::now_ns() : 0;
             if (pt_frame) q0 = FrameLimiter::now_ns();
@@ -1121,7 +1210,12 @@ void Renderer::end_frame(SubmitPrefix* prefix) {
             ok = r == VK_SUCCESS;
             if (prefix_sync) prefix_sync->submitted = ok;
             if (after) after(ok);
-            if (ok && !s.headless && !hold_until) queue_present();
+            if (ok && !s.headless && !hold_until && !generate) queue_present();
+        }
+        if (ok && generate) {           // the frames before this one, then this one
+            show_at = s.framegen->present(slot_index);
+            std::lock_guard<std::mutex> lk(s.dev->queue_mutex());
+            queue_present();
         }
         if (ok && !s.headless && hold_until) {
             const uint64_t h0 = FrameLimiter::now_ns();

@@ -27,7 +27,8 @@ namespace nxrt::nvn::be::texprep {
 namespace {
 
 constexpr const char* kTag = "nvn.texprep";
-constexpr uint8_t kUploaded = 1, kWanted = 4;   // kWanted: a texture pool or a command list has named the texture
+// kJob: a job was queued since the last discard, so an entry may exist. kWanted: a texture pool or a command list has named the texture
+constexpr uint8_t kUploaded = 1, kJob = 2, kWanted = 4;
 constexpr uint64_t kDebounceNs = 40ull * 1000000ull;   // sparse textures: a job starts when no write was reported for this long
 
 struct Entry {
@@ -39,6 +40,7 @@ struct Entry {
     uint64_t seq = 0;                        // identifies the queued job (bumped to cancel it)
     bool again = false;                      // written again while the job ran: queue another when it ends
     bool slow = false;                       // Running: the job found no cache entry and transcodes (take does not wait for it)
+    bool unwanted = false;                   // Running: the image got this content another way (discard): the result is dropped
     uint64_t held = 0;                       // bytes accounted for this entry
     std::unique_ptr<PreparedTexture> res;
     gfx::Buffer stage;                       // big results: the data already copied into a host-visible buffer for the upload (res->data is then empty)
@@ -126,11 +128,11 @@ void log_summary_locked(bool force) {
     if (!force && n - s.last_log_ns < 10ull * 1000000000ull) return;
     if (s.st.scheduled == 0) return;
     s.last_log_ns = n;
-    NXLOG_I(kTag, "scheduled %llu, used %llu (waited for %llu), stale %llu, taken back by the render thread %llu, no job %llu, failed %llu, crashed %llu, over budget %llu, evicted %llu, held %.1f MB",
+    NXLOG_I(kTag, "scheduled %llu, used %llu (waited for %llu), stale %llu, taken back by the render thread %llu, no job %llu, failed %llu, crashed %llu, over budget %llu, evicted %llu, not needed %llu, held %.1f MB",
             static_cast<unsigned long long>(s.st.scheduled), static_cast<unsigned long long>(s.st.hits), static_cast<unsigned long long>(s.st.waited_hits),
             static_cast<unsigned long long>(s.st.stale), static_cast<unsigned long long>(s.st.stolen), static_cast<unsigned long long>(s.st.none),
             static_cast<unsigned long long>(s.st.failed), static_cast<unsigned long long>(s.st.crashes), static_cast<unsigned long long>(s.st.skipped_budget),
-            static_cast<unsigned long long>(s.st.evicted), static_cast<double>(s.held_bytes) / 1048576.0);
+            static_cast<unsigned long long>(s.st.evicted), static_cast<unsigned long long>(s.st.discarded), static_cast<double>(s.held_bytes) / 1048576.0);
     if (s.verify)
         NXLOG_I(kTag, "verify: %llu results compared with a fresh preparation, %llu differed", static_cast<unsigned long long>(s.st.verified), static_cast<unsigned long long>(s.st.mismatches));
 }
@@ -173,6 +175,7 @@ void schedule_locked(Texture* t) {
     }
     e.keep = Ref<Texture>::share(t);
     e.st = Entry::Queued;
+    t->prep_flags.fetch_or(kJob, std::memory_order_acq_rel);
     e.seq = ++s.seq;
     e.held = est;
     s.held_bytes += est;
@@ -289,7 +292,7 @@ void worker_main() {
         e2.held = 0;
         if (crashed) s.st.crashes++;
         else if (!ok) s.st.failed++;
-        const bool fresh = ok && t->prep_gen.load(std::memory_order_acquire) == gen && !t->destroyed.load();
+        const bool fresh = ok && !e2.unwanted && t->prep_gen.load(std::memory_order_acquire) == gen && !t->destroyed.load();
         if (fresh) {
             e2.src_hash = h0;
             e2.held = staged_size ? staged_size : res->data.size();
@@ -301,7 +304,8 @@ void worker_main() {
             // the image holds a quick stand-in of this content: the next use uploads this result (cpu_dirty without a new generation)
             if (t->prep_prov.load(std::memory_order_acquire) == (gen | 0x80000000u)) t->cpu_dirty.store(true);
         } else {
-            if (ok) s.st.stale++;
+            if (ok) (e2.unwanted ? s.st.discarded : s.st.stale)++;
+            e2.unwanted = false;
             e2.st = Entry::Idle;
             e2.res.reset();
         }
@@ -516,6 +520,7 @@ bool take(Texture* t, PreparedTexture& out, gfx::Buffer* staged, uint64_t* src_h
                 s.st.none++;
                 return false;
             }
+            e.unwanted = false;
             waited = true;
             const uint64_t tw = nxrt::hitch_ticks();
             const bool timed_out = s.cv_done.wait_until(lk, deadline) == std::cv_status::timeout;
@@ -578,6 +583,27 @@ bool take(Texture* t, PreparedTexture& out, gfx::Buffer* staged, uint64_t* src_h
         }
         return good;
     }
+}
+
+void discard(Texture* t) {
+    if (!t || !(t->prep_flags.load(std::memory_order_acquire) & kJob) || !g_state) return;
+    State& s = S();
+    Ref<Texture> keep;       // released after the lock
+    std::lock_guard<std::mutex> lk(s.mu);
+    t->prep_flags.fetch_and(static_cast<uint8_t>(~kJob), std::memory_order_acq_rel);
+    auto it = s.map.find(t);
+    if (it == s.map.end()) return;
+    Entry& e = it->second;
+    if (e.st == Entry::Running) {   // its worker owns the entry until the job ends
+        e.unwanted = true;
+        e.again = false;
+        return;
+    }
+    if (e.st == Entry::Waiting) leave_waiting_locked(t);
+    drop_result(e);
+    keep = std::move(e.keep);
+    s.map.erase(it);         // a queued job finds no entry and is skipped
+    s.st.discarded++;
 }
 
 bool hash_storage(const Texture& t, uint64_t& h) { return hash_guarded(t, h); }

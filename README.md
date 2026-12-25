@@ -58,13 +58,15 @@ legally obtained copy of the game. No game files, keys, dumps, or piracy request
 | [Save backups](docs/save-backups.md) | Automatic copies of your save, and putting one back |
 | [Playing on more than one device](docs/syncing-saves.md) | Keeping one save in step between your devices |
 
-## What's new in 1.0.0-pre3
+## What's new in 1.0.0-pre4
 
-- **Android:** PKPal asks you to close the game before you replace saves or update, so you do not lose progress. A save from another player
-  on a PC now shows up in the game.
-- **Windows:** no more freeze of a few seconds after **Play**, and no black window that flashes up.
-- **Windows, Linux and Mac:** Set up leaves room for your other programs, and everything fits on small screens.
-- **All systems:** PKPal tells you when the game stopped because of an error.
+- **Movies:** the game's movies are now shown on Linux, Mac and Android too.
+- **Touch screens:** the full touch mode has a steadier walking stick, a camera that follows your finger, and buttons you can move and
+  resize.
+- **Android:** frame generation for smoother movement, off by default. It needs the **Lossless.dll** file from your own copy of Lossless
+  Scaling.
+- **Windows:** the first click on **Play** after a game counts.
+- **All systems:** **Hold to Sort** works with a finger, the camera no longer gets stuck after a message, and error messages from the game appear on the screen.
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
@@ -179,9 +181,7 @@ The website has a free player guide to Pokopia:
 ## Known limits
 
 - **Pokopia only**, with game update 3.0.0.
-- **Movies:** on Linux, Mac and Android, the game's movies are not shown yet.
 - **Memory on Android:** phones with 8 GB run the game slowly, most of all in busy towns.
-- **Touch screens:** **Hold to Sort** in the bag does not react.
 - **Cloud Islands** works only with your own server. There is no connection to official servers.
 - **You build the game yourself:** releases contain the tools, never the game. The first Set up takes a while.
 

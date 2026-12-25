@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <mutex>
 #include <vector>
 
@@ -31,6 +32,7 @@ constexpr double kPhaseGain = 0.1;              //   share of the filtered error
 constexpr double kPhaseStepNs = 150000.0;       //   at most 0.15 ms a frame
 constexpr double kEarlierStepNs = 500000.0;     // the grid moves earlier at most 0.5 ms a frame (the limiter re-anchors a release later than 0.1 refresh)
 constexpr double kLaterStepRefresh = 0.25;      // the grid walks later at most a quarter refresh a frame (beyond 1.5 refreshes: at once)
+constexpr uint64_t kLagNowNs = 500000000ull, kLagMaxNs = 5000000000ull;   // input lag: the windows of the current value and of the maximum
 constexpr int kInflightMax = 4;                 // grid moves already made that the measured frame cannot show yet (one per frame released ahead)
 constexpr double kPi = 3.14159265358979323846;
 
@@ -51,7 +53,7 @@ const Cfg& cfg() {
 
 struct Rec {
     std::atomic<uint64_t> frame{0};             // the frame the fields belong to (0 while it is being reset)
-    std::atomic<uint64_t> call{0}, release{0}, replay{0}, held{0}, q0{0}, q1{0}, gpu{0}, shown{0};
+    std::atomic<uint64_t> call{0}, release{0}, replay{0}, held{0}, q0{0}, q1{0}, gpu{0}, shown{0}, input{0};
 };
 Rec g_ring[kRing];
 std::atomic<uint64_t> g_frames{0};
@@ -64,6 +66,12 @@ thread_local uint64_t t_render_frame = 0;
 // the last frame known to be on the screen, for the hold
 std::mutex g_shown_mu;
 uint64_t g_shown_frame = 0, g_shown_ns = 0;
+
+// the input lag of the frames shown in the last kLagMaxNs, oldest first
+std::atomic<bool> g_lag_on{false};
+std::mutex g_lag_mu;
+struct LagSample { uint64_t shown_ns; double ms; };
+std::deque<LagSample> g_lag;
 
 Rec* rec(uint64_t f) {
     if (!f) return nullptr;
@@ -116,7 +124,7 @@ void log_window(Agg& a, uint64_t now, double hz, int k) {
         w[i] = c - a.waits_at_t0[i];
         a.waits_at_t0[i] = c;
     }
-    const char* src = g_waiter.load() ? "present wait" : "vkQueuePresentKHR calls, no VK_KHR_present_wait: queue intervals, not the screen";
+    const char* src = g_waiter.load() ? "present wait" : "vkQueuePresentKHR calls, no present wait extension: queue intervals, not the screen";
     if (hz > 0) {
         NXLOG_I(kTag, "present timing: %.1f s, %llu frames (%s, %.2f Hz, %d refreshes a frame): shown for 1/2/3/4+ refreshes %llu/%llu/%llu/%llu, exactly %d: %.1f %%; boundary waits per game frame 0/1/2+ %llu/%llu/%llu",
                 secs, static_cast<unsigned long long>(a.frames), src, hz, k, static_cast<unsigned long long>(a.shown_n[0]), static_cast<unsigned long long>(a.shown_n[1]),
@@ -319,18 +327,27 @@ void complete(uint64_t f, uint64_t s) {
     a.prev_f = f;
     a.prev_s = s;
 }
+
+void note_lag(uint64_t input_ns, uint64_t shown_ns) {
+    if (!g_lag_on.load(std::memory_order_relaxed) || !input_ns || shown_ns <= input_ns) return;
+    std::lock_guard<std::mutex> lk(g_lag_mu);
+    g_lag.push_back({shown_ns, ms_between(input_ns, shown_ns)});
+    while (shown_ns - g_lag.front().shown_ns > kLagMaxNs) g_lag.pop_front();
+}
 }  // namespace
 
-bool present_timing_on() { return cfg().stats || cfg().lock; }
-bool present_wait_wanted() { return present_timing_on(); }
+bool present_timing_gpu_wanted() { return cfg().stats || cfg().lock; }
+bool present_timing_on() { return present_timing_gpu_wanted() || g_lag_on.load(std::memory_order_relaxed); }
 void present_timing_set_limiter(FrameLimiter* lim) { g_lim.store(lim, std::memory_order_release); }
 
-void present_timing_set_waiter(bool runs) {
+void present_timing_set_waiter(const char* extension) {
+    const bool runs = extension != nullptr;
     static bool logged = false;
     g_waiter.store(runs);
     if (!present_timing_on() || logged) return;
     logged = true;
-    NXLOG_I(kTag, "present timing: %s%s", runs ? "on, the screen times come from VK_KHR_present_wait" : "on, VK_KHR_present_wait not available: frame intervals at vkQueuePresentKHR only",
+    NXLOG_I(kTag, "present timing: on, %s%s%s", runs ? "the screen times come from " : "neither VK_KHR_present_wait nor VK_KHR_present_wait2 available: frame intervals at vkQueuePresentKHR only",
+            runs ? extension : "",
             cfg().lock ? (runs ? "; [latency] vblank_lock wanted" : "; [latency] vblank_lock needs it: off") : "");
 }
 
@@ -342,7 +359,7 @@ uint64_t present_timing_game_present(uint32_t boundary_waits) {
     r.frame.store(0, std::memory_order_relaxed);
     r.call.store(FrameLimiter::now_ns(), std::memory_order_relaxed);
     r.release.store(g_pending_release.exchange(0, std::memory_order_relaxed), std::memory_order_relaxed);
-    for (auto* x : {&r.replay, &r.held, &r.q0, &r.q1, &r.gpu, &r.shown}) x->store(0, std::memory_order_relaxed);
+    for (auto* x : {&r.replay, &r.held, &r.q0, &r.q1, &r.gpu, &r.shown, &r.input}) x->store(0, std::memory_order_relaxed);
     r.frame.store(f, std::memory_order_release);
     return f;
 }
@@ -362,13 +379,17 @@ void present_timing_present_release(uint64_t t_ns) {
     if (Rec* r = rec(t_render_frame)) r->release.store(t_ns, std::memory_order_relaxed);
 }
 
+void present_timing_input(uint64_t frame, uint64_t t_ns) {
+    if (Rec* r = rec(frame)) r->input.store(t_ns, std::memory_order_relaxed);
+}
+
 void present_timing_queue_present(uint64_t frame, uint64_t held_ns, uint64_t t0, uint64_t t1) {
     Rec* r = rec(frame);
     if (!r) return;
     r->held.store(held_ns, std::memory_order_relaxed);
     r->q0.store(t0, std::memory_order_relaxed);
     r->q1.store(t1, std::memory_order_relaxed);
-    if (!g_waiter.load(std::memory_order_relaxed)) complete(frame, t1);
+    if (present_timing_gpu_wanted() && !g_waiter.load(std::memory_order_relaxed)) complete(frame, t1);
 }
 
 void present_timing_gpu_done(uint64_t frame, uint64_t t_ns) {
@@ -379,6 +400,8 @@ void present_timing_shown(uint64_t frame, uint64_t t_ns) {
     Rec* r = rec(frame);
     if (!r) return;
     r->shown.store(t_ns, std::memory_order_relaxed);
+    note_lag(r->input.load(std::memory_order_relaxed), t_ns);
+    if (!present_timing_gpu_wanted()) return;
     {
         std::lock_guard<std::mutex> lk(g_shown_mu);
         if (frame > g_shown_frame) {
@@ -409,6 +432,32 @@ uint64_t present_timing_hold_until(uint64_t frame, bool fifo) {
     const double now = static_cast<double>(FrameLimiter::now_ns());
     if (t <= now || t - now > k * refresh_ns) return 0;
     return static_cast<uint64_t>(t);
+}
+
+void input_lag_measure(bool on) {
+    std::lock_guard<std::mutex> lk(g_lag_mu);
+    if (g_lag_on.load(std::memory_order_relaxed) == on) return;
+    g_lag.clear();
+    g_lag_on.store(on, std::memory_order_relaxed);
+}
+
+InputLag input_lag() {
+    InputLag out;
+    const uint64_t now = FrameLimiter::now_ns();
+    double sum = 0;
+    int n = 0;
+    std::lock_guard<std::mutex> lk(g_lag_mu);
+    for (const LagSample& s : g_lag) {
+        const uint64_t age = now > s.shown_ns ? now - s.shown_ns : 0;
+        if (age > kLagMaxNs) continue;
+        out.max_ms = std::max(out.max_ms, s.ms);
+        if (age > kLagNowNs) continue;
+        sum += s.ms;
+        ++n;
+    }
+    out.valid = n > 0;
+    if (n) out.now_ms = sum / n;
+    return out;
 }
 
 }  // namespace nxrt::extras

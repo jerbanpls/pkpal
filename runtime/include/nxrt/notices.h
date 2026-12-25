@@ -21,8 +21,12 @@ inline constexpr int kMaxImageSide = 256;   // what one message's picture may co
 // rgba: w x h pixels as Image has them, copied; null for text alone. Empty text and no picture, or seconds <= 0: takes the source's message away.
 void post(const std::string& source, const std::string& text, double seconds, const uint8_t* rgba = nullptr, int w = 0, int h = 0);
 
+// Text the runtime did not write (the game's, in any language): `plain` is drawn instead when the overlay's font lacks a character of it.
+void post_foreign(const std::string& source, const std::string& text, const std::string& plain, double seconds);
+
 struct Notice {
     std::string source, text;
+    std::string plain;                    // post_foreign: in place of a text the font cannot draw; empty: none
     std::shared_ptr<const Image> image;   // null: text alone. One object per post: the overlay keys its texture on it
 };
 // The messages to draw now, oldest first, at steady-clock time now_s (seconds); expired ones are dropped. The overlay's draw calls it.

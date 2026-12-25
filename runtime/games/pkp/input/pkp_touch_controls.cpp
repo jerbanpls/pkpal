@@ -4,11 +4,7 @@
 // Emote is D-down and Photo Minus (no action id known). The lookup runs on the game thread every 30 ticks in mode 2 only (outside it
 // effective() gives the defaults); the bits are held by the main thread from the finger events, for at least kMinPressNs (a 40 ms
 // tap at 20 fps must still be a press the game sees).
-// Layout: the picture's UI plane is placed as the game does (ui/pkp_menu_picture.h: at full height
-// in a wider picture, at full width in a narrower one); the controls sit in picture heights, sized in mm and kept 2 mm from the picture's
-// edge and from each other. Kinds by aspect: band (wider than 16:9 + 0.02: the cluster in the side bands), tall (narrower than 16:9 -
-// 0.02: a row in the bottom band when Action fits in it, else the column of 16:9) and flat (16:9: a column on the right edge, Action
-// above the move wheel).
+// Layout: input/pkp_touch_layout.h.
 // Draw: per control, kDrawScale of its hit circle, a shadow disc (3 % of the diameter lower), the fill, the rim ring (2 % of the
 // diameter, inside the edge) and the icon of the atlas (white with alpha = coverage, tinted). Action has two states: idle a thin ring with no fill and no
 // icon, active (A does something: the interaction cross, a fresh A prompt or an item in hand's put-away prompt, touch_map::a_prompt_fresh) the
@@ -23,12 +19,16 @@
 #include "input/pkp_touch_controls.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
+#include "core/pkp_settings.h"
+#include "input/pkp_touch_edit.h"
 #include "input/pkp_touch_icons.h"
 #include "input/pkp_touch_mode.h"
-#include "input/pkp_touch_pinch.h"
+#include "input/pkp_touch_move.h"
 #include "input/pkp_touch_move_change.h"
+#include "input/pkp_touch_pinch.h"
 #include "input/pkp_touch_visibility.h"
 #include "ui/pkp_menu_picture.h"
+#include "ui/pkp_touch_feedback.h"
 #include "ui/pkp_touch_map.h"
 
 #include <algorithm>
@@ -43,32 +43,22 @@
 #include "nxrt/log.h"
 
 namespace nxrt::games::pkp::touch_controls {
+
 namespace {
 
-// ponytail: the one size calibration knob (every control's diameter x this); no Settings row for it
-constexpr float kSizeScale = 1.f;
-
-// kMmSmall: Emote and Photo, 9 mm like Menu (8 mm was under a thumb's 9 mm target; physical mm, from the screen's dpi)
-constexpr float kMmAction = 13.f, kMmActionBand = 12.f, kMmJump = 10.5f, kMmPickUp = 10.f, kMmBag = 9.5f, kMmMenu = 9.f, kMmSmall = 9.f,
-                kMmMove = 13.f, kMmStickBase = 16.f, kMmStickKnob = 8.f;
-constexpr float kSpaceMm = 2.f;            // between hit circles and from the picture's edge (G = M)
-constexpr float kBandMmForBigAction = 17.f;   // a band at least this wide takes the 13 mm Action
-constexpr float kMoveCanvasX = 1723.f, kMoveCanvasY = 949.f;   // the move wheel's centre when its rectangle is not known
-constexpr float kMoveTopAbove = 114.f;     // canvas px from the wheel's centre to the wheel's top (835 at 949)
-constexpr float kWide = 16.f / 9.f, kKindTol = 0.02f;
-constexpr float kMinMm = 9.f, kMinActionMm = 10.f;   // a scaled button is never smaller than this (Action: kMinActionMm)
-constexpr float kScaleStep = 0.05f, kMinScale = 0.7f;
+constexpr float kMmStickBase = 20.f, kMmStickKnob = 7.f;
 constexpr uint64_t kMinPressNs = 100'000'000;   // a press lasts at least this (2 game frames at 20 fps)
+constexpr uint64_t kSprintTapNs = 400'000'000;    // Sprint: a finger lifted within this flips it
 constexpr uint64_t kMenuHoldNs = 500'000'000;   // Menu held this long: the right stick click (the habitat area beside a home)
 constexpr float kHoldWidth = 0.12f;             // Menu's hold arc: its stroke, of the circle's diameter (ui/pkp_touch_feedback.cpp's)
 constexpr uint64_t kSwipeWindowNs = 150'000'000;   // Move: a finger that moved sideways within this is a swipe, one still is a hold
 constexpr float kSwipeStartMm = 3.f, kSwipeFireMm = 4.f;   // Move: sideways travel that makes it a swipe / that makes the swipe count
-constexpr float kMmSwipeW = 26.f;          // Move's swipe zone: this wide, kMmMove high, centred on the wheel's centre
+constexpr float kMmSwipeW = 26.f;          // Move's swipe zone: this wide, Move's circle high, centred on the wheel's centre
 // Move's pills at the swipe zone's ends: this wide and high, kMmPillGap inside the picture and from other circles, none under kMmPillMin;
 // kMmCentreHalf: half the use part when the game's centre button is not known
 constexpr float kMmPillW = 7.f, kMmPillH = 9.f, kMmPillMin = 4.f, kMmCentreHalf = 3.5f, kMmPillGap = 1.f;
 constexpr float kMmPillSlack = 1.5f;       // a pill's hit margin up, down and outward (move_part)
-constexpr size_t kPillKey = 13;                 // the pills' inputs: aspect, mm, Menu left, move HUD and pouch drawn, their rectangles
+constexpr size_t kPillKey = 13;                 // the pills' inputs: aspect, mm, the layout's generation, move HUD and pouch drawn, their rectangles
 constexpr uint32_t kLookupTicks = 30;           // the action lookup is repeated every this many game ticks
 
 // The actions whose button the game's lookup gives (main+0x1126e18), and the Switch default of each until the first lookup.
@@ -84,24 +74,31 @@ constexpr uint32_t kFill = 0xf1f1f1f2, kRing = 0xd6d6d6ff, kIcon = 0x4a4a4aff, k
 constexpr float kShadowDrop = 0.03f, kRingWidth = 0.02f, kIconSide = 1.0f;   // of the diameter / the radius
 // ponytail: drawn discs this much of their hit circle (lighter next to the game's art; the hit circles keep the thumb minimums)
 constexpr float kDrawScale = 0.82f;
+constexpr float kPressGrow = 0.06f;        // a pressed button is drawn this much larger, lit in the accent
+constexpr uint32_t kNameInk = 0xffffffffu, kNameBack = 0x000000a0u;   // the small names: white on a dark pill
+constexpr float kNameGapMm = 0.4f;         // between a disc and its name
+constexpr const char* kLabels[size_t(Id::kCount)] = {"Action", "Jump", "Pick Up", "Bag", "Menu", "Emote", "Photo", "Sprint", ""};   // per Id (Move: the game's widget)
 constexpr float kChevronH = 0.3f, kChevronW = 0.16f, kChevronStroke = 0.07f;   // Move's chevrons: of the pill's height / width / width
 constexpr float kIdleRing = 0.05f;         // Action idle: its ring's width (of the diameter)
 constexpr float kIdleEdge = 0.02f, kIdleEdgeAlpha = 0.6f;   // Action idle: the ink line inside its ring (of the diameter; alpha factor)
 constexpr uint64_t kPulseNs = 300'000'000; // Action: the pulse when it becomes active
 constexpr float kPulseGrow = 0.08f;        // of the radius at the pulse's peak
-// The first-run stick hint: a faint ring of the stick base's size where a left thumb lands (kHintMm from the picture's left
-// edge, kHintV down), until the stick is used once in this load
-constexpr float kHintMm = 18.f, kHintV = 0.62f, kHintAlpha = 0.2f, kHintRingMm = 1.2f;
+// The stick's leaf (0xRRGGBBAA; in kAccent while the push runs): its length and half width, and the gap from the ring
+constexpr float kLeafMm = 6.5f, kLeafHalfMm = 2.f, kLeafGapMm = 1.2f, kLeafEdgeMm = 0.35f;
+constexpr uint32_t kLeaf = 0x6fb35aff, kLeafInk = 0x2f4a2aee;
+constexpr float kNameMm = 2.2f;            // the small names' height
 
 using touch_icons::Icon;
 
 constexpr Icon kIcons[size_t(Id::kCount)] = {Icon::Action, Icon::Jump,  Icon::PickUp, Icon::Bag,
-                                             Icon::Menu,   Icon::Emote, Icon::Photo,  Icon::None};   // per Id (Move: the game's widget)
-constexpr const char* kNames[size_t(Id::kCount)] = {"action", "jump", "pickup", "bag", "menu", "emote", "photo", "move"};
+                                             Icon::Menu,   Icon::Emote, Icon::Photo,  Icon::Run,  Icon::None};   // per Id (Move: the game's widget)
 
 struct State {
     std::atomic<float> mm_h{64.f}, px_mm{0.f}, pic_w{0.f}, pic_h{0.f};   // the last draw
     std::atomic<bool> active{false};         // frame(): A does something now (Action's look)
+    std::atomic<uint32_t> pressed{0};        // held(): bit per Id held down now (the lit look)
+    std::atomic<bool> names{true};           // frame(): [pkp] touch_button_names (the small names under the buttons)
+    std::atomic<bool> sprint{true};          // the stick at its edge holds Run (a tap on Sprint flips it; on at every start)
     std::atomic<float> pulse{0.f};           // frame(): Action's pulse, 1 when it became active .. 0 kPulseNs later
     uint64_t active_ns = 0;                  // main thread: Action became active then
     std::mutex m;
@@ -109,7 +106,6 @@ struct State {
     float move[4] = {};
     bool stick = false;                      // set_stick: on, centre and finger (picture fractions)
     float stick_uv[4] = {};
-    std::atomic<uint32_t> stick_load{~0u};   // set_stick: touch_visibility::loads() when the stick was last used (the hint is off then)
     std::atomic<uint8_t> eff[kLookedCount];  // effective(): the Act of kLooked[i].action at the last lookup (game thread writes)
     uint32_t ticks = 0;                      // game thread: ticks since the start
     enum class Move : uint8_t { Idle, Pending, Swipe, Press, Flick };   // Move's finger: undecided, a swipe, a press (down / lifted below), or moved with no swipe
@@ -164,12 +160,21 @@ void disc(gfx::OverlayCanvas& c, float x, float y, float r, float k, float line_
            r - ring * 0.5f);
 }
 
+// The lit look of a round control: shadow, accent fill, a light rim inside the edge and its icon in light ink.
+void lit(gfx::OverlayCanvas& c, Icon icon, float x, float y, float r, float k, float line_scale) {
+    const float ring = kRingWidth * 2.f * r, in = ring * 0.5f + kShadowDrop * r;
+    c.fill(x - r, y - r + kShadowDrop * 2.f * r, x + r, y + r + kShadowDrop * 2.f * r, alpha_of(kShadow, k), r);
+    c.fill(x - r, y - r, x + r, y + r, alpha_of(kAccent, k), r);
+    c.rect(x - r + in, y - r + in, x + r - in, y + r - in, alpha_of(kFill, k), ring / line_scale, r - in);
+    touch_icons::draw(c, icon, x, y, kIconSide * r * 0.5f, alpha_of(kFill, k));
+}
+
 // Action at x, y, radius r. Idle: a soft shadow ring, a thin rim in the fill colour and an ink line inside it (the rim
 // alone vanished on snow or sand), nothing inside (not a stick's base and knob). Active: shadow, accent fill, a white rim inside the edge and
 // its icon in white (a pointing hand: the old dot under two arcs read as Wi-Fi), grown by the pulse.
-void action(gfx::OverlayCanvas& c, float x, float y, float r, float k, float line_scale) {
+void action(gfx::OverlayCanvas& c, float x, float y, float r, float k, float line_scale, bool pressed) {
     const float d = 2.f * r;
-    if (!g.active.load(std::memory_order_relaxed)) {
+    if (!g.active.load(std::memory_order_relaxed) && !pressed) {
         const float ring = kIdleRing * d, in = ring * 0.5f, drop = kShadowDrop * d;
         c.rect(x - r + in, y - r + in + drop, x + r - in, y + r - in + drop, alpha_of(kShadow, k), ring / line_scale, r - in);
         c.rect(x - r + in, y - r + in, x + r - in, y + r - in, alpha_of(kFill, k), ring / line_scale, r - in);
@@ -179,11 +184,8 @@ void action(gfx::OverlayCanvas& c, float x, float y, float r, float k, float lin
     }
     const float p = g.pulse.load(std::memory_order_relaxed);
     r *= 1.f + kPulseGrow * std::sin(3.14159265f * p);
-    const float ring = kRingWidth * 2.f * r, in = ring * 0.5f + kShadowDrop * r;
-    c.fill(x - r, y - r + kShadowDrop * 2.f * r, x + r, y + r + kShadowDrop * 2.f * r, alpha_of(kShadow, k), r);
-    c.fill(x - r, y - r, x + r, y + r, alpha_of(kAccent, k), r);
-    c.rect(x - r + in, y - r + in, x + r - in, y + r - in, alpha_of(kFill, k), ring / line_scale, r - in);
-    touch_icons::draw(c, kIcons[size_t(Id::Action)], x, y, kIconSide * r * 0.5f, alpha_of(kFill, k));
+    if (pressed) r *= 1.f + kPressGrow;
+    lit(c, kIcons[size_t(Id::Action)], x, y, r, k, line_scale);
 }
 
 // The layout of the last published move wheel rectangle at this picture shape; move (optional): that rectangle, false when none.
@@ -195,7 +197,7 @@ bool layout_now(float aspect, float mm_per_h, Circle out[size_t(Id::kCount)], fl
         have = g.have_move;
         std::copy(g.move, g.move + 4, m);
     }
-    layout(aspect, mm_per_h, have ? m : nullptr, out);
+    touch_layout::place_all(aspect, mm_per_h, have ? m : nullptr, out);
     if (move) std::copy(m, m + 4, move);
     return have;
 }
@@ -204,7 +206,7 @@ bool layout_now(float aspect, float mm_per_h, Circle out[size_t(Id::kCount)], fl
 // HUD pouch's edge where the pouch reaches into it (on a wide near-square screen at the 64 mm fallback: 130 px of the last slots), so
 // a pouch slot's tap is never Move. r: the pouch's rectangle (canvas px), null when it is not drawn.
 void swipe_zone(const Circle& m, float aspect, const float* r, float out[4]) {
-    const float sw = kMmSwipeW * kSizeScale * 0.5f / mm_per_height();
+    const float sw = kMmSwipeW * 0.5f / mm_per_height();
     out[0] = m.x - sw, out[1] = m.y - m.r, out[2] = m.x + sw, out[3] = m.y + m.r;
     float u0, v0, u1, v1;
     if (!r) return;
@@ -224,7 +226,7 @@ void swipe_zone(const Circle& m, float aspect, const float* r, float out[4]) {
 // button (canvas px), null when not known.
 void pills(const Circle cs[size_t(Id::kCount)], const float z[4], float aspect, const float* move, float out[2][4], bool ok[2]) {
     const Circle& m = cs[size_t(Id::Move)];
-    const float k = kSizeScale / mm_per_height(), ph = kMmPillH * k * 0.5f, inside = kMmPillGap / mm_per_height();
+    const float k = 1.f / mm_per_height(), ph = kMmPillH * k * 0.5f, inside = kMmPillGap / mm_per_height();
     float centre = kMmCentreHalf * k;   // half the centre button's width (picture heights)
     if (move) {
         float u0, v0, u1, v1;
@@ -275,84 +277,7 @@ int move_part(float x, float y, float aspect) {
 
 }  // namespace
 
-static std::atomic<bool> g_menu_left{false};   // settings(): the counter is in the top right corner
-
-void settings(const play::Settings& s) { g_menu_left = s.fps.show && s.fps.corner == play::Corner::TopRight; }
-
-void layout(float aspect, float mm_per_height, const float move_hud[4], Circle out[size_t(Id::kCount)]) {
-    const float k = 1.f / mm_per_height;   // picture heights per mm
-    const bool narrow = menu_picture::narrow(aspect);
-    const float s = narrow ? aspect / menu_picture::kCanvasW : 1.f / menu_picture::kCanvasH;   // heights per canvas px
-    const float ox = narrow ? 0.f : (aspect - menu_picture::kCanvasW * s) * 0.5f;              // the canvas origin in the picture
-    const float oy = narrow ? (1.f - menu_picture::kCanvasH * s) * 0.5f : 0.f;
-    const bool band = aspect > kWide + kKindTol, tall = aspect < kWide - kKindTol;
-    const float G = kSpaceMm * k, M = G;
-    const float act_mm = !band || ox * mm_per_height >= kBandMmForBigAction ? kMmAction : kMmActionBand;
-    // A tall picture's row sits in its bottom band when Action fits there (its top clear of the UI plane); else, like 16:9, the buttons
-    // form a column on the right edge above the move wheel (Action lowest, Pick Up left of it, Bag above, or in the top right corner
-    // left of Menu).
-    const bool row = tall && oy >= M + act_mm * kSizeScale * k;
-    const float mcx = move_hud ? (move_hud[0] + move_hud[2]) * 0.5f : kMoveCanvasX, mcy = move_hud ? (move_hud[1] + move_hud[3]) * 0.5f : kMoveCanvasY;
-    const float move_x = ox + mcx * s, move_y = oy + mcy * s, move_top = oy + (mcy - kMoveTopAbove) * s;
-    const auto set = [&](Id id, float x, float y, float d) { out[size_t(id)] = {x, y, d * 0.5f}; };
-    const float mn = kMmMenu * kSizeScale * k, sm = kMmSmall * kSizeScale * k;
-    set(Id::Move, move_x, move_y, kMmMove * kSizeScale * k);
-    // Menu in the top right corner: the top left is the overlay's frame rate / diagnostics panel (a phone pass), whose
-    // rectangle shared code does not publish; the counter moved to the top right (settings()) sends Menu to that free top left slot
-    const bool menu_left = g_menu_left.load(std::memory_order_relaxed);
-    set(Id::Menu, menu_left ? M + mn * 0.5f : aspect - M - mn * 0.5f, M + mn * 0.5f, mn);
-    const Id cluster[2] = {Id::Emote, Id::Photo};
-    for (int i = 0; i < 2; ++i) {
-        if (tall) set(cluster[i], M + mn + G + sm * 0.5f + static_cast<float>(i) * (sm + G), M + mn * 0.5f, sm);
-        else set(cluster[i], M + mn * 0.5f, M + mn + G + sm * 0.5f + static_cast<float>(i) * (sm + G), sm);
-    }
-    // The right-hand buttons, at scale f of their sizes (never below 9 mm, Action 10 mm; only the column scales: a column that does not
-    // fit at full size is tried smaller until it does).
-    // ponytail: a second scale-down pass is reached only by a tall picture so short that the column cannot hold its buttons at full
-    // size (taller than about 2.2:1); it can then shrink a button down to kMinMm.
-    float f = 1.f;
-    for (;; f -= kScaleStep) {
-        const auto sz = [&](float mm, float lo) { return std::max(mm * f, std::min(mm, lo)) * kSizeScale * k; };
-        const float a = sz(act_mm, kMinActionMm), j = sz(kMmJump, kMinMm), p = sz(kMmPickUp, kMinMm), b = sz(kMmBag, kMinMm);
-        const float ax = aspect - M - a * 0.5f;
-        float ay, jx = ax, jy, px, py, by = 0.f, bx = aspect - M - b * 0.5f;
-        bool fits = true;
-        if (band) {
-            ay = 1.f - M - a * 0.5f;
-            jy = ay - a * 0.5f - G - j * 0.5f;
-            px = jx - j * 0.5f - 1.5f * G - p * 0.5f;
-            py = jy;
-        } else if (row) {
-            ay = 1.f - M - a * 0.5f;
-            jx = ax - a * 0.5f - G - j * 0.5f;
-            jy = ay;
-            px = jx - j * 0.5f - G - p * 0.5f;
-            py = ay;
-        } else {
-            ay = move_top - G - a * 0.5f;
-            jy = ay - a * 0.5f - G - j * 0.5f;
-            px = ax - a * 0.5f - 1.5f * G - p * 0.5f;
-            py = ay;
-        }
-        if (row) by = move_top - G - b * 0.5f;
-        else {
-            by = jy - j * 0.5f - 3.f * G - b * 0.5f;
-            if (by - b * 0.5f < M) by = M + b * 0.5f;   // no room above the column: the top right corner
-            if (!menu_left && by - b * 0.5f < M + mn + G) bx -= mn + G;   // beside Menu (top right)
-            fits = jy - j * 0.5f >= M && by + b * 0.5f <= jy - j * 0.5f - G + 1e-4f;
-        }
-        if (fits || f - kScaleStep < kMinScale) {
-            set(Id::Action, ax, ay, a);
-            set(Id::Jump, jx, jy, j);
-            set(Id::PickUp, px, py, p);
-            set(Id::Bag, bx, by, b);
-            break;
-        }
-    }
-    static std::atomic<float> logged{1.f};   // a smaller column is logged once per scale
-    if (f < 1.f && logged.exchange(f) != f) NXLOG_W("touch", "touch controls: the column does not fit at full size, drawn at %.0f %%", f * 100.f);
-    else if (f >= 1.f) logged.store(1.f);
-}
+void settings(const play::Settings& s) { touch_layout::counter_top_right(s.fps.show && s.fps.corner == play::Corner::TopRight); }
 
 play::Act effective(uint16_t action) {
     const bool m2 = touch_mode::visuals();   // outside mode 2: the defaults (mode 1's fixed buttons), no lookup runs there
@@ -393,6 +318,7 @@ bool menu_is_press(State::Press& p, const play::Finger& f, uint64_t now) {
     p.act = play::Act::BtnRStick;
     p.until = now + kMinPressNs;
     NXLOG_I("touch", "own: menu held %.0f ms -> %s (long press)", static_cast<double>(t) / 1e6, play::act_info(p.act).name);
+    feedback::tap(2, "menu long press");
     touch_pinch::observe_click(now);   // indoors the click is a camera distance step: the pinch's remembered one follows it
     return false;
 }
@@ -429,6 +355,7 @@ bool move_is_press(State::Press& p, const play::Finger& f, uint64_t now) {
         if (!f.down) {
             if (on) {
                 NXLOG_I("touch", "own: move -> %s pill tapped", p.part < 0 ? "previous" : "next");
+                feedback::tap(1, p.part < 0 ? "move previous" : "move next");
                 touch_move_change::start(p.part, now);
             } else {
                 NXLOG_I("touch", "own: move -> %s pill: lifted off it, nothing", p.part < 0 ? "previous" : "next");
@@ -443,9 +370,18 @@ bool move_is_press(State::Press& p, const play::Finger& f, uint64_t now) {
 
 void press(Id id, const play::Finger& f, uint64_t now, bool fresh) {
     State::Press& p = g.press[size_t(id)];
-    const char* name = kNames[size_t(id)];
+    const char* name = touch_layout::name(id);
     if (fresh && f.down) ++p.fingers;
     else if (!fresh && !f.down && p.fingers) --p.fingers;   // lifted or canceled: it was counted when it landed
+    if (id == Id::Sprint) {   // a switch: a tap (the lift, on the button) flips it, nothing is held
+        if (!f.down && !f.canceled && f.up_ns - f.down_ns <= kSprintTapNs) {
+            const bool on = !g.sprint.load(std::memory_order_relaxed);
+            g.sprint.store(on, std::memory_order_relaxed);
+            NXLOG_I("touch", "own: sprint %s", on ? "on" : "off");
+            feedback::tap(1, "sprint");
+        }
+        return;
+    }
     if (f.canceled) {   // released for it: no minimum, nothing pressed after (another finger still on it keeps it)
         if (p.fingers) return;
         if (p.down) release(id, name);
@@ -462,18 +398,21 @@ void press(Id id, const play::Finger& f, uint64_t now, bool fresh) {
         // the frame that sees it holds it; Menu is pressed only at the lift (a tap), so its minimum runs from then
         p.until = std::max((id == Id::Menu ? now : f.down_ns) + kMinPressNs, now + 1);
         NXLOG_I("touch", "own: %s -> %s down", name, play::act_info(p.act).name);
+        feedback::tap(1, name);   // the click of every press (Menu's long press is its own, firmer one)
     }
     p.lifted = p.fingers == 0;
 }
 
 uint64_t held(uint64_t now) {
     uint64_t bits = 0;
+    uint32_t lit_mask = 0;
     for (size_t i = 0; i < size_t(Id::kCount); ++i) {
         State::Press& p = g.press[i];
         if (!p.down) continue;
-        if (p.lifted && now >= p.until) release(static_cast<Id>(i), kNames[i]);
-        else bits |= 1ull << static_cast<int>(p.act);
+        if (p.lifted && now >= p.until) release(static_cast<Id>(i), touch_layout::name(static_cast<Id>(i)));
+        else bits |= 1ull << static_cast<int>(p.act), lit_mask |= 1u << i;
     }
+    g.pressed.store(lit_mask, std::memory_order_relaxed);
     return bits | touch_move_change::step(now);
 }
 
@@ -487,6 +426,7 @@ void release_all(const char* why) {
     g.press[size_t(Id::Menu)] = {};   // also an undecided Menu finger (its lift is then no tap)
     g.menu_hold.store(0, std::memory_order_relaxed);
     g.menu_fired = false;
+    g.pressed.store(0, std::memory_order_relaxed);
     if (!any) return;
     for (size_t i = 0; i < size_t(Id::kCount); ++i)
         if (g.press[i].down) g.press[i] = {};
@@ -494,6 +434,8 @@ void release_all(const char* why) {
 }
 
 bool changing_move() { return touch_move_change::running(); }
+
+bool sprint_enabled() { return g.sprint.load(std::memory_order_relaxed); }
 
 void tick(::Ctx* c, uint64_t base, bool world) {
     if (!touch_mode::visuals()) {   // nothing to look up or show outside mode 2; its first tick looks up at once
@@ -556,13 +498,14 @@ void frame(play::GameHost* host, uint64_t now, bool title) {
     }
     g.pulse.store(active && now - g.active_ns < kPulseNs ? 1.f - static_cast<float>(now - g.active_ns) / static_cast<float>(kPulseNs) : 0.f,
                   std::memory_order_relaxed);
+    g.names.store(settings::get_bool(settings::Key::TouchButtonNames), std::memory_order_relaxed);
     touch_visibility::frame(now, have, pouch, bubble);
     tell_app(host, touch_visibility::on() || title ? kAppShown : kAppHidden, now);
     if (pouch) touch_move_change::pouch_seen(now);
     // Move's pills at the last draw's shape, for the next draw: computed again only when what they are made of moved (the shape, the
-    // mm, Menu's corner, the move HUD's and the pouch's rectangles)
+    // mm, the places, the move HUD's and the pouch's rectangles)
     const float ph = g.pic_h.load(std::memory_order_relaxed), aspect = ph > 0.f ? g.pic_w.load(std::memory_order_relaxed) / ph : 0.f;
-    float key[kPillKey] = {aspect, mm_per_height(), g_menu_left.load(std::memory_order_relaxed) ? 1.f : 0.f, have ? 1.f : 0.f,
+    float key[kPillKey] = {aspect, mm_per_height(), static_cast<float>(touch_layout::generation() & 0xffffu), have ? 1.f : 0.f,
                            pouch ? 1.f : 0.f};
     if (have) std::copy(r, r + 4, key + 5);
     if (pouch) std::copy(p, p + 4, key + 9);
@@ -572,13 +515,19 @@ void frame(play::GameHost* host, uint64_t now, bool title) {
     if (ph <= 0.f || std::equal(key, key + kPillKey, g.pill_key)) return;
     std::copy(key, key + kPillKey, g.pill_key);
     Circle cs[size_t(Id::kCount)];
-    layout(aspect, mm_per_height(), have ? g.move : nullptr, cs);
+    touch_layout::place_all(aspect, mm_per_height(), have ? g.move : nullptr, cs);
     float z[4];
     swipe_zone(cs[size_t(Id::Move)], aspect, pouch ? p : nullptr, z);
     pills(cs, z, aspect, have ? g.move : nullptr, g.pills, g.pill_ok);
 }
 
 bool visible() { return touch_mode::visuals() && touch_visibility::on(); }
+
+bool move_hud(float out[4]) {
+    std::lock_guard<std::mutex> lock(g.m);
+    if (g.have_move) std::copy(g.move, g.move + 4, out);
+    return g.have_move;
+}
 
 float mm_per_height() { return g.mm_h.load(std::memory_order_relaxed); }
 
@@ -593,22 +542,54 @@ int hit(float u, float v, float aspect) {
     const float x = u * aspect;
     for (size_t i = 0; i < size_t(Id::Move); ++i)
         if (cs[i].r > 0.f && std::hypot(x - cs[i].x, v - cs[i].y) <= cs[i].r) return static_cast<int>(i);
-    bool have;
-    {
-        std::lock_guard<std::mutex> lock(g.m);
-        have = g.have_move;
-    }
-    // Move: the swipe zone (kMmSwipeW x kMmMove, which holds the circle, clear of the pouch), only while the game draws the move HUD
+    float hud[4];
+    // Move: the swipe zone (kMmSwipeW wide, which holds the circle, clear of the pouch), only while the game draws the move HUD
     float z[4], pouch[4];
     swipe_zone(cs[size_t(Id::Move)], aspect, touch_map::world_rect(touch_map::WorldPart::Pouch, pouch) ? pouch : nullptr, z);
-    if (have && x >= z[0] && x <= z[2] && v >= z[1] && v <= z[3]) return static_cast<int>(Id::Move);
+    if (move_hud(hud) && x >= z[0] && x <= z[2] && v >= z[1] && v <= z[3]) return static_cast<int>(Id::Move);
     return -1;
 }
 
-bool overlay_active() { return touch_mode::visuals() && touch_visibility::alpha() > 0.f; }
+namespace {
+// A leaf from x, y (its foot) along the unit vector ux, uy: rounder near the foot, pointed at the tip.
+void leaf(gfx::OverlayCanvas& c, float x, float y, float ux, float uy, float length, float half, uint32_t rgba) {
+    constexpr int kSteps = 10;
+    float pt[2 * kSteps][2];
+    for (int i = 0; i < 2 * kSteps; ++i) {   // out along one edge, back along the other: clockwise on screen
+        const float t = static_cast<float>(i <= kSteps ? i : 2 * kSteps - i) / kSteps;
+        const float side = (i <= kSteps ? -half : half) * std::sin(3.14159265f * std::pow(t, 0.8f));
+        pt[i][0] = x + ux * t * length - uy * side;
+        pt[i][1] = y + uy * t * length + ux * side;
+    }
+    c.convex(pt, 2 * kSteps, rgba);
+}
+
+// The floating stick, only with a thumb on it: a soft ring where the thumb landed (it never moves), the knob on the thumb (it stops inside the
+// ring) and, once the push counts, a leaf outside the ring that points its way.
+void draw_stick(gfx::OverlayCanvas& c, const float st[4], float fade, float line_scale) {
+    const float w = c.width(), h = c.height(), px = c.px_per_mm(), cx = st[0] * w, cy = st[1] * h;
+    const float ring = kMmStickBase * 0.5f * px, knob = kMmStickKnob * 0.5f * px * kDrawScale, stroke = 0.9f * px;
+    c.fill(cx - ring, cy - ring, cx + ring, cy + ring, alpha_of(kFill, 0.16f * fade), ring);
+    const float in = ring - 0.5f * stroke, edge = ring - stroke;   // the ink line inside the ring keeps it visible on snow or sand, as Action's
+    c.rect(cx - in, cy - in, cx + in, cy + in, alpha_of(kFill, 0.75f * fade), stroke / line_scale, in);
+    c.rect(cx - edge, cy - edge, cx + edge, cy + edge, alpha_of(kIcon, 0.35f * fade), 0.25f * px / line_scale, edge);
+    const float fx = st[2] * w - cx, fy = st[3] * h - cy, far = std::hypot(fx, fy), travel = touch_move::kStickRadiusMm * px, reach = std::min(far, travel);
+    const float ux = far > 0.f ? fx / far : 0.f, uy = far > 0.f ? fy / far : 0.f;
+    disc(c, cx + ux * reach, cy + uy * reach, knob, fade, line_scale);
+    if (reach <= touch_move::kStickDead * travel) return;
+    const bool run = reach >= touch_move::kRunAt * travel && g.sprint.load(std::memory_order_relaxed);
+    const float foot = ring + kLeafGapMm * px, line = kLeafEdgeMm * px, x = cx + ux * foot, y = cy + uy * foot, length = kLeafMm * px;
+    leaf(c, x - ux * line, y - uy * line, ux, uy, length + 2.5f * line, kLeafHalfMm * px + line, alpha_of(kLeafInk, fade));
+    leaf(c, x, y, ux, uy, length, kLeafHalfMm * px, alpha_of(run ? kAccent : kLeaf, fade));
+    c.line(x, y, x + ux * 0.75f * length, y + uy * 0.75f * length, alpha_of(run ? kFill : kLeafInk, 0.7f * fade), 0.3f * px / line_scale);   // the midrib
+}
+}  // namespace
+
+bool overlay_active() { return touch_mode::visuals() && (touch_visibility::alpha() > 0.f || touch_edit::active()); }
 
 void overlay_draw(gfx::OverlayCanvas& c) {
-    const float h = c.height(), w = c.width(), fade = touch_visibility::alpha();
+    const bool edit = touch_edit::active();
+    const float h = c.height(), w = c.width(), fade = edit ? 1.f : touch_visibility::alpha();
     if (!overlay_active() || h <= 0.f || w <= 0.f) return;
     g.pic_w.store(w, std::memory_order_relaxed);
     g.pic_h.store(h, std::memory_order_relaxed);
@@ -617,14 +598,34 @@ void overlay_draw(gfx::OverlayCanvas& c) {
     Circle cs[size_t(Id::kCount)];
     layout_now(w / h, h / c.px_per_mm(), cs);
     const float line_scale = std::max(1.f, h / 1080.f);   // the canvas multiplies a stroke's thickness by this
+    const uint32_t pressed = g.pressed.load(std::memory_order_relaxed);
+    const bool names = g.names.load(std::memory_order_relaxed) || edit;   // the editor names every button
+    const bool sprint_on = g.sprint.load(std::memory_order_relaxed);
     for (size_t i = 0; i < size_t(Id::Move); ++i) {
         const float x = cs[i].x * h, y = cs[i].y * h, r = cs[i].r * h * kDrawScale, k = fade;
+        const bool down = (pressed >> i) & 1u;   // Menu: its tap (and the long press); the hold arc shows the undecided finger
         if (static_cast<Id>(i) == Id::Action) {
-            action(c, x, y, r, k, line_scale);
-            continue;
+            action(c, x, y, r, k, line_scale, down);
+        } else if (static_cast<Id>(i) == Id::Sprint) {   // a switch: the running figure on the lit disc while on, the walking figure on a plain one when off
+            if (sprint_on) {
+                lit(c, Icon::Run, x, y, r, k, line_scale);
+            } else {
+                disc(c, x, y, r, k, line_scale);
+                touch_icons::draw(c, Icon::Walk, x, y, kIconSide * r * 0.5f, alpha_of(kIcon, k));
+            }
+        } else if (down) {
+            lit(c, kIcons[i], x, y, r * (1.f + kPressGrow), k, line_scale);
+        } else {
+            disc(c, x, y, r, k, line_scale);
+            touch_icons::draw(c, kIcons[i], x, y, kIconSide * r * 0.5f, alpha_of(kIcon, k));
         }
-        disc(c, x, y, r, k, line_scale);
-        touch_icons::draw(c, kIcons[i], x, y, kIconSide * r * 0.5f, alpha_of(kIcon, k));
+        const char* label = static_cast<Id>(i) == Id::Sprint ? (sprint_on ? "Run" : "Walk") : kLabels[i];   // Sprint: the word follows its icon
+        if (names) {   // a small name under the disc, on a dark pill so it reads on any ground; it fits the gap to the control below
+            const float px = c.px_per_mm(), size = kNameMm * px, tw = c.text_width(label, size), pad = 0.35f * size;
+            const float tx = std::clamp(x - 0.5f * tw, pad, std::max(pad, w - tw - pad)), ty = std::min(y + r + kNameGapMm * px, h - size);
+            c.fill(tx - pad, ty, tx + tw + pad, ty + size, alpha_of(kNameBack, k), 0.5f * size);
+            c.text(tx, ty, alpha_of(kNameInk, k), label, size);
+        }
     }
     // Menu's hold arc (menu_is_press): clockwise from the top over kMenuHoldNs, a full ring once fired, inside the rim
     if (const uint64_t t0 = g.menu_hold.load(std::memory_order_relaxed); t0 && cs[size_t(Id::Menu)].r > 0.f) {
@@ -634,8 +635,9 @@ void overlay_draw(gfx::OverlayCanvas& c) {
         constexpr float kPi = 3.14159265f;
         if (t > 0.f)
             c.arc(cs[size_t(Id::Menu)].x * h, cs[size_t(Id::Menu)].y * h, r - 0.5f * sw, -0.5f * kPi, -0.5f * kPi + 2.f * kPi * t,
-                  alpha_of(kAccent, fade), sw / line_scale);
+                  alpha_of((pressed >> size_t(Id::Menu)) & 1u ? kFill : kAccent, fade), sw / line_scale);   // light on the lit Menu
     }
+    if (edit) return touch_edit::draw(c, cs);
     bool have_move;
     {
         std::lock_guard<std::mutex> lock(g.m);
@@ -667,25 +669,18 @@ void overlay_draw(gfx::OverlayCanvas& c) {
         stick = g.stick;
         std::copy(g.stick_uv, g.stick_uv + 4, st);
     }
-    const float px_mm = c.px_per_mm(), rb = kMmStickBase * kSizeScale * 0.5f * px_mm;
-    if (!stick) {   // the hint until the stick is used in this load: the base's outline in the fill colour, an ink line inside it
-        if (g.stick_load.load(std::memory_order_relaxed) == touch_visibility::loads()) return;
-        const float x = kHintMm * px_mm, y = kHintV * h, ring = kHintRingMm * px_mm, in = ring * 0.5f;
-        c.rect(x - rb + in, y - rb + in, x + rb - in, y + rb - in, alpha_of(kFill, kHintAlpha * fade), ring / line_scale, rb - in);
-        const float e = ring + 0.5f * kIdleEdge * 2.f * rb;
-        c.rect(x - rb + e, y - rb + e, x + rb - e, y + rb - e, alpha_of(kIcon, kHintAlpha * fade), kIdleEdge * 2.f * rb / line_scale, rb - e);
-        return;
-    }
-    c.fill(st[0] * w - rb, st[1] * h - rb, st[0] * w + rb, st[1] * h + rb, alpha_of(kFill, 0.5f * fade), rb);
-    disc(c, st[2] * w, st[3] * h, kMmStickKnob * kSizeScale * 0.5f * px_mm * kDrawScale, fade, line_scale);
+    if (stick) draw_stick(c, st, fade, line_scale);
 }
 
 void set_stick(bool on, float u0, float v0, float u, float v) {
-    if (on && g.stick_load.exchange(touch_visibility::loads(), std::memory_order_relaxed) != touch_visibility::loads())
-        NXLOG_I("touch", "touch controls: stick hint off (the stick was used in this load, %u)", touch_visibility::loads());
-    std::lock_guard<std::mutex> lock(g.m);
-    g.stick = on;
-    g.stick_uv[0] = u0, g.stick_uv[1] = v0, g.stick_uv[2] = u, g.stick_uv[3] = v;
+    bool engaged;
+    {
+        std::lock_guard<std::mutex> lock(g.m);
+        engaged = on && !g.stick;
+        g.stick = on;
+        g.stick_uv[0] = u0, g.stick_uv[1] = v0, g.stick_uv[2] = u, g.stick_uv[3] = v;
+    }
+    if (engaged) feedback::tap(1, "stick");   // one light tick when the stick starts, none while it is dragged
 }
 
 size_t canvas_rects(float (*out)[4], size_t max) {
@@ -717,7 +712,7 @@ void where_line(char* out, size_t size) {
         Circle cs[size_t(Id::kCount)];
         float mv[4];
         const bool have = layout_now(aspect, mm_per_height(), cs, mv);
-        for (size_t i = 0; i < size_t(Id::kCount); ++i) add("%s %.0f %.0f %.0f px\n", kNames[i], cs[i].x * h, cs[i].y * h, 2.f * cs[i].r * h);
+        for (size_t i = 0; i < size_t(Id::kCount); ++i) add("%s %.0f %.0f %.0f px\n", touch_layout::name(static_cast<Id>(i)), cs[i].x * h, cs[i].y * h, 2.f * cs[i].r * h);
         float z[4], pouch[4];   // Move's swipe zone (hit)
         swipe_zone(cs[size_t(Id::Move)], aspect, touch_map::world_rect(touch_map::WorldPart::Pouch, pouch) ? pouch : nullptr, z);
         add("rect swipe %.0f %.0f %.0f %.0f\n", z[0] * h, z[1] * h, z[2] * h, z[3] * h);

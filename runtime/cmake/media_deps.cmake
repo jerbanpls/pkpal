@@ -3,6 +3,7 @@
 # libvpx builds with its own configure script, not CMake, so it is taken prebuilt from vcpkg, static with the static MSVC runtime (/MT)
 # like everything else here:
 #     vcpkg install libvpx:x64-windows-static        (vcpkg port libvpx 1.16.0#3)
+# Linux, macOS and Android: game-build/scripts/build-libvpx.sh builds it, and NXRT_LIBVPX_ROOT names its out folder.
 # NXRT_LIBVPX_ROOT points at that install (default: C:/vcpkg, then $VCPKG_ROOT) (the folder with include/vpx and lib/vpx.lib). Without it the runtime builds without the
 # decoders (NXRT_HAVE_LIBVPX=0) and Switch 2 movies are left out.
 set(NXRT_LIBVPX_ROOT "" CACHE PATH "vcpkg x64-windows-static install with libvpx (include/vpx, lib/vpx.lib); empty: look in the usual places")
@@ -16,13 +17,16 @@ if(APPLE)
 endif()
 list(TRANSFORM _nxrt_vpx_roots APPEND "/include" OUTPUT_VARIABLE _nxrt_vpx_inc)
 list(TRANSFORM _nxrt_vpx_roots APPEND "/lib" OUTPUT_VARIABLE _nxrt_vpx_lib)
-find_path(NXRT_LIBVPX_INCLUDE vpx/vpx_decoder.h PATHS ${_nxrt_vpx_inc} NO_DEFAULT_PATH)
-find_library(NXRT_LIBVPX_LIB NAMES vpx vpxmt PATHS ${_nxrt_vpx_lib} NO_DEFAULT_PATH)
+# NO_CMAKE_FIND_ROOT_PATH: the NDK looks only inside its own sysroot otherwise
+find_path(NXRT_LIBVPX_INCLUDE vpx/vpx_decoder.h PATHS ${_nxrt_vpx_inc} NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_library(NXRT_LIBVPX_LIB NAMES vpx vpxmt PATHS ${_nxrt_vpx_lib} NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 if(NXRT_LIBVPX_INCLUDE AND NXRT_LIBVPX_LIB)
     message(STATUS "nxrt: libvpx ${NXRT_LIBVPX_LIB} (host VP9/VP8 decoders)")
     target_include_directories(nxrt SYSTEM PRIVATE "${NXRT_LIBVPX_INCLUDE}")
     target_link_libraries(nxrt PUBLIC "${NXRT_LIBVPX_LIB}")
     target_compile_definitions(nxrt PRIVATE NXRT_HAVE_LIBVPX=1)
+elseif(NXRT_LIBVPX_ROOT)
+    message(FATAL_ERROR "nxrt: no libvpx in NXRT_LIBVPX_ROOT (${NXRT_LIBVPX_ROOT})")
 else()
     message(STATUS "nxrt: libvpx not found (looked in: ${_nxrt_vpx_roots}): no host video decoders")
     target_compile_definitions(nxrt PRIVATE NXRT_HAVE_LIBVPX=0)

@@ -19,6 +19,7 @@
 #include "render/pkp_loading_backdrop.h"
 #include "ui/pkp_menu.h"
 #include "ui/pkp_prompt_scale.h"
+#include "ui/pkp_smooth_scroll.h"
 #if NXRT_TESTTOOLS
 #include "test/pkp_movie_test.h"
 #include "test/pkp_taa_probe.h"
@@ -89,6 +90,7 @@ constexpr uint64_t kFrameUpdate = M(0x2123084);
 //   aim_debug           camera aim's debug view: a port() row (a debugging key, not a mod); aim reports to it through its calls
 //   touch               touch input: a port() row (an input mode, [pkp] touch_mode, Auto on Android, Off on a PC); its test probe touch_probe is
 //                       a test tool (NXRT_TESTTOOLS only) and sits with taa_probe
+//   smooth_scroll       its game-frame tick sets a list's slide animation before the frame's update (no hooks of its own)
 //   title, sort, craft  key guide clients (pkp_key_guide.h): they add themselves at install, and the key guide's callbacks run in that
 //                       order
 //   key_guide           after its clients: its install registers the hooks they need
@@ -137,7 +139,8 @@ constexpr Entry kEntries[] = {
     port(&kWsBatchProbeFeature),   // ws_batch_probe: world-server P2d runtime batch, env NXRT_WS_BATCH
 #endif
     port(&kShoulderCameraFeature),
-    mod(&kJumpFeature, JumpMomentum), mod(&kAimFeature, CameraAim), port(&kAimDebugFeature), port(&kTouchFeature), mod(&kTitleFeature, TitleQuit), mod(&kSortFeature, InventorySort),
+    mod(&kJumpFeature, JumpMomentum), mod(&kAimFeature, CameraAim), port(&kAimDebugFeature), port(&kTouchFeature), port(&smooth_scroll::kSmoothScrollFeature),
+    mod(&kTitleFeature, TitleQuit), mod(&kSortFeature, InventorySort),
     mod(&kBoxTabsFeature, BoxTabs),   // shares Sort's screen frame; both hooks let the game frame run
     mod(&kCraftFeature, CraftSearch), mod(&kItemEditFeature, ItemEditor), mod(&kSaveNowFeature, SaveNow),
     mod(&kCheatsFeature, Cheats), mod(&kAchievementsFeature, Achievements), port(&kWalkSpeedFeature), port(&kTextSpeedFeature),

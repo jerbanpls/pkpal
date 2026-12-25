@@ -91,9 +91,14 @@ public:
         if (offset < 0) return rc::kOutOfRange;
         if (!(mode_ & kModeRead)) return rc::kReadNotPermitted;
         uint8_t* d = static_cast<uint8_t*>(dst);
-        const mem::ww::OsWriteScope ws(d, size);   // ReadFile fails on a page the write tracker made read-only
         while (size) {
-            const DWORD chunk = static_cast<DWORD>(std::min<uint64_t>(size, 0x40000000));
+            // Only what the file holds from here on is asked for: the scope makes its whole range writable (it commits heap pages the game
+            // never touched), and the game reads a save of a few MiB with a buffer of 200 MiB. A file that grew meanwhile is read on.
+            uint64_t avail = size;
+            if (int64_t end = 0; get_size(&end) == 0) avail = end > offset ? std::min<uint64_t>(size, static_cast<uint64_t>(end - offset)) : 0;
+            if (!avail) break;
+            const DWORD chunk = static_cast<DWORD>(std::min<uint64_t>(avail, 0x40000000));
+            const mem::ww::OsWriteScope ws(d, chunk);   // ReadFile fails on a page the write tracker made read-only
             OVERLAPPED ov{};
             ov.Offset = static_cast<DWORD>(static_cast<uint64_t>(offset) & 0xFFFFFFFFu);
             ov.OffsetHigh = static_cast<DWORD>(static_cast<uint64_t>(offset) >> 32);

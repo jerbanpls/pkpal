@@ -59,12 +59,11 @@ public:
 
     bool evaluate(VkCommandBuffer cb, const TemporalFrame& f) override {
         if (failed_) return false;
-        if (!ctx_ || f.render.width > max_render_.width || f.render.height > max_render_.height || f.out.width != max_out_.width || f.out.height != max_out_.height ||
-            f.depth_inverted != depth_inverted_ || f.hdr != hdr_) {
-            if (!make(f.render, f.out, f.depth_inverted, f.hdr)) {
-                failed_ = true;
-                return false;
-            }
+        const bool remake = !ctx_ || f.render.width > max_render_.width || f.render.height > max_render_.height ||
+                            f.out.width != max_out_.width || f.out.height != max_out_.height || f.depth_inverted != depth_inverted_ || f.hdr != hdr_ || f.auto_exposure != auto_exposure_;
+        if (remake && !make(f)) {
+            failed_ = true;
+            return false;
         }
         ffxDispatchDescUpscale d = {};
         d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
@@ -81,11 +80,11 @@ public:
         d.sharpness = f.sharpness;
         d.frameTimeDelta = f.frame_ms;
         d.preExposure = 1.0f;
-        d.reset = f.reset;
+        d.reset = f.reset || remake;   // a new context has no history
         d.cameraNear = f.near_z;   // FSR orders near / far itself from the inverted-depth flag
         d.cameraFar = f.far_z;
         d.cameraFovAngleVertical = f.fov_y;
-        d.viewSpaceToMetersFactor = 1.0f;
+        d.viewSpaceToMetersFactor = f.meters_per_unit;
         const ffxReturnCode_t r = api_.dispatch(&ctx_, &d.header);
         if (r != FFX_API_RETURN_OK) {
             NXLOG_E(kTag, "ffxDispatch failed (%u): FSR 3 off", r);
@@ -96,7 +95,8 @@ public:
     }
 
 private:
-    bool make(VkExtent2D render, VkExtent2D out, bool depth_inverted, bool hdr) {
+    bool make(const TemporalFrame& f) {
+        const VkExtent2D render = f.render, out = f.out;
         if (ctx_) {
             dev_->wait_idle();
             api_.destroy(&ctx_, nullptr);
@@ -110,8 +110,9 @@ private:
         ffxCreateContextDescUpscale cd = {};
         cd.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
         cd.header.pNext = &be.header;
-        cd.flags = (hdr ? FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE : 0) | FFX_UPSCALE_ENABLE_AUTO_EXPOSURE |
-                   (depth_inverted ? FFX_UPSCALE_ENABLE_DEPTH_INVERTED : 0);
+        // Without the auto-exposure flag and without an exposure image the SDK uses an exposure of 1.
+        cd.flags = (f.hdr ? FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE : 0) | (f.auto_exposure ? FFX_UPSCALE_ENABLE_AUTO_EXPOSURE : 0) |
+                   (f.depth_inverted ? FFX_UPSCALE_ENABLE_DEPTH_INVERTED : 0);
         cd.maxRenderSize = {render.width, render.height};
         cd.maxUpscaleSize = {out.width, out.height};
         cd.fpMessage = &on_message;
@@ -133,13 +134,15 @@ private:
         }
         max_render_ = render;
         max_out_ = out;
-        depth_inverted_ = depth_inverted;
-        hdr_ = hdr;
+        depth_inverted_ = f.depth_inverted;
+        hdr_ = f.hdr;
+        auto_exposure_ = f.auto_exposure;
         ffxQueryGetProviderVersion pv = {};
         pv.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
         if (api_.query(&ctx_, &pv.header) == FFX_API_RETURN_OK && pv.versionName) version_ = std::string("FSR ") + pv.versionName;
-        NXLOG_I(kTag, "context made: %s, %ux%u -> %ux%u, %s, %s depth, auto exposure", name(), render.width, render.height, out.width, out.height,
-                hdr ? "HDR" : "display-referred", depth_inverted ? "inverted" : "forward");
+        NXLOG_I(kTag, "context made: %s, %ux%u -> %ux%u, %s, %s depth, auto exposure %s, %g m per world unit", name(), render.width, render.height, out.width, out.height,
+                f.hdr ? "HDR" : "display-referred", f.depth_inverted ? "inverted" : "forward", f.auto_exposure ? "on" : "off",
+                static_cast<double>(f.meters_per_unit));
         return true;
     }
 
@@ -149,6 +152,7 @@ private:
     VkExtent2D max_render_ = {}, max_out_ = {};
     bool depth_inverted_ = false;
     bool hdr_ = true;
+    bool auto_exposure_ = true;
     std::string version_;
     bool failed_ = false;
 };

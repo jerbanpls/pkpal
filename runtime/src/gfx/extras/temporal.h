@@ -38,6 +38,8 @@ struct TemporalFrame {
     bool reset = false;              // no usable history (first frame, camera cut, output size or backend capacity change)
     bool depth_inverted = false;     // reversed-Z when true, forward depth otherwise
     bool hdr = true;                 // scene-referred colour (before the tone map); false: display-referred, 0..1
+    bool auto_exposure = true;       // the upscaler measures the picture's exposure itself; false: the colour is already exposed (exposure 1)
+    float meters_per_unit = 1.0f;    // game::CameraBlock::meters_per_unit
     float frame_ms = 16.7f;
     float near_z = 0.1f, far_z = 1000.0f, fov_y = 1.0f, aspect = 1.0f;
     float sharpness = 0.0f;          // 0..1, FSR's RCAS

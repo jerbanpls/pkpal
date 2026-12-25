@@ -528,6 +528,17 @@ bool is_mapped(uint64_t addr, uint64_t size) {
 // ---------------------------------------------------------------------------------------------------------------------
 // heap section
 
+// [memory] heap_section: auto (default) = a section unless the host is Linux (memory.h), 1 = always, 0 = never
+static bool section_wanted() {
+    const std::string mode = nxrt::config_get_str("memory", "heap_section", "auto");
+    return mode != "0" && (mode == "1" || !host_is_linux());
+}
+
+bool heap_section_planned() {
+    std::lock_guard lk(g_heap_mu);
+    return g_heap_size ? g_section != nullptr : section_wanted();
+}
+
 bool heap_create(uint64_t reserve_bytes) {
     if (!initialised() && !init()) return false;
     std::lock_guard lk(g_heap_mu);
@@ -544,10 +555,7 @@ bool heap_create(uint64_t reserve_bytes) {
                 static_cast<unsigned long long>(size), static_cast<unsigned long long>(kHeapMax));
         return false;
     }
-    // [memory] heap_section: auto (default) = a section unless the host is Linux (memory.h), 1 = always, 0 = never
-    const std::string mode = nxrt::config_get_str("memory", "heap_section", "auto");
-    const bool linux_kernel = host_is_linux();
-    if (mode == "0" || (mode != "1" && linux_kernel)) {
+    if (!section_wanted()) {
         void* p = VirtualAlloc(reinterpret_cast<void*>(kHeapBase), static_cast<SIZE_T>(size), MEM_RESERVE, PAGE_NOACCESS);
         if (reinterpret_cast<uint64_t>(p) != kHeapBase) {
             NXLOG_E(kTag, "heap_create: VirtualAlloc(MEM_RESERVE %llu MiB) at %llx failed, error %lu", static_cast<unsigned long long>(size >> 20),
@@ -560,7 +568,7 @@ bool heap_create(uint64_t reserve_bytes) {
         g_heap_cls.assign(static_cast<size_t>(size / kPage), 0);
         g_committed = 0;
         NXLOG_I(kTag, "heap: private memory of %llu MiB at %llx, no section (%s): no alias views, pools import at their own address",
-                static_cast<unsigned long long>(size >> 20), static_cast<unsigned long long>(kHeapBase), linux_kernel ? "Linux" : "[memory] heap_section = 0");
+                static_cast<unsigned long long>(size >> 20), static_cast<unsigned long long>(kHeapBase), host_is_linux() ? "Linux" : "[memory] heap_section = 0");
         giveback::start(kHeapBase, size);   // [memory] zero_giveback
         return true;
     }

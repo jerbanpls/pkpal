@@ -467,7 +467,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends g++ ninja-build pkg-config libvulkan-dev libx11-dev libxext-dev \
             libxrandr-dev libxi-dev libxcursor-dev libxfixes-dev libxss-dev libxtst-dev libwayland-dev libwayland-bin \
             libxkbcommon-dev libdrm-dev libudev-dev libasound2-dev libpulse-dev libgbm-dev libdbus-1-dev \
-            libgl1-mesa-dev libfribidi-dev libthai-dev fonts-dejavu-core glslang-tools
+            libgl1-mesa-dev libfribidi-dev libthai-dev fonts-dejavu-core glslang-tools nasm
 
       - name: CMake
         run: |
@@ -478,12 +478,15 @@ jobs:
       - name: sccache (the GitHub Actions cache)
         uses: mozilla-actions/sccache-action@v0.0.9
 
+      - name: libvpx (the movies)
+        run: bash game-build/scripts/build-libvpx.sh linux-x64 build/libvpx
+
       - name: Runtime (libpkp_rt.so)
         run: |
           cmake -S game-build -B build/rtdll -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
                 -DPython3_EXECUTABLE="$(command -v python3)" \
-                "-DNXRT_DEPS_DIR=$PWD/build/deps" \
+                "-DNXRT_DEPS_DIR=$PWD/build/deps" "-DNXRT_LIBVPX_ROOT=$PWD/build/libvpx" \
                 -DPKP_RT_DLL=ON -DPKP_RELEASE=ON -DNXRT_UPSCALER_FSR3=ON "-DPKP_VERSION=$VERSION"
           cmake --build build/rtdll --target pkp_rt
           file build/rtdll/libpkp_rt.so
@@ -698,11 +701,15 @@ jobs:
       - name: sccache (the GitHub Actions cache)
         uses: mozilla-actions/sccache-action@v0.0.9
 
+      - name: libvpx (the movies)
+        run: bash game-build/scripts/build-libvpx.sh macos-arm64 work/libvpx
+
       - name: Runtime dylib (libpkp_rt.dylib)
         run: |
           cmake -S game-build -B work/build/rtb -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
                 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
                 "-DNXRT_DEPS_DIR=$PWD/work/deps" "-DNXRT_MOLTENVK_DIR=$PWD/work/moltenvk" \
+                "-DNXRT_LIBVPX_ROOT=$PWD/work/libvpx" \
                 -DPKP_RT_DLL=ON -DNXRT_BUILD_GFX=ON -DNXRT_GAMES=pkp
           cmake --build work/build/rtb --target pkp_rt -j 4
 

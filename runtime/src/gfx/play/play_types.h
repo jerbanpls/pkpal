@@ -145,7 +145,7 @@ struct PadSettings {
     double stick_max = 0.92;       // left stick, 0.5..1: the fraction of the travel that counts as full deflection (1 = off). A pad whose stick tops out below 1 (a worn pad, a DualSense near 0.96) reaches full speed with this lowered. Default 0.92 as in the parent project
     double right_stick_max = 0.92; // right stick (looking), same rule
     bool invert_y = false;         // right stick up looks down (in play only: menus and the map keep the stick as it is). Stacks with the game's own option.
-    double look_sens = 1.0;        // 0.25..3: the right stick's deflection is multiplied by this in play (below 1 the turn speed tops out lower, above 1 it tops out sooner)
+    double look_sens = 1.0;        // 0.25..3: the right stick's deflection is multiplied by this in play (below 1 the turn speed tops out lower, above 1 higher than the game's own: GameHost::look_over)
     double trigger_threshold = 0.35;   // analog trigger travel (0..1) that counts as ZL / ZR pressed
     bool gyro = true;              // pass the gyro to the six-axis sensor
     double gyro_scale = 1.0;
@@ -211,6 +211,7 @@ struct DisplaySettings {
     int gpu_cache_mb = 0;          // maximum in MiB, 0 = automatic. Applied on next start.
     bool fewer_gpu_waits = true;   // no full barrier after passes that only wrote their attachments ([nvn] pass_barriers = tracked)
     bool shader_prewarm = true;    // build the pipelines recorded by earlier runs ahead of the draws ([nvn] prewarm); at the next start, [nvn] prewarm in the ini wins
+    bool shader_note = true;       // the "Preparing shaders" message, live; [nvn] compile_note in the ini or the environment wins
     // Uniform blocks from video memory: auto (discrete GPUs under 7 GiB or without resizable BAR), on or off; becomes [nvn] uniform_snapshot at the next start unless the ini or the environment set it
     std::string uniform_snapshot = "auto";
     // The far shadow cascade drawn every other frame while it and the camera stand still: auto (phones), on or off; becomes [gfx] shadow_half
@@ -384,12 +385,13 @@ const char* key_wheel_cycles();
 //              controller (all, or the one pad's player number, 1 = the first)
 //   [timing]   tap_ms hold_ms double_ms pulse_ms
 //   [display]  window_mode vsync fps_limit (number, 0 = unlimited, auto = refresh rate; fps_cap is read too) width height keep_aspect render_scale render_width render_height aspect fov_offset
-//              dynamic_resolution anisotropy lod_bias bloom chromatic_aberration fast_gpu_memory gpu_cache_mb fewer_gpu_waits shader_prewarm uniform_snapshot (auto on off) shadow_half (auto on off)
+//              dynamic_resolution anisotropy lod_bias bloom chromatic_aberration fast_gpu_memory gpu_cache_mb fewer_gpu_waits shader_prewarm shader_note uniform_snapshot (auto on off) shadow_half (auto on off)
 //              astc_quality (fast high uncompressed)
 //              monitor (auto or the display's number, 1 = the first)
 //   [hdr]      mode (off auto on) format (auto hdr10 scrgb) peak_nits (0 = auto, else 200..10000) paper_white_nits (0 = auto, else
 //              80..500) highlight_boost (0..2)
 //   [upscale]  mode (off fsr1 nis, and fsr3 dlss xess kept but not used; spatial = fsr1) sharpness (0..1) fsr_dll dlss_dll (paths, kept verbatim)
+//              frame_generation (off 2x 3x) frame_generation_model (auto lsfg4 lsfg3) frame_generation_flow (25..100) lossless_dll (path, kept verbatim)
 //   [latency]  mode (off auto on boost) log_timings (1/0)
 //   [picture]  contrast (0.5..1.5) saturation (0..2) black (-0.5..0.25) gamma (0.5..2) brightness (0.25..1), neutral 1 1 0 1 1; preset (neutral
 //              vivid) is read, not written

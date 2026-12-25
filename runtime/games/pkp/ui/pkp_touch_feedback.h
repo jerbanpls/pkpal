@@ -22,6 +22,10 @@ void remove();
 void press(const touch_map::Where& w, const screens::Top& screen, float u, float v, float aspect);   // u, v: where it landed
 void release();
 void dropped();
+// Main thread: one click of the device's vibrator for a press of the touch-only controls (input/pkp_touch_controls.cpp): strength 1 light, 2
+// firmer (Menu's long press). what names the control in the debug log line "touch: click <what>". Nothing when [pkp] touch_haptics is off or the
+// game's own rumble is playing (GameHost::haptic).
+void tap(int strength, const char* what);
 void frame(const screens::Top& top);
 // Main thread, the Drop guard's hold (ui/pkp_menu_touch.cpp): hold: a finger holds prompt w (Where::action names it), which is pressed
 // once it stayed hold_ns; an arc round the prompt's glyph (a circle of the shape's height round its button icon,

@@ -215,6 +215,8 @@
             -DPKP_RT_DLL=ON \
             -DPKP_RELEASE=ON \
             -DNXRT_UPSCALER_FSR3=ON \
+            -DNXRT_LIBVPX_INCLUDE="${pkgs.lib.getDev pkgs.libvpx}/include" \
+            -DNXRT_LIBVPX_LIB="${pkgs.lib.getLib pkgs.libvpx}/lib/libvpx.so" \
             -DPKP_VERSION="${version}"
 
           runHook postConfigure

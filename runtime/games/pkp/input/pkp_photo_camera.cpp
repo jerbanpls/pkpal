@@ -16,6 +16,7 @@
 // follow camera's mouse turn. A turn below the game's dead zone waits until it adds up to one past it (at most 0.25 * rate * frame time,
 // well under a degree), and a turn past kMaxStick waits for the next frame, so nothing the hand did is lost; a wait older than the grace
 // time is dropped (photo mode left and entered again).
+// The game's turn is linear in the stick value, so a look sensitivity above 1 (GameHost::look_over) is a factor on what it reads here.
 #include "input/pkp_play_internal.h"
 
 #include <algorithm>
@@ -97,7 +98,7 @@ int hook_photo_stick_x(::Ctx* c, uint64_t, void*) {
     const uint64_t follow = follow_of(s, cam);
     if (!follow) return 0;
     const float before = c->v[10].f[0];
-    c->v[10].f[0] = add_turn(before, &s.photo_yaw, rd<float>(follow + kCamYawRate), c->v[8].f[0], rd<uint8_t>(cam + kPhotoInvertX) != 0);
+    c->v[10].f[0] = add_turn(before * s.host->look_over(), &s.photo_yaw, rd<float>(follow + kCamYawRate), c->v[8].f[0], rd<uint8_t>(cam + kPhotoInvertX) != 0);
     if (c->v[10].f[0] != before) s.photo_moves.fetch_add(1, std::memory_order_relaxed);
     return 0;
 }
@@ -109,7 +110,7 @@ int hook_photo_stick_y(::Ctx* c, uint64_t, void*) {
     const uint64_t cam = c->x[19];
     const uint64_t follow = follow_of(s, cam);
     if (!follow) return 0;
-    c->v[0].f[0] = add_turn(c->v[0].f[0], &s.photo_pitch, rd<float>(follow + kCamPitchRate), c->v[8].f[0], rd<uint8_t>(cam + kPhotoInvertY) != 0);
+    c->v[0].f[0] = add_turn(c->v[0].f[0] * s.host->look_over(), &s.photo_pitch, rd<float>(follow + kCamPitchRate), c->v[8].f[0], rd<uint8_t>(cam + kPhotoInvertY) != 0);
     return 0;
 }
 

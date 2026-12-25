@@ -14,6 +14,7 @@ struct GfxHeapPlan {
     uint64_t extra_general = 0;       // bytes added to the general pool (flags 0x22)
     uint64_t extra_rt = 0;            // bytes added to the render-target pool (flags 0xa2)
     uint64_t general = 0, rt = 0;     // the resulting pool sizes
+    uint64_t rt_full = 0;             // the render-target pool that keeps the console's headroom; rt is this, held under 4 GiB
     uint64_t arena = 0;               // the resulting graphics arena size
 };
 
@@ -21,7 +22,8 @@ struct GfxHeapPlan {
 // in steps of 32x18) to the largest size whose pools stay under 4 GiB and whose pixels stay within 3840x2160's.
 GfxHeapPlan gfx_heap_plan(int w, int h);
 
-// Registers the two hooks (only when the plan grows a pool) and logs the plan. Call before the guest boots.
+// Registers the two hooks (only when the plan grows a pool) and logs the plan. Where the machine allows it the render-target pool gets its
+// full size (rt_full), else the plan's. Call before the guest boots, with the graphics back end installed.
 void gfx_heap_install(uint64_t base, const GfxHeapPlan& plan, HookSet& hooks);
 
 }  // namespace nxrt::games::pkp

@@ -49,16 +49,23 @@ struct Where {
     // A key guide prompt's input action (its record's row, layout::kAction*), 0 for any other hit. A prompt for layout::kActionDrop (a
     // destructive one) takes only its own rectangle: no finger margin, no grown thumb margin.
     uint16_t action = 0;
+    // The prompt's label asks for its button to be held (layout::kGuideHoldLabels): a finger kept on it holds the button. hold_to_sort: the
+    // bag's Hold to Sort, whose button does something else when tapped (X: Swap), so a tap on it never presses it.
+    bool hold = false, hold_to_sort = false;
 };
 
 // A list a vertical drag scrolls (list_at): the shown child list (select::shown_list, kind, its selector 0 the cursor), its row pitch
 // in canvas pixels, columns, visible rows, count; or `pulses` for a page with no cursor (the PC's environment details: d-pad up / down
-// moves it a line, kComfortPitch a line).
+// moves it a line, kComfortPitch a line). `pulses` is also an unmapped screen's drag (ui/pkp_menu_touch.cpp: kind Other, a row pitch of
+// a fixed distance of finger travel): then `cls` and `screen_ptr` name that screen (the scroll stops when another is on top) and
+// `no_fling` keeps the stepping to the finger's travel (no inertia).
 struct Scroll {
-    bool ok = false, pulses = false;
+    bool ok = false, pulses = false, no_fling = false;
     screens::Kind screen = screens::Kind::None;
     float pitch = 0;
     int cols = 1, rows = 0, count = 0;
+    uint32_t cls = 0;          // pulses on an unmapped screen: its UI class (0: not checked)
+    uint64_t screen_ptr = 0;   // pulses on an unmapped screen: its screen object (0: not checked)
 };
 
 // The shortest contact taken as a finger's tap where a phantom contact would act (a world tap's A, a tap through a grown margin):
