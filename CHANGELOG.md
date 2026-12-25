@@ -8,7 +8,7 @@ This update makes PKPal safer for your saves on Android, keeps your PC usable du
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more. That took about an hour on our phone, so keep it plugged in.
+**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more. From 1.0.0-pre2 that took about a minute on our phone, from 1.0.0-pre1 about an hour.
 
 ### Android
 - Fixed: You could replace or delete saves, or update PKPal, while the game was still open in the background. That could cost you progress. PKPal now asks you to close the game first.
