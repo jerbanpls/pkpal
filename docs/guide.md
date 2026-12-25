@@ -4,7 +4,7 @@ Everything about PKPal that is not on the [front page](../README.md): what it do
 common problems and where your files are.
 
 You need your own copy of the game and your own dump of it, with game update **3.0.0**: no game files are included. PKPal is made for Linux,
-Android, Windows and macOS. The Windows and macOS versions are built, but we have not tested them; reports are welcome.
+Android, Windows and macOS. We tried the Windows version on one laptop and have not run the macOS version yet; reports are welcome.
 
 ## Features
 
