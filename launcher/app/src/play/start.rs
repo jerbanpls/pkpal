@@ -91,8 +91,9 @@ impl Drop for Turn {
 }
 
 /// Starts the game for a player: refuses while one runs or Set up is not done (each with its own text), writes `[fs] save_dir` and the
-/// player's ids into pkp.ini, then starts it. Needs no internet. `on_end` is called on another thread after `Running::end`.
-pub fn start(request: &Request, on_end: Box<dyn FnOnce() + Send>) -> Result<Running> {
+/// player's ids into pkp.ini, then starts it. Needs no internet. Looking whether all is ready takes seconds on a small PC: `go_on` is
+/// asked after it, and its error ends the start. `on_end` is called on another thread after `Running::end`.
+pub fn start(request: &Request, go_on: &dyn Fn() -> Result<()>, on_end: Box<dyn FnOnce() + Send>) -> Result<Running> {
     let turn = Turn::take()?;
     match setup::stage(&request.game_dir, &request.cfg)? {
         Stage::Ready => {}
@@ -100,6 +101,7 @@ pub fn start(request: &Request, on_end: Box<dyn FnOnce() + Send>) -> Result<Runn
         Stage::Unfinished => return Err(Error::new("play.unfinished")),
         Stage::Update { .. } => return Err(Error::new("play.needs_update")),
     }
+    go_on()?;
     launch(request, &paths::game_exe(&request.game_dir), turn, on_end)
 }
 

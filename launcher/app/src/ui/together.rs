@@ -90,15 +90,15 @@ impl Default for TogetherPage {
 }
 
 impl TogetherPage {
+    /// Reads again what the page shows; the internet fields keep what was chosen and is not written yet.
     fn load(&mut self, cx: &mut Cx) {
         let dir = cx.game_dir.clone();
-        self.mode = None;
-        self.data = Some(Loader::start(cx.wake(), move || Data {
+        Loader::again(&mut self.data, cx.wake(), move || Data {
             link: linkplay::read(&dir),
             interact: settings::get(&dir, INTERACT),
             addresses: addresses::read(),
             server: cloud::read(&dir),
-        }));
+        });
     }
 
     fn take(&mut self, link: LinkPlay, server: Server) {
@@ -163,12 +163,17 @@ impl TogetherPage {
         }
     }
 
+    fn set_role(&mut self, cx: &mut Cx, role: Role) {
+        self.role = role;
+        self.address.clear();
+        self.password.clear();
+        self.write_internet(cx);
+    }
+
     fn over_the_internet(&mut self, ui: &mut egui::Ui, cx: &mut Cx) {
         let roles = [(Role::Host, t("together.host")), (Role::Visit, t("together.visit")), (Role::Relay, t("together.use_relay"))];
         if let Some(role) = widgets::options(ui, t("together.how"), &self.role, &roles) {
-            self.role = role;
-            self.address.clear();
-            self.write_internet(cx);
+            self.set_role(cx, role);
         }
         widgets::note(ui, t(match self.role {
             Role::Host => "together.host_note",
@@ -187,7 +192,9 @@ impl TogetherPage {
                 self.overlay.write(Tag::Password, Entry::new(t("together.password"), self.password.clone(), Keys::Text, 64));
             }
         }
-        widgets::note(ui, t("together.not_saved_until_typed"));
+        if self.role != Role::Host && self.address.is_empty() {
+            widgets::note(ui, t("together.not_saved_until_typed"));
+        }
     }
 
     fn address_rows(ui: &mut egui::Ui, cx: &mut Cx, found: &[Address], port: u16) {
@@ -297,14 +304,20 @@ impl TogetherPage {
                 }
             }
             (Tag::Password, Answer::Text(text)) => {
-                self.password = text;
-                self.write_internet(cx);
+                if cx.ok(linkplay::check_password(&text)).is_some() {
+                    self.password = text;
+                    self.write_internet(cx);
+                }
+            }
+            (Tag::RelayPassword, Answer::Text(text)) => {
+                if cx.ok(linkplay::check_password(&text)).is_some() {
+                    self.relay_password = text;
+                }
             }
             (Tag::RelayPort, Answer::Text(text)) => match Self::port(&text, RELAY_PORT) {
                 Some(port) => self.relay_port = port,
                 None => cx.fail(&crate::Error::new("net.bad_port").with("port", text)),
             },
-            (Tag::RelayPassword, Answer::Text(text)) => self.relay_password = text,
             (Tag::Cloud, Answer::Text(address)) => self.write_server(cx, Server { address, ..self.server.clone() }),
             (Tag::CloudPort, Answer::Text(text)) => match Self::port(&text, 8080) {
                 Some(port) => self.write_server(cx, Server { storage_port: Some(port), ..self.server.clone() }),
@@ -318,6 +331,7 @@ impl TogetherPage {
 
 impl Page for TogetherPage {
     fn opened(&mut self, cx: &mut Cx) {
+        (self.data, self.mode) = (None, None);
         self.load(cx);
     }
 
@@ -354,3 +368,7 @@ impl Page for TogetherPage {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "together_tests.rs"]
+mod tests;

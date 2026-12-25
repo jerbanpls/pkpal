@@ -220,6 +220,7 @@
     <string name="ui_storage_free">空き %1$s</string>
     <string name="ui_saves">セーブ</string>
     <string name="ui_saves_detail">PCとこのスマートフォンの間でセーブを移動</string>
+    <string name="ui_game_crashed">エラーのためゲームが停止しました。</string>
     <string name="ui_logs">ログ</string>
     <string name="ui_logs_detail">最新のログを表示、共有</string>
     <string name="ui_about">情報</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">任意: PCからシェーダーを持ってくる</string>
     <string name="ui_help_5">PCにインストールしたPKPalまたはRecompiaにはshader_cacheフォルダーがあります。スマートフォンの PKPal/shader_cache（/sdcard/PKPal/shader_cache）に、中のcorpusフォルダーを除いてコピーしてください。PKPalがそこで見つけて確認するので、スマートフォンでの長いシェーダー変換を省けます。</string>
     <string name="ui_storage_where">このスマートフォン</string>
+    <string name="ui_storage_running">先にゲームを終了してください。まだこれらのファイルを使用しています。</string>
     <string name="ui_storage_free_label">空き容量</string>
     <string name="ui_storage_dump">ゲームファイル</string>
     <string name="ui_storage_dump_in_place">%1$s から直接読み取り（PKPalは保存していません）</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">セーブをインポートしました。以前のセーブは %1$s にあります。</string>
     <string name="ui_saves_bad_zip">そのzipにはセーブフォルダーがありません。</string>
     <string name="ui_saves_bad_folder">そのフォルダーにはセーブがありません。セーブフォルダー、またはそれが入っているフォルダーを選んでください。</string>
+    <string name="ui_saves_several">そこには複数のプレイヤーのセーブデータがあります。一つのフォルダーを選んでください。</string>
     <string name="ui_logs_none">まだログがありません。ゲームやビルドを実行すると表示されます。</string>
     <string name="ui_logs_empty">このログは空です。</string>
     <string name="ui_logs_flight">協力プレイのフライト記録（バイナリ）です。コピーを保存して、不具合報告に添付してください。協力プレイの通信データが含まれるため、プレイヤー名が入っていることがあります。</string>
@@ -490,6 +493,7 @@
     <string name="ui_upd_err_signature">このアップデートは、ここにインストールされているPKPal（テストビルド、またはほかの人がビルドしたもの）とは別の鍵で署名されているため、Androidは上書きインストールできません。公式リリースに切り替えるには、セーブをエクスポートし（「セーブ」）、PKPalをアンインストールして、リリースページのAPKをインストールしてください。PKPalフォルダーのセーブとシェーダーは残ります。ゲームライブラリはもう一度ビルドされます。</string>
     <string name="ui_upd_err_not_newer">ダウンロードしたアプリ（%1$s）は、今のものより新しくありません。</string>
     <string name="ui_upd_err_aborted">インストールがキャンセルされました。インストールするには「再試行」を押してください。ダウンロードしたファイルは残っています。</string>
+    <string name="ui_upd_err_game">プレイした内容が失われないように、先にゲームを終了してください。そのあと「再試行」を押してください。</string>
     <string name="ui_upd_err_conflict">インストール済みのアプリと競合するため、Androidがアップデートを拒否しました。多くの場合、2つのアプリの署名鍵が異なることが原因です（%1$s）。</string>
     <string name="ui_upd_err_storage">アップデートをインストールするための空きストレージが足りません。空き容量を増やして、もう一度お試しください。</string>
     <string name="ui_upd_err_install">Androidがアップデートをインストールできませんでした（%1$s）。</string>

@@ -288,6 +288,7 @@
     <string name="ui_storage_free">%1$s free</string>
     <string name="ui_saves">Saves</string>
     <string name="ui_saves_detail">Move saves between a PC and this phone</string>
+    <string name="ui_game_crashed">The game stopped because of an error.</string>
     <string name="ui_logs">Logs</string>
     <string name="ui_logs_detail">View and share the latest log</string>
     <string name="ui_achievements_detail">What your save has reached</string>
@@ -495,6 +496,7 @@
     <string name="ui_help_5_title">Optional: bring the shaders from the PC</string>
     <string name="ui_help_5">A PKPal or Recompia install on a PC has a shader_cache folder. Copy it to PKPal/shader_cache on the phone (/sdcard/PKPal/shader_cache, without its corpus folder): PKPal finds it there and checks it, which saves the long shader translation on the phone.</string>
     <string name="ui_storage_where">This phone</string>
+    <string name="ui_storage_running">Close the game first. It is still using these files.</string>
     <string name="ui_storage_free_label">Free space</string>
     <string name="ui_storage_dump">Game files</string>
     <string name="ui_storage_dump_nup">%1$s, and the rest read from %2$s (keep that file)</string>
@@ -528,6 +530,7 @@
     <string name="ui_saves_imported">Save imported. The previous save is in %1$s.</string>
     <string name="ui_saves_bad_zip">That zip does not hold a save folder.</string>
     <string name="ui_saves_bad_folder">That folder does not hold a save. Pick the save folder, or the folder that holds it.</string>
+    <string name="ui_saves_several">That holds several players\' saves. Pick the folder of one.</string>
     <string name="ui_logs_none">No logs yet. They appear after the game or a build runs.</string>
     <string name="ui_logs_empty">This log is empty.</string>
     <string name="ui_logs_flight">A co-op flight recording (binary). Save a copy and attach it to the bug report. It holds co-op message bytes, so a player name can be in it.</string>
@@ -578,6 +581,7 @@
     <string name="ui_upd_err_signature">This update is signed with a different key than the PKPal installed here (a test build, or one built by someone else), so Android cannot install it over this one. To switch to the official release: export your saves (Saves), uninstall PKPal and install the APK from the release page. Your saves and shaders in the PKPal folder stay; the game library is built again.</string>
     <string name="ui_upd_err_not_newer">The downloaded app (%1$s) is not newer than this one.</string>
     <string name="ui_upd_err_aborted">The install was cancelled. Press Try again to install it: the download is kept.</string>
+    <string name="ui_upd_err_game">Close the game first, so nothing you played is lost. Then press Try again.</string>
     <string name="ui_upd_err_conflict">Android refused the update because it conflicts with the installed app, usually because the two are signed with different keys (%1$s).</string>
     <string name="ui_upd_err_storage">Not enough free storage to install the update. Free some space and try again.</string>
     <string name="ui_upd_err_install">Android could not install the update (%1$s).</string>

@@ -11,7 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-const PARTS: [&str; 3] = ["B00", "G00", "S00"];
+/// Every folder the game keeps in a player's save. Older saves have no `E00`.
+const PARTS: [&str; 4] = ["B00", "E00", "G00", "S00"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
@@ -73,13 +74,13 @@ fn is_save(dir: &Path) -> bool {
 }
 
 /// The save in what the player picked: the folder itself, its `save` folder, or the one account save below either (our zip, the
-/// phone's, another install). Several: the one of `key`, else the player must pick.
+/// phone's, another install), or right in it (the zip of one player's folder). Several: the one of `key`, else the player must pick.
 fn resolve(picked: &Path, key: &str) -> Result<PathBuf> {
     let bases = [picked.to_path_buf(), picked.join("save")];
     if let Some(direct) = bases.iter().find(|d| is_save(d)) {
         return Ok(direct.clone());
     }
-    let mut accounts: Vec<PathBuf> = [picked.join("account"), picked.join("save/account")]
+    let mut accounts: Vec<PathBuf> = [picked.to_path_buf(), picked.join("account"), picked.join("save/account")]
         .iter()
         .flat_map(|a| fs::read_dir(a).into_iter().flatten().flatten().map(|e| e.path()))
         // our own leftovers carry a dot

@@ -24,6 +24,25 @@ impl Group {
             std::thread::sleep(Duration::from_millis(20));
         }
         unsafe { libc::kill(group, libc::SIGKILL) };
+        let _ = child.wait();
+        self.wait_until_gone(group);
+    }
+
+    /// What `child` started, after it has ended alone: the system may end only the first of them.
+    pub fn stop_rest(&self, child: &Child) {
+        let group = -(child.id() as i32);
+        // SAFETY: a plain system call; the number stays the group's as long as one of it is left
+        unsafe { libc::kill(group, libc::SIGKILL) };
+        self.wait_until_gone(group);
+    }
+
+    /// Their memory is free only then.
+    fn wait_until_gone(&self, group: i32) {
+        let asked = Instant::now();
+        // SAFETY: signal 0 only asks whether one of the group is there
+        while asked.elapsed() < PATIENCE && unsafe { libc::kill(group, 0) } == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 
@@ -51,6 +70,12 @@ pub fn group_leader(command: &mut Command, priority: Priority) {
             Ok(())
         });
     }
+}
+
+/// The system ended it (signal 9), as Linux does when memory runs out; or somebody else did.
+pub fn killed(status: std::process::ExitStatus) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal() == Some(libc::SIGKILL)
 }
 
 static FLAG: AtomicPtr<AtomicBool> = AtomicPtr::new(std::ptr::null_mut());

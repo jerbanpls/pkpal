@@ -1011,7 +1011,8 @@ void oom_drop_idle(uint32_t now) {
 // submission keeps a pool buffer except texel buffer views, which destroy_chunk forgets. Checked every 64 presents, and a summary line every
 // 1200. Render thread, start of a submission (mirror_begin_submit), before anything of it is recorded.
 // [nvn] pool_copy: the same for shadows, after [nvn] pool_copy_idle presents and only once every GPU write into them has landed
-// (pcopy_busy). One log line per drop (both modes). Any mode: the out-of-memory sweep first (oom_drop_idle).
+// (pcopy_busy). One log line per pool and check with drops (both modes), not per drop: a game that walks through a ring of memory drops some
+// at every check. Any mode: the out-of-memory sweep first (oom_drop_idle).
 void lazy_drop_idle() {
     const uint32_t now = presents_now();
     ahb_merge_pending();
@@ -1031,27 +1032,37 @@ void lazy_drop_idle() {
             return c.buffer && !c.failed && now - c.used_at > (c.ahb ? std::max(idle, ahb_idle()) : idle) && c.used_serial <= done && c.used_serial < cur &&
                    !(c.is_shadow && pcopy_busy(c));
         };
-        const auto log_drop = [&](const PoolGpu* g, const PoolChunk& c, const char* what) {
-            NXLOG_I(kTag, "pool %p: %s %s at offset 0x%llx (%llu KiB) dropped, unused for %u presents", static_cast<const void*>(g->base),
-                    c.is_shadow ? "shadow" : "import", what, static_cast<unsigned long long>(c.off), static_cast<unsigned long long>(c.size >> 10),
-                    now - c.used_at);
-        };
         std::lock_guard<std::mutex> lk(g_live_mu);
         for (PoolGpu* g : g_live) {
             if (!g->lazy) continue;
+            uint32_t cells = 0, spans = 0, newest = UINT32_MAX, oldest = 0;
+            uint64_t bytes = 0, from = UINT64_MAX, to = 0;
+            const auto count = [&](const PoolChunk& c) {
+                bytes += c.size;
+                from = std::min<uint64_t>(from, c.off);
+                to = std::max<uint64_t>(to, c.off + c.size);
+                newest = std::min(newest, now - c.used_at);
+                oldest = std::max(oldest, now - c.used_at);
+            };
             for (size_t i = 0; i < g->ext.size(); ++i) {
                 PoolChunk& c = g->ext[i];
                 if (!idle_now(c)) continue;
-                log_drop(g, c, "cells");
+                ++cells;
+                count(c);
                 pool_drop_ext(g, i);
             }
             for (auto it = g->spans.begin(); it != g->spans.end();) {
                 if (!idle_now(*it)) { ++it; continue; }
-                log_drop(g, *it, "span");
+                ++spans;
+                count(*it);
                 pool_drop_span(g, *it);
                 if (g->copy) ++it;                 // the empty slot stays (pcopy_span reuses it)
                 else it = g->spans.erase(it);
             }
+            if (cells + spans)
+                NXLOG_I(kTag, "pool %p: %u %s cells and %u spans dropped (%llu KiB, offsets 0x%llx..0x%llx), unused for %u..%u presents", static_cast<const void*>(g->base),
+                        cells, g->copy ? "shadow" : "import", spans, static_cast<unsigned long long>(bytes >> 10), static_cast<unsigned long long>(from),
+                        static_cast<unsigned long long>(to), newest, oldest);
         }
     }
     if (now - last_log >= 1200) {

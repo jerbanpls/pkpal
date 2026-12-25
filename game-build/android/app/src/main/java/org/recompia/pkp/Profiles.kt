@@ -587,6 +587,8 @@ object Profiles {
 
     fun save(dir: File, store: Store): Store {
         keepDamaged(dir)
+        // a player whose record does not read now keeps its place, as on the PC: it is there again when the file is
+        val unread = (find(dir) as? Found.V2)?.order.orEmpty().filter { id -> store.get(id) == null && readRecord(dir, id) == null }
         val taken = takenIds(store.profiles)
         val existingById = HashMap<String, Record>()
         for (p in store.profiles) {
@@ -612,7 +614,7 @@ object Profiles {
             }
         }
 
-        val orderArr = JSONArray().apply { finalized.forEach { put(it.id) } }
+        val orderArr = JSONArray().apply { finalized.forEach { put(it.id) }; unread.forEach { put(it) } }
         val profilesArr = JSONArray().apply { finalized.forEach { put(profileToJson(it)) } }
         val index = JSONObject().apply {
             put("version", VERSION)

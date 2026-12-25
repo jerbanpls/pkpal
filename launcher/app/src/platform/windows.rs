@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 use windows::core::{Interface, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
@@ -16,8 +17,8 @@ use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Console::{AttachConsole, SetConsoleCtrlHandler, ATTACH_PARENT_PROCESS};
 use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation, QueryInformationJobObject,
+    SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS};
 
@@ -76,6 +77,9 @@ pub fn catch_interrupt(flag: &'static AtomicBool) {
     let _ = unsafe { SetConsoleCtrlHandler(Some(on_event), true) };
 }
 
+/// How long the programs of a job may take to be gone.
+const PATIENCE: Duration = Duration::from_secs(3);
+
 /// A job object: all a tool starts belongs to it, and Windows ends them when the last handle closes, also after a crash. None: Windows
 /// gave none, and only the tool itself is ended.
 pub struct Group(Option<HANDLE>);
@@ -100,11 +104,28 @@ impl Group {
     }
 
     pub fn stop(&self, child: &mut Child) {
-        if let Some(job) = self.0 {
-            let _ = unsafe { TerminateJobObject(job, 1) };
-        }
+        self.stop_rest(child);
         let _ = child.kill();
     }
+
+    /// Returns when all of the job have ended: their memory is free only then.
+    pub fn stop_rest(&self, _child: &Child) {
+        let Some(job) = self.0 else { return };
+        let _ = unsafe { TerminateJobObject(job, 1) };
+        let asked = Instant::now();
+        while asked.elapsed() < PATIENCE && running(job) > 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// How many programs of a job are left; 0 also when Windows does not say.
+fn running(job: HANDLE) -> u32 {
+    let mut counts = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+    let size = std::mem::size_of_val(&counts) as u32;
+    // SAFETY: size is that of the structure this question fills
+    let asked = unsafe { QueryInformationJobObject(Some(job), JobObjectBasicAccountingInformation, std::ptr::from_mut(&mut counts).cast(), size, None) };
+    asked.map_or(0, |()| counts.ActiveProcesses)
 }
 
 impl Drop for Group {
@@ -128,6 +149,11 @@ pub fn spawn(command: &mut Command, priority: Priority) -> std::io::Result<(Chil
         let _ = unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) };
     }
     Ok((child, group))
+}
+
+/// Windows ends no program when memory runs out: the program's own request fails.
+pub fn killed(_status: std::process::ExitStatus) -> bool {
+    false
 }
 
 pub const STEAM_PROCESSES: [&str; 1] = ["steam.exe"];

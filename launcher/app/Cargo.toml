@@ -1,6 +1,6 @@
 [package]
 name = "pkpal"
-version = "1.0.0-pre2"
+version = "1.0.0-pre3"
 description = "PKPal's launcher: set up, play, saves and playing together"
 edition = "2021"
 license = "GPL-3.0-or-later"

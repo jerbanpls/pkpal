@@ -2,6 +2,7 @@
 // Copyright (C) 2026 PKPal contributors
 //! The shader cache after Set up. Its folders, marker and archive format stay as they are: a valid cache is never thrown away.
 
+use super::guard::Guard;
 use super::{archive, checks, translate};
 use crate::jobs::Job;
 use crate::platform::{self, Priority};
@@ -67,18 +68,19 @@ pub fn add_missing(job: &Job, game_dir: &Path) -> Result<usize> {
         return Ok(0);
     }
     let input = game_dir.join("shader_cache").join("runtime_todo");
-    let mut text = header + "\n";
+    let mut found = Vec::new();
     for row in todo {
         let mut fields: Vec<String> = row.split('\t').map(String::from).collect();
         for field in fields.iter_mut().skip(11).take(2) {
             *field = runtime.join(&*field).to_string_lossy().replace('\\', "/");
         }
-        text = text + &fields.join("\t") + "\n";
+        found.push(fields.join("\t"));
     }
-    fsutil::write_atomic(&input.join("manifest.tsv"), text.as_bytes()).map_err(io)?;
+    let blocks = translate::Blocks { list: input.join("manifest.tsv"), header: &header, rows: found.iter().map(String::as_str).collect(), hash: 10 };
     let compact = archive::exists(game_dir);
-    let jobs = checks::jobs_for(cpus(), platform::this_pc::memory_total(), false).0;
-    let done = translate::chunk(job, game_dir, &input, jobs, Priority::Low, compact, |_| ());
+    let jobs = checks::jobs_for(cpus(), None, false).0;
+    let mut guard = Guard::new(job, game_dir, jobs);
+    let done = translate::chunk(job, game_dir, &mut guard, blocks, Priority::Low, compact, |_| ());
     let _ = std::fs::remove_dir_all(&input);
     done
 }
@@ -98,14 +100,23 @@ fn gather(missing: &Path, runtime: &Path) -> std::io::Result<()> {
         if !known.insert(translate::column(&row, 10).into()) {
             continue;
         }
-        for file in [translate::column(&row, 11), translate::column(&row, 12)] {
-            std::fs::rename(missing.join(file), runtime.join(file))?;
+        // both are moved also when the first is lost; the game dumps a block that is dropped here again
+        let code = moved(missing, runtime, translate::column(&row, 11))?;
+        if moved(missing, runtime, translate::column(&row, 12))? && code {
+            kept.push(row);
         }
-        kept.push(row);
     }
     let header = if old_header.is_empty() { header } else { old_header };
     fsutil::write_atomic(&list, (header + "\n" + &kept.join("\n") + "\n").as_bytes())?;
     std::fs::remove_dir_all(missing)
+}
+
+/// False: the file is in neither folder. One already in `to` was moved by a gathering that was cut off before it wrote its list.
+fn moved(from: &Path, to: &Path, file: &str) -> std::io::Result<bool> {
+    match std::fs::rename(from.join(file), to.join(file)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(to.join(file).is_file()),
+        done => done.map(|()| true),
+    }
 }
 
 /// What could be freed: a cache of loose files (packing it saves about 19 GB) and leftovers of an earlier Set up.
@@ -189,5 +200,20 @@ mod tests {
         assert!(!dir.join(MISSING).exists() && dir.join(RUNTIME).join("c.bin").is_file());
         std::fs::create_dir_all(dir.join("shader_cache/corpus")).unwrap();
         assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
+    fn gathering_goes_on_after_it_was_cut_off() {
+        let dir = fsutil::TestDir::new("gather-again");
+        let (missing, runtime) = (dir.join(MISSING), dir.join(RUNTIME));
+        let row = |n: u8| format!("0\t1\t2\t3\t4\t5\t6\t7\t8\t9\thash{n}\tc{n}\tk{n}");
+        fsutil::write_atomic(&missing.join("manifest.tsv"), format!("h\n{}\n{}\n{}\n", row(1), row(2), row(3)).as_bytes()).unwrap();
+        // 1 was moved and not listed yet, 2 is still there, 3 is lost
+        for file in [runtime.join("c1"), runtime.join("k1"), missing.join("c2"), missing.join("k2"), missing.join("c3")] {
+            fsutil::write_atomic(&file, b"x").unwrap();
+        }
+        gather(&missing, &runtime).unwrap();
+        assert_eq!(translate::read_tsv(&runtime.join("manifest.tsv")).unwrap().1, [row(1), row(2)]);
+        assert!(!missing.exists());
     }
 }

@@ -64,10 +64,13 @@ private fun flightFiles(): List<File> {
     return out
 }
 
+/** What the runtime writes next to its data when the game crashes, stops answering or cannot go on. */
+private val REPORTS = GameSession.ERROR_REPORTS + "_freeze.txt"
+
 /** Every log of the runtime and of the app's jobs, newest first, then the flight recordings. */
 private fun logFiles(ctx: android.content.Context): List<File> =
     listOf(Paths.logsDir, File(ctx.filesDir, "logs"), Paths.dataRoot)
-        .flatMap { d -> d.listFiles()?.filter { it.isFile && (it.name.endsWith(".log") || it.name.endsWith(".txt") && it.name.contains("crash")) }.orEmpty() }
+        .flatMap { d -> d.listFiles()?.filter { it.isFile && (it.name.endsWith(".log") || REPORTS.any(it.name::endsWith)) }.orEmpty() }
         .sortedByDescending { it.lastModified() }
         .take(12) + flightFiles()
 
@@ -90,7 +93,7 @@ fun LogsScreen(onBack: () -> Unit) {
     val file = chosen ?: files.firstOrNull()
     val text by produceState("", file) { value = file?.let { if (it.isFlight) "" else withContext(Dispatchers.IO) { tail(it) } } ?: "" }
     val copyTo: (File?, Uri?) -> Unit = { f, u ->
-        if (f != null && u != null) Thread { runCatching { ctx.contentResolver.openOutputStream(u)?.use { o -> f.inputStream().use { it.copyTo(o) } } } }.start()
+        if (f != null && u != null) Thread { runCatching { ctx.contentResolver.openOutputStream(u, "wt")?.use { o -> f.inputStream().use { it.copyTo(o) } } } }.start()
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? -> copyTo(file, uri) }
     val saveBinary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? -> copyTo(file, uri) }

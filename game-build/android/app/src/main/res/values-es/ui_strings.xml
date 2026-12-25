@@ -220,6 +220,7 @@
     <string name="ui_storage_free">%1$s libres</string>
     <string name="ui_saves">Partidas</string>
     <string name="ui_saves_detail">Mover partidas entre un PC y este teléfono</string>
+    <string name="ui_game_crashed">El juego se detuvo por un error.</string>
     <string name="ui_logs">Registros</string>
     <string name="ui_logs_detail">Ver y compartir el último registro</string>
     <string name="ui_about">Acerca de</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">Opcional: trae los shaders del PC</string>
     <string name="ui_help_5">Una instalación de PKPal o Recompia en un PC tiene una carpeta shader_cache. Cópiala en PKPal/shader_cache en el teléfono (/sdcard/PKPal/shader_cache, sin su carpeta corpus): PKPal la encuentra ahí y la comprueba, lo que ahorra la larga traducción de shaders en el teléfono.</string>
     <string name="ui_storage_where">Este teléfono</string>
+    <string name="ui_storage_running">Cierra primero el juego. Todavía usa estos archivos.</string>
     <string name="ui_storage_free_label">Espacio libre</string>
     <string name="ui_storage_dump">Archivos del juego</string>
     <string name="ui_storage_dump_in_place">Se leen donde están, en %1$s (no los guarda PKPal)</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">Partida importada. La partida anterior está en %1$s.</string>
     <string name="ui_saves_bad_zip">Ese zip no contiene una carpeta de partidas.</string>
     <string name="ui_saves_bad_folder">Esa carpeta no contiene una partida. Elige la carpeta de partidas o la carpeta que la contiene.</string>
+    <string name="ui_saves_several">Eso contiene partidas de varios jugadores. Elige la carpeta de una.</string>
     <string name="ui_logs_none">Aún no hay registros. Aparecen después de ejecutar el juego o una compilación.</string>
     <string name="ui_logs_empty">Este registro está vacío.</string>
     <string name="ui_logs_flight">Una grabación de vuelo del cooperativo (binaria). Guarda una copia y adjúntala al informe de error. Contiene bytes de mensajes del cooperativo, así que puede incluir el nombre de un jugador.</string>
@@ -490,6 +493,7 @@
     <string name="ui_upd_err_signature">Esta actualización está firmada con una clave distinta a la del PKPal instalado aquí (una compilación de prueba o hecha por otra persona), así que Android no puede instalarla encima de este. Para pasar a la versión oficial: exporta tus partidas (Partidas), desinstala PKPal e instala el APK desde la página de la versión. Tus partidas y shaders de la carpeta PKPal se conservan; la biblioteca del juego se compila de nuevo.</string>
     <string name="ui_upd_err_not_newer">La app descargada (%1$s) no es más reciente que esta.</string>
     <string name="ui_upd_err_aborted">Se canceló la instalación. Pulsa Reintentar para instalarla: la descarga se conserva.</string>
+    <string name="ui_upd_err_game">Cierra primero el juego para no perder nada de lo jugado. Luego pulsa Reintentar.</string>
     <string name="ui_upd_err_conflict">Android rechazó la actualización porque entra en conflicto con la app instalada, normalmente porque las dos están firmadas con claves distintas (%1$s).</string>
     <string name="ui_upd_err_storage">No hay suficiente almacenamiento libre para instalar la actualización. Libera espacio e inténtalo de nuevo.</string>
     <string name="ui_upd_err_install">Android no pudo instalar la actualización (%1$s).</string>

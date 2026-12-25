@@ -129,3 +129,43 @@ fn a_file_that_differs_from_its_record_is_refused() {
     assert!(!out.join("updates/7/exefs/main").exists() && !out.join("updates/7/exefs/main.part").exists());
     let _ = fs::remove_dir_all(&out);
 }
+
+#[test]
+fn a_replaced_game_that_could_not_all_be_removed_does_not_block_the_next() {
+    let dir = temp("swap");
+    let (new, out, old) = (dir.join("nup_dump.new"), dir.join("nup_dump"), dir.join("nup_dump.old"));
+    let fill = |folder: &Path, marker: &str| {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("rest"), "x").unwrap();
+        fs::write(folder.join(marker), "x").unwrap();
+    };
+    for left in [Target::DONE, Target::UNPACKING] {
+        fill(&old, left);
+        fill(&out, Target::DONE);
+        fill(&new, Target::DONE);
+        swap(&new, &out).map_err(crate::Error::from).unwrap();
+        assert!(out.join(Target::DONE).is_file() && !new.exists() && !old.exists(), "{left}");
+    }
+    // one that nobody marked is not ours
+    fill(&old, "mine.txt");
+    fill(&new, Target::DONE);
+    assert_eq!(swap(&new, &out).map_err(crate::Error::from).unwrap_err().key, "files.foreign");
+    assert!(old.join("mine.txt").is_file() && out.join(Target::DONE).is_file() && new.join(Target::DONE).is_file());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn what_cannot_be_removed_keeps_its_marker() {
+    use std::os::unix::fs::PermissionsExt;
+    let out = temp("clear");
+    let held = out.join("a");
+    fs::create_dir_all(&held).unwrap();
+    fs::write(held.join("b"), "x").unwrap();
+    fs::write(out.join(Target::DONE), "x").unwrap();
+    fs::set_permissions(&held, fs::Permissions::from_mode(0o555)).unwrap();
+    assert!(Target(out.clone()).remove().is_err());
+    assert!(out.join(Target::UNPACKING).is_file());
+    fs::set_permissions(&held, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(Target(out.clone()).remove().is_ok() && !out.exists());
+}

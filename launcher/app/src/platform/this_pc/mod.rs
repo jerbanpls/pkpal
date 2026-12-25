@@ -48,6 +48,15 @@ pub struct Adapter {
     pub public: Option<bool>,
 }
 
+/// Memory in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Memory {
+    /// What the system, or the group of programs this one is held in (a container), can use.
+    pub total: u64,
+    /// What programs can still take now, files the system only keeps in memory for speed among it.
+    pub free: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Processor {
     pub brand: Option<String>,
@@ -67,9 +76,8 @@ pub struct VulkanLoader {
 #[cfg(not(target_os = "macos"))]
 const NO_ENTRY_POINT: &str = "it has no vkGetInstanceProcAddr";
 
-/// Bytes of memory the system can use.
-pub fn memory_total() -> Option<u64> {
-    system::memory_total().filter(|&bytes| bytes > 0)
+pub fn memory() -> Option<Memory> {
+    system::memory().filter(|m| m.total > 0)
 }
 
 /// The first processor.
@@ -151,6 +159,11 @@ mod tests {
         assert_eq!(existing_folder(&dir.join("pkp-no-such-folder/a/b")), Some(dir.as_path()));
         assert_eq!(existing_folder(Path::new("pkp-no-such-folder/a")), None);
         assert!(free_space(&dir.join("pkp-no-such-folder/a")).is_some());
+    }
+
+    #[test]
+    fn this_pc_has_memory() {
+        assert!(memory().is_some_and(|m| 0 < m.free && m.free <= m.total));
     }
 
     #[test]

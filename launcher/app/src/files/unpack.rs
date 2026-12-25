@@ -68,27 +68,27 @@ pub fn import(job: &Job, game_dir: &Path, source: &Path) -> Result<PathBuf> {
     let done = run(package.as_mut(), &target, &mut progress, &cancel, builds.as_deref(), &this_pc::free_space);
     if let Err(e) = done {
         if target.join(Target::UNPACKING).is_file() {
-            let _ = fs::remove_dir_all(&target);
+            let _ = Target(target).remove();
         }
         return Err(e.into());
     }
     if whole {
-        swap(&target, &out).map_err(|e| Error::new("files.cannot_write").with("folder", out.display()).detail(e))?;
+        swap(&target, &out)?;
     }
     Ok(out)
 }
 
 /// The whole new folder takes the old one's place.
-fn swap(new: &Path, out: &Path) -> io::Result<()> {
-    let old = out.with_extension("old");
-    if old.join(Target::DONE).is_file() {
-        fs::remove_dir_all(&old)?;
-    }
-    fs::rename(out, &old)?;
-    fs::rename(new, out).inspect_err(|_| {
-        let _ = fs::rename(&old, out);
+fn swap(new: &Path, out: &Path) -> std::result::Result<(), Failure> {
+    let failed = |e: io::Error| Failure::Say(Error::new("files.cannot_write").with("folder", out.display()).detail(e));
+    let old = Target(out.with_extension("old"));
+    old.remove()?; // the rest of an earlier one
+    fs::rename(out, &old.0).map_err(failed)?;
+    fs::rename(new, out).map_err(|e| {
+        let _ = fs::rename(&old.0, out);
+        failed(e)
     })?;
-    let _ = fs::remove_dir_all(&old); // ours, and replaced
+    let _ = old.remove(); // what a virus scanner still holds open goes the next time
     Ok(())
 }
 
@@ -242,6 +242,15 @@ impl Target {
             // a link is removed, not what it leads to
             let is_dir = path.symlink_metadata().is_ok_and(|m| m.is_dir());
             if is_dir { fs::remove_dir_all(path) } else { fs::remove_file(path) }.map_err(cannot("clear", self.0.display()))?;
+        }
+        Ok(())
+    }
+
+    /// Removes the folder if the launcher unpacked it. The marker goes last: what stays behind after an error is still known as ours.
+    fn remove(&self) -> std::result::Result<(), Failure> {
+        if self.0.exists() {
+            self.claim()?;
+            fs::remove_dir_all(&self.0).map_err(cannot("clear", self.0.display()))?;
         }
         Ok(())
     }

@@ -24,6 +24,7 @@ import org.json.JSONObject
 import org.recompia.pkp.BuildConfig
 import org.recompia.pkp.Paths
 import org.recompia.pkp.R
+import org.recompia.pkp.ui.GameSession
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -71,6 +72,9 @@ object Updater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var loaded = false
+    /** Whether the UI is in front, and Android's install question that came while it was not (both on the main thread). */
+    private var inFront = false
+    private var question: Intent? = null
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun set(f: (State) -> State) { _state.value = f(_state.value) }
@@ -79,15 +83,19 @@ object Updater {
     fun auto(ctx: Context): Boolean = prefs(ctx).getBoolean("auto", false)
     fun setAuto(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("auto", on).apply(); if (on) onResume(ctx) }
 
-    /** Each time the UI comes to the front: the cached answer once, an automatic check when one is due, and the install that waited
-     *  for "Install unknown apps". */
+    /** Each time the UI comes to the front: the cached answer once, an automatic check when one is due, the install question that
+     *  waited for it, and the install that waited for "Install unknown apps". */
     fun onResume(ctx: Context) {
         val app = ctx.applicationContext
+        inFront = true
         load(app)
+        question?.let { question = null; confirm(app, it); return }
         val s = _state.value
         if (s.needsPermission && app.packageManager.canRequestPackageInstalls()) update(app)
         else if (auto(app) && !s.checking && !s.busy && System.currentTimeMillis() - s.checkedAt > INTERVAL_MS) check(app)
     }
+
+    fun onPause() { inFront = false }
 
     private fun load(ctx: Context) {
         if (loaded) return
@@ -134,7 +142,9 @@ object Updater {
         set { it.copy(needsPermission = false, error = null, phase = Phase.DOWNLOADING, done = 0, total = r.size) }
         job = scope.launch {
             try {
+                checkGameClosed(app)
                 val apk = fetchVerified(app, r)
+                checkGameClosed(app)   // it may have been started during the download, which is kept
                 set { it.copy(phase = Phase.VERIFYING) }
                 checkPackage(app, apk)
                 // asked only now, so the download runs while the player is in Android's settings; coming back runs update() again,
@@ -157,6 +167,11 @@ object Updater {
 
     /** A message for the player (the rest are network or disk errors, shown with their own text). */
     private class Problem(message: String) : Exception(message)
+
+    /** Android ends every process of the app it replaces, an open game with it: what was not saved would be lost. */
+    private fun checkGameClosed(ctx: Context) {
+        if (GameSession.gameRunning(ctx)) throw Problem(ctx.getString(R.string.ui_upd_err_game))
+    }
 
     /** The APK in `<cacheDir>/update`, its SHA-256 equal to the release's SHA256SUMS.txt line; a partial download is resumed. */
     private suspend fun fetchVerified(ctx: Context, r: Releases.Release): File {
@@ -235,9 +250,17 @@ object Updater {
         }
     }
 
+    /** Android's own confirmation (the first update, or before Android 12). It shows only over an app in front: with the player in
+     *  another app Android drops it without a word and the session waits for ever, so it is kept until they are back ([onResume]). */
+    internal fun confirm(ctx: Context, ask: Intent) {
+        if (!inFront) { question = ask; return }
+        runCatching { ctx.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.w(TAG, "the install question could not be shown", it) }
+    }
+
     /** The session's answer ([InstallReceiver]); success never arrives here for this app, Android stops it first. */
     internal fun installResult(ctx: Context, status: Int, message: String?) {
         prefs(ctx).edit().remove("updating_to").apply()
+        question = null
         val err = when (status) {
             PackageInstaller.STATUS_SUCCESS -> null
             PackageInstaller.STATUS_FAILURE_ABORTED -> ctx.getString(R.string.ui_upd_err_aborted)

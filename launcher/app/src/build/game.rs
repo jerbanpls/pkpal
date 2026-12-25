@@ -4,12 +4,14 @@
 //! starts it, shows how far it is, and asks it what is left.
 
 use super::run::Run;
-use super::tools;
+use super::{guard, tools};
 use crate::jobs::Job;
-use crate::platform::Priority;
+use crate::platform::{Priority, Tool};
 use crate::{paths, Error, Result};
+use std::io::Read;
 use std::ops::Range;
 use std::path::Path;
+use std::process::Stdio;
 
 /// What the script says about the finished build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,14 +28,19 @@ pub fn state(game_dir: &Path) -> Result<Built> {
     if !done {
         return Ok(Built::Never);
     }
+    let failed = |detail: String| Error::new("build.tool_failed").with("tool", "pkp_build.py").detail(detail);
     let mut command = tools::script(&tools::build_script());
-    command.arg("--check").arg("--game").arg(game_dir);
-    let out = command.output().map_err(|e| Error::new("build.tool_failed").with("tool", "pkp_build.py").detail(e))?;
-    match out.status.code() {
+    command.arg("--check").arg("--game").arg(game_dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut tool = Tool::spawn(&mut command, Priority::Normal).map_err(|e| failed(e.to_string()))?;
+    let mut said = Vec::new();
+    if let Some(mut errors) = tool.child().stderr.take() {
+        errors.read_to_end(&mut said).map_err(|e| failed(e.to_string()))?;
+    }
+    match tool.child().wait().map_err(|e| failed(e.to_string()))?.code() {
         Some(0) => Ok(Built::Current),
         Some(4) => Ok(Built::Relink),
         Some(3) => Ok(Built::Outdated),
-        _ => Err(Error::new("build.tool_failed").with("tool", "pkp_build.py").detail(String::from_utf8_lossy(&out.stderr).trim())),
+        _ => Err(failed(String::from_utf8_lossy(&said).trim().into())),
     }
 }
 
@@ -68,10 +75,18 @@ pub fn build(job: &Job, game_dir: &Path, exefs: &Path, jobs: usize, gentle: bool
     let width = share.end - share.start;
     let mut at = String::new();
     let mut error = String::new();
+    let mut short = None;
+    let mut step_text = None; // the step's own, while the script waits for memory
     let ended = run.tool(command, |line| {
         let Some((phase, done, total, text)) = progress_of(line) else {
-            if let Some(said) = line.strip_prefix("@error ") {
-                error = said.into();
+            match line.split_once(' ').unwrap_or((line, "")) {
+                ("@error", said) => error = said.into(),
+                ("@paused", _) => step_text = Some(job.reword(crate::i18n::t("build.paused_memory").into())),
+                ("@resumed", _) => {
+                    step_text.take().map(|text| job.reword(text));
+                }
+                ("@short", what) => short = Some(what.to_string()),
+                _ => {}
             }
             return true;
         };
@@ -86,7 +101,12 @@ pub fn build(job: &Job, game_dir: &Path, exefs: &Path, jobs: usize, gentle: bool
     if ended.success {
         return Ok(());
     }
-    Err(Error::new("build.game_failed").detail(format!("{error} ({})", ended.last)))
+    let error = format!("{error} ({})", ended.last);
+    Err(match short.as_deref() {
+        Some("drive") => Error::new("build.drive_full").detail(error),
+        Some(_) => guard::no_memory().detail(error),
+        None => Error::new("build.game_failed").detail(error),
+    })
 }
 
 #[cfg(test)]

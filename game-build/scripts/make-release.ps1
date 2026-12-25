@@ -69,7 +69,7 @@ Put "$root\game-build\res\pkp.manifest" 'tools\build\sdk\pkp.manifest'
 Put "$root\game-build\res\pkp.rc" 'tools\build\sdk\pkp.rc'
 Put "$root\runtime\assets\fonts\DejaVuSans.ttf" 'fonts\DejaVuSans.ttf'
 Mirror "$root\work\assets\kenney_input_prompts\Keyboard & Mouse\Default" 'assets\kbm_icons'   # tools/kbm_icons.py
-foreach ($f in 'pkp_build.py', 'dump_hashes.json', 'fetch_dlss.py') { Put "$root\game-build\release_b\$f" "tools\build\$f" }
+foreach ($f in 'pkp_build.py', 'pkp_guard.py', 'dump_hashes.json', 'fetch_dlss.py') { Put "$root\game-build\release_b\$f" "tools\build\$f" }
 # the optimized build (pkp_build.py --optimize); the launcher offers it only with pgo\tools (llvm-profdata, the profile runtime; gamebuild.rs can_optimize)
 foreach ($f in 'pkp_pgo.py', 'profile_writer.cpp', 'session.nxs') { Put "$root\game-build\release_b\pgo\$f" "tools\build\pgo\$f" }
 if ($PgoTools) {

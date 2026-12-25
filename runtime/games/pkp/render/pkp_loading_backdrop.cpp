@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What covers the picture while the game loads ends at or near the old 16:9 edges (#534): the loading screen layout's full-width quads
 // (two black ones over the strip's scenery, and the strip's sky and ground under it) and the black quad the game fades the picture
-// with before and after it. On a wider or taller canvas the scene showed beside them. The game sizes the layout to the canvas: on one
+// with before and after it. So does the coloured ground of a new game's first screens (language, caution), with the opening scene
+// already behind it. On a wider or taller canvas the scene showed beside them. The game sizes the layout to the canvas: on one
 // wider than 1920 and taller than 16:9 (a phone's screen-sized targets) every pane is the authored one times the canvas width / 1920, so
 // the authored sizes and positions are matched at that scale.
 #include "render/pkp_loading_backdrop.h"
@@ -36,19 +37,22 @@ bool named(uint64_t pane, std::string_view name) {
     return text && std::string_view(reinterpret_cast<const char*>(text), name.size()) == name;
 }
 
-// The layout's full-width panes, all children of Null_ani_all and centred on the canvas. The two black ones lie over the strip's
+// The loading layout's full-width panes, all children of Null_ani_all and centred on the canvas. The two black ones lie over the strip's
 // scenery and end at the canvas's top and bottom edge. The strip's sky and ground lie under the scenery and carry names other layouts
-// use too, so they count only under the pane the black ones were last drawn under.
+// use too, so they count only under the pane the black ones were last drawn under. The first screens' ground is the whole canvas, under inout.
+constexpr std::string_view kLoadingGroup = "Null_ani_all", kFirstScreensGroup = "inout";
 struct Backdrop {
+    std::string_view group;
     std::string_view name;
     float half_height, world_y;
     float outward;   // +1: the top edge is the canvas's, -1: the bottom edge, 0: the strip's own
 };
 constexpr Backdrop kBackdrops[] = {
-    {"0000_prt_square_w_0001", 120.f, 420.f, 1.f},
-    {"0000_prt_square_w_0000", 230.f, -310.f, -1.f},
-    {"0000_prt_square_w", 540.f, 0.f, 0.f},
-    {"0000_prt_dummy_0", 180.f, -220.f, 0.f},
+    {kLoadingGroup, "0000_prt_square_w_0001", 120.f, 420.f, 1.f},
+    {kLoadingGroup, "0000_prt_square_w_0000", 230.f, -310.f, -1.f},
+    {kLoadingGroup, "0000_prt_square_w", 540.f, 0.f, 0.f},
+    {kLoadingGroup, "0000_prt_dummy_0", 180.f, -220.f, 0.f},
+    {kFirstScreensGroup, "0000_prt_square_w", 540.f, 0.f, 0.f},
 };
 std::atomic<uint64_t> g_group{0};
 
@@ -92,17 +96,17 @@ int extend_backdrop(::Ctx* c, uint64_t addr, void*) {
         return 0;
     }
     const Backdrop* quad = nullptr;
+    uint64_t group = 0;
     for (const Backdrop& b : kBackdrops)
-        if (same(half_height, b.half_height, scale) && named(pane, b.name)) quad = &b;
+        if (same(half_height, b.half_height, scale) && named(pane, b.name) && named(group = rd<uint64_t>(pane + layout::kPaneParent), b.group))
+            quad = &b;
     if (!quad) return 0;
-    const uint64_t group = rd<uint64_t>(pane + layout::kPaneParent);
-    if (!named(group, "Null_ani_all")) return 0;
 
     const float* matrix = centred_world(pane);
     if (!matrix || !(std::fabs(matrix[kWorldY] - quad->world_y * scale) <= 0.5f * scale)) return 0;
-    const bool black = quad->outward != 0.f;
+    const bool black = quad->outward != 0.f, whole = quad->group == kFirstScreensGroup;
     if (black) g_group.store(group, std::memory_order_relaxed);
-    else if (group != g_group.load(std::memory_order_relaxed)) return 0;
+    else if (!whole && group != g_group.load(std::memory_order_relaxed)) return 0;
 
     const float canvas_half_height = play_ui_canvas_height() * 0.5f;
     if (black && canvas_half_height > kAuthoredHalfHeight * scale) {   // taller canvas: move only the outer edge
@@ -111,6 +115,7 @@ int extend_backdrop(::Ctx* c, uint64_t addr, void*) {
         half_height += extra_half;
         local_y += quad->outward * extra_half;
     }
+    if (whole) half_height = std::max(half_height, canvas_half_height);
     // Wider canvas: the quad is centred on it (world x 0 above, local x 0), so both side edges move out and the centre stays.
     const float canvas_half_width = play_ui_canvas_width() * 0.5f;
     if (canvas_half_width > kAuthoredHalfWidth * scale && local_x == 0.f) half_width = canvas_half_width;

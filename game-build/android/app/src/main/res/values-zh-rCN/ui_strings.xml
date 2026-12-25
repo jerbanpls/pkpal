@@ -220,6 +220,7 @@
     <string name="ui_storage_free">%1$s 可用</string>
     <string name="ui_saves">存档</string>
     <string name="ui_saves_detail">在电脑和这台手机之间移动存档</string>
+    <string name="ui_game_crashed">游戏因错误而停止。</string>
     <string name="ui_logs">日志</string>
     <string name="ui_logs_detail">查看并分享最新日志</string>
     <string name="ui_about">关于</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">可选：从电脑带来着色器</string>
     <string name="ui_help_5">电脑上的 PKPal 或 Recompia 安装中有一个 shader_cache 文件夹。将其复制到手机上的 PKPal/shader_cache（/sdcard/PKPal/shader_cache，不包含其中的 corpus 文件夹）：PKPal 会在那里找到并检查它，从而省去在手机上漫长的着色器转换。</string>
     <string name="ui_storage_where">这台手机</string>
+    <string name="ui_storage_running">请先关闭游戏。游戏仍在使用这些文件。</string>
     <string name="ui_storage_free_label">可用空间</string>
     <string name="ui_storage_dump">游戏文件</string>
     <string name="ui_storage_dump_in_place">从 %1$s 原位置读取（不由 PKPal 存储）</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">存档已导入。之前的存档位于 %1$s。</string>
     <string name="ui_saves_bad_zip">该 zip 中没有存档文件夹。</string>
     <string name="ui_saves_bad_folder">该文件夹中没有存档。请选择存档文件夹，或包含它的文件夹。</string>
+    <string name="ui_saves_several">那里有多位玩家的存档，请选择其中一个文件夹。</string>
     <string name="ui_logs_none">暂无日志。游戏或构建运行后会出现日志。</string>
     <string name="ui_logs_empty">此日志为空。</string>
     <string name="ui_logs_flight">一份合作飞行记录（二进制）。请保存副本并附在错误报告中。它包含合作消息字节，因此其中可能有玩家名字。</string>
@@ -491,6 +494,7 @@
     <string name="ui_upd_err_signature">此更新的签名密钥与此处安装的 PKPal 不同（测试版，或由他人构建的版本），因此 Android 无法在其上安装。如要切换到官方发布版：导出你的存档（存档），卸载 PKPal，并从发布页面安装 APK。你在 PKPal 文件夹中的存档和着色器会保留；游戏库会重新构建。</string>
     <string name="ui_upd_err_not_newer">已下载的应用（%1$s）并不比此应用新。</string>
     <string name="ui_upd_err_aborted">安装已取消。按“重试”即可安装：下载内容会保留。</string>
+    <string name="ui_upd_err_game">请先关闭游戏，以免丢失游玩进度。然后按“重试”。</string>
     <string name="ui_upd_err_conflict">Android 拒绝了此更新，因为它与已安装的应用冲突，通常是因为两者签名密钥不同（%1$s）。</string>
     <string name="ui_upd_err_storage">可用存储空间不足，无法安装更新。请释放一些空间后重试。</string>
     <string name="ui_upd_err_install">Android 无法安装更新（%1$s）。</string>

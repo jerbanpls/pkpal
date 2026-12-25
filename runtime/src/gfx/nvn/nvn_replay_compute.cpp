@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Compute in the replay: compute shadows and held compute results ("compute out"), async-compute skipping, dispatches.
 #include "nvn_replay_internal.h"
+#include <utility>
 #include <cstdio>
 #include "nxrt/game_render.h"
 #include "nxrt/game.h"
@@ -326,15 +327,17 @@ static void shadows_after_dispatch() {
     if (any) gstamp("shadow out");
     g_shadow_uses.clear();
     g_shadowing = false;
-    static uint64_t last_sweep = 0;
+    static uint64_t last_sweep = 0, logged = 0;
     if (F->serial - last_sweep > 600) {
         last_sweep = F->serial;
-        NXLOG_I("nvn.replay", "compute shadows: %llu bound (%llu from the pool copy, %llu with no copy), in from the copy %llu MiB, in from the pool %llu MiB, out %llu MiB; "
-                "direct to the pool copy %llu (%llu after filling pages, in %llu MiB, out %llu MiB in %llu flushes, %llu writes merged)",
-                (unsigned long long)g_sh_uses, (unsigned long long)g_sh_from_mirror, (unsigned long long)g_sh_no_span, (unsigned long long)(g_sh_bytes_mirror >> 20),
-                (unsigned long long)(g_sh_bytes_pool >> 20), (unsigned long long)(g_sh_bytes_out >> 20), (unsigned long long)g_sh_direct,
-                (unsigned long long)g_sh_direct_filled, (unsigned long long)(g_sh_bytes_fill >> 20), (unsigned long long)(out_bytes_total() >> 20),
-                (unsigned long long)g_sh_flushes, (unsigned long long)g_sh_merged);
+        const uint64_t so_far = g_sh_uses + g_sh_direct;   // the line's numbers only grow with these
+        if (so_far != std::exchange(logged, so_far))
+            NXLOG_I("nvn.replay", "compute shadows: %llu bound (%llu from the pool copy, %llu with no copy), in from the copy %llu MiB, in from the pool %llu MiB, out %llu MiB; "
+                    "direct to the pool copy %llu (%llu after filling pages, in %llu MiB, out %llu MiB in %llu flushes, %llu writes merged)",
+                    (unsigned long long)g_sh_uses, (unsigned long long)g_sh_from_mirror, (unsigned long long)g_sh_no_span, (unsigned long long)(g_sh_bytes_mirror >> 20),
+                    (unsigned long long)(g_sh_bytes_pool >> 20), (unsigned long long)(g_sh_bytes_out >> 20), (unsigned long long)g_sh_direct,
+                    (unsigned long long)g_sh_direct_filled, (unsigned long long)(g_sh_bytes_fill >> 20), (unsigned long long)(out_bytes_total() >> 20),
+                    (unsigned long long)g_sh_flushes, (unsigned long long)g_sh_merged);
         for (auto it = g_shadows.begin(); it != g_shadows.end();) {
             if (F->serial - it->second.last > 600) {
                 gfx::Buffer old = it->second.buf;

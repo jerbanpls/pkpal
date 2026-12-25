@@ -40,6 +40,14 @@ pub fn address(text: &str, port: u16) -> Option<String> {
     (ip.octets()[0] != 0 && ip.octets()[0] < 224).then(|| format!("{ip}:{port}"))
 }
 
+/// A relay's password must be one that every player can enter: the relay on this PC asks for the same.
+pub fn check_password(text: &str) -> Result<()> {
+    if text.len() > 255 || text.contains(['\n', '\r', ';', '#']) {
+        return Err(Error::new("net.bad_password"));
+    }
+    Ok(())
+}
+
 /// What an older version's internet keys mean now.
 fn older(mode: &str, relay: &str) -> Option<String> {
     if !relay.is_empty() {
@@ -88,9 +96,7 @@ fn edits(get: &dyn Fn(&'static str) -> Option<String>, choice: &LinkPlay) -> Res
             } else {
                 address(relay, RELAY_PORT).ok_or_else(|| super::bad_address(relay))?
             };
-            if password.len() > 255 || password.contains(['\n', '\r', ';', '#']) {
-                return Err(Error::new("net.bad_password"));
-            }
+            check_password(password)?;
             let password = Some(password.clone()).filter(|p| !p.is_empty());
             vec![("protocol", Some("linkplay".into())), ("server", Some(server)), ("password", password), ("mode", Some("auto".into()))]
         }

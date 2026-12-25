@@ -135,7 +135,7 @@ fn play_here(install: &Install, cfg: &Config) -> Result<i32> {
     let game_dir = game_dir(install, cfg)?;
     println!("{}", i18n::t("play.starting"));
     let request = play::start::Request { game_dir: game_dir.clone(), cfg: cfg.clone(), profile: install.profile.clone() };
-    let exit = play::start::start(&request, Box::new(|| ()))?.wait();
+    let exit = play::start::start(&request, &|| Ok(()), Box::new(|| ()))?.wait();
     println!("{}", exit.text());
     console::run("play.after", |job| play::start::after(job, &game_dir, &exit));
     Ok(exit.code.unwrap_or(1))

@@ -281,7 +281,7 @@ pub struct Moved {
 /// without being written to the game folder first. `progress(done, total)`. Stops between shaders when `cancel` is set (what is moved
 /// stays moved). A file that is not valid SPIR-V (empty, not whole words) stays loose. Ok((moved, finished)).
 pub fn compact(game_dir: &Path, src: Option<&Path>, only: Option<&[String]>, cancel: &AtomicBool, progress: impl FnMut(u64, u64)) -> Result<(Moved, bool), String> {
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 16);
+    let threads = super::guard::jobs_on(super::shaders::cpus()).clamp(1, 16); // the PC stays usable beside it
     compact_with(game_dir, src, only, cancel, threads, progress)
 }
 

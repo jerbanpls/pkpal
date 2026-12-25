@@ -2,6 +2,48 @@
 
 Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/recompia-changelog.md](https://github.com/jerbanpls/pkpal/blob/main/docs/recompia-changelog.md).
 
+## PKPal 1.0.0-pre3
+
+This update makes PKPal safer for your saves on Android, keeps your PC usable during Set up, and fixes the launcher on small Windows screens.
+
+**You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
+
+**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more. That took about an hour on our phone, so keep it plugged in.
+
+### Android
+- Fixed: You could replace or delete saves, or update PKPal, while the game was still open in the background. That could cost you progress. PKPal now asks you to close the game first.
+- Fixed: A save from another player on a PC did not show up in the game after you imported it.
+- Fixed: The touch buttons disappeared when some gaming mice or keyboards were connected.
+- Fixed: An update could stay on "Installing update" forever if you switched to another app.
+- Improved: The game uses less battery while it waits in the background.
+
+### Windows
+- Fixed: PKPal froze for a few seconds after you pressed **Play**.
+- Fixed: A black window flashed up when PKPal opened or the game started.
+
+### Windows, Linux and Mac
+- Improved: Set up leaves room for your other programs. If memory runs short, it waits and goes on by itself.
+- Fixed: On small screens, parts of the PKPal window and the game window were out of view.
+- Fixed: The picture stayed blurry after you changed the quality from Steam Deck, Legion Go S or Laptop to a higher one.
+- Fixed: Friends could be turned away with "wrong password" when you hosted a game.
+
+### All systems
+- Fixed: Importing a save left out a small part of it.
+- Fixed: PKPal now tells you when the game stopped because of an error.
+
+### Known issues
+- On Linux, Mac and Android, the game's movies are not shown yet.
+- When the game runs slowly, it can miss a very quick button tap. Hold the button a little longer.
+- Phones with 8 GB of memory run the game slowly, most of all in busy towns.
+- On slower PCs and phones, the first picture can take up to a minute after you press **Play**.
+- On Windows, the first click on **Play** after a game may do nothing. Move the mouse a little and click again.
+- On a touch screen, **Hold to Sort** in the bag does not react.
+- On Android, the phone's keyboard can cover the crafting search box.
+- On Android, a button can jump if you move it with two fingers in **Edit layout**. Use one finger.
+- The small map in the pause menu can stay white if you open the menu right after loading. Wait a few seconds first.
+
+Found something else? Tell us on [GitHub](https://github.com/jerbanpls/pkpal/issues) and add the file from **Save logs for a bug report**.
+
 ## PKPal 1.0.0-pre2
 
 This update fixes the problems found in the first test build. **If you play on Windows, you need this version.**

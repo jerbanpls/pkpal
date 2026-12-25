@@ -40,6 +40,9 @@ pub use system::system_language;
 /// `attach_console()`: a command line mode prints in the terminal it was started from. Only Windows needs it.
 pub use system::attach_console;
 
+/// `killed(status: ExitStatus) -> bool`: the system ended this program, as it does when memory runs out.
+pub use system::killed;
+
 /// The game runs, started by this launcher or not.
 pub fn game_running() -> bool {
     this_pc::program_running(GAME_EXE)
@@ -106,7 +109,17 @@ impl Tool {
         &mut self.child
     }
 
-    /// Ends it and all it started; harmless when it is done.
+    /// The system ended the tool itself: what it started ends too, for it could go on and hold the tool's pipes and memory. True: that
+    /// was the case. For a tool that has not been waited for.
+    pub fn stop_orphans(&mut self) -> bool {
+        let killed = matches!(self.child.try_wait(), Ok(Some(status)) if killed(status));
+        if killed {
+            self.group.stop_rest(&self.child);
+        }
+        killed
+    }
+
+    /// Ends it and all it started, and returns when they are gone; harmless when it is done.
     pub fn stop(&mut self) {
         if matches!(self.child.try_wait(), Ok(None)) {
             self.group.stop(&mut self.child);

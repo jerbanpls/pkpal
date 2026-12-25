@@ -72,6 +72,20 @@ const PRESETS: [Preset; 7] = [
     ("desktop", "settings.desktop", ["-0.5", "16", "very_high", "smaa_high"], Some(["auto", "60"])),
 ];
 
+fn sets_frame(preset: &str) -> bool {
+    PRESETS.iter().any(|p| p.0 == preset && p.3.is_some())
+}
+
+/// What picking a preset writes. A device preset takes its render scale and frame limit with it when another one follows, or "High"
+/// would stay as coarse as "Laptop".
+fn preset_lines(before: &str, (id, _, [lod, filtering, shadows, smoothing], frame): &Preset) -> Vec<(Key, Option<&'static str>)> {
+    let mut lines = vec![(PRESET, Some(*id)), (LOD, Some(*lod)), (ANISOTROPY, Some(*filtering)), (SHADOWS, Some(*shadows)), (SMOOTHING, Some(*smoothing))];
+    if let Some([scale, fps]) = frame.or(sets_frame(before).then_some(["auto", LIMITS.2])) {
+        lines.extend([(SCALE, Some(scale)), (FPS, Some(fps))]);
+    }
+    lines
+}
+
 /// A setting with its choices: name, key, what the game does when the file says nothing, and the values with their names. A name that
 /// begins with "settings." is a text of ours.
 struct Choice(&'static str, Key, &'static str, &'static [(&'static str, &'static str)]);
@@ -190,15 +204,11 @@ impl SettingsPage {
             .collect();
         let all: Vec<(String, &str)> = names.iter().map(|(a, b)| (a.to_string(), *b)).collect();
         if let Some(chosen) = widgets::options(ui, t("settings.quality"), &preset, &all) {
-            if let Some((id, _, [lod, filtering, shadows, smoothing], frame)) = PRESETS.iter().find(|p| p.0 == chosen) {
-                let mut lines = vec![(PRESET, Some(*id)), (LOD, Some(*lod)), (ANISOTROPY, Some(*filtering)), (SHADOWS, Some(*shadows)), (SMOOTHING, Some(*smoothing))];
-                if let Some([scale, fps]) = frame {
-                    lines.extend([(SCALE, Some(*scale)), (FPS, Some(*fps))]);
-                }
-                self.write(cx, &lines);
+            if let Some(to) = PRESETS.iter().find(|p| p.0 == chosen) {
+                self.write(cx, &preset_lines(&preset, to));
             }
         }
-        if self.choice(ui, cx, v, &LIMITS).is_some() && PRESETS.iter().any(|p| p.0 == preset && p.3.is_some()) {
+        if self.choice(ui, cx, v, &LIMITS).is_some() && sets_frame(&preset) {
             self.write(cx, &[(PRESET, Some("custom"))]); // a device preset sets the limit: changed by hand, it is no longer that preset
         }
         let mut vsync = matches!(get(VSYNC, "0").as_str(), "1" | "true");

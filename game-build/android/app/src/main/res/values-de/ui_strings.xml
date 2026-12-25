@@ -220,6 +220,7 @@
     <string name="ui_storage_free">%1$s frei</string>
     <string name="ui_saves">Spielstände</string>
     <string name="ui_saves_detail">Spielstände zwischen PC und Handy übertragen</string>
+    <string name="ui_game_crashed">Das Spiel wurde durch einen Fehler beendet.</string>
     <string name="ui_logs">Protokolle</string>
     <string name="ui_logs_detail">Das neueste Protokoll ansehen und teilen</string>
     <string name="ui_about">Info</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">Optional: die Shader vom PC mitbringen</string>
     <string name="ui_help_5">Eine PKPal- oder Recompia-Installation auf einem PC hat einen Ordner shader_cache. Kopiere ihn nach PKPal/shader_cache auf dem Handy (/sdcard/PKPal/shader_cache, ohne seinen Ordner corpus): PKPal findet ihn dort und prüft ihn, das erspart die lange Shader-Übersetzung auf dem Handy.</string>
     <string name="ui_storage_where">Dieses Handy</string>
+    <string name="ui_storage_running">Schließe zuerst das Spiel. Es benutzt diese Dateien noch.</string>
     <string name="ui_storage_free_label">Freier Speicher</string>
     <string name="ui_storage_dump">Spieldateien</string>
     <string name="ui_storage_dump_in_place">Direkt gelesen aus %1$s (nicht von PKPal gespeichert)</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">Spielstand importiert. Der vorherige Spielstand liegt in %1$s.</string>
     <string name="ui_saves_bad_zip">Diese ZIP enthält keinen Spielstandordner.</string>
     <string name="ui_saves_bad_folder">Dieser Ordner enthält keinen Spielstand. Wähle den Spielstandordner oder den Ordner, der ihn enthält.</string>
+    <string name="ui_saves_several">Dort liegen Spielstände mehrerer Spieler. Wähle den Ordner von einem.</string>
     <string name="ui_logs_none">Noch keine Protokolle. Sie erscheinen, nachdem das Spiel oder ein Build gelaufen ist.</string>
     <string name="ui_logs_empty">Dieses Protokoll ist leer.</string>
     <string name="ui_logs_flight">Eine Koop-Flugaufzeichnung (binär). Speichere eine Kopie und hänge sie an den Fehlerbericht an. Sie enthält Bytes von Koop-Nachrichten, daher kann ein Spielername darin stehen.</string>
@@ -490,6 +493,7 @@
     <string name="ui_upd_err_signature">Dieses Update ist mit einem anderen Schlüssel signiert als das hier installierte PKPal (ein Test-Build oder einer, den jemand anderes gebaut hat), daher kann Android es nicht darüber installieren. So wechselst du zur offiziellen Version: Exportiere deine Spielstände (Spielstände), deinstalliere PKPal und installiere die APK von der Versionsseite. Deine Spielstände und Shader im PKPal-Ordner bleiben; die Spielbibliothek wird neu gebaut.</string>
     <string name="ui_upd_err_not_newer">Die heruntergeladene App (%1$s) ist nicht neuer als diese.</string>
     <string name="ui_upd_err_aborted">Die Installation wurde abgebrochen. Drück auf Erneut versuchen, um sie zu installieren: Der Download bleibt erhalten.</string>
+    <string name="ui_upd_err_game">Schließe zuerst das Spiel, damit nichts verloren geht. Drück dann auf Erneut versuchen.</string>
     <string name="ui_upd_err_conflict">Android hat das Update abgelehnt, weil es mit der installierten App in Konflikt steht, meist weil die beiden mit verschiedenen Schlüsseln signiert sind (%1$s).</string>
     <string name="ui_upd_err_storage">Nicht genug freier Speicher, um das Update zu installieren. Gib etwas Speicher frei und versuche es erneut.</string>
     <string name="ui_upd_err_install">Android konnte das Update nicht installieren (%1$s).</string>

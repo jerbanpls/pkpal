@@ -77,16 +77,24 @@ fn every_choice_is_one_the_game_takes() {
 #[test]
 fn every_preset_is_one_the_game_takes() {
     let schema = schema(CONTROLS);
-    for (id, _, [lod, filtering, shadows, smoothing], frame) in PRESETS {
-        let mut values = vec![(PRESET, id), (LOD, lod), (ANISOTROPY, filtering), (SHADOWS, shadows), (SMOOTHING, smoothing)];
-        if let Some([scale, fps]) = frame {
-            values.extend([(SCALE, scale), (FPS, fps)]);
-        }
-        for (key, value) in values {
-            assert!(takes(&row(&schema, key), value), "{id}: {} = {value}", key.2);
+    for preset in &PRESETS {
+        for (key, value) in preset_lines("laptop", preset) {
+            let value = value.unwrap();
+            assert!(takes(&row(&schema, key), value), "{}: {} = {value}", preset.0, key.2);
         }
     }
     assert!(takes(&row(&schema, PRESET), "custom"));
+}
+
+#[test]
+fn a_device_preset_takes_its_size_and_frame_limit_with_it() {
+    let schema = schema(CONTROLS);
+    let high = PRESETS.iter().find(|p| p.0 == "high").unwrap();
+    for key in [SCALE, FPS] {
+        let written = |before| preset_lines(before, high).into_iter().find(|(k, _)| k.2 == key.2).and_then(|(_, value)| value);
+        assert_eq!(written("laptop"), Some(text(&row(&schema, key), "default")), "{}", key.2);
+        assert_eq!((written("ultra"), written("custom")), (None, None), "{}", key.2);
+    }
 }
 
 #[test]

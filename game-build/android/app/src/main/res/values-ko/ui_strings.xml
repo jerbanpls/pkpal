@@ -220,6 +220,7 @@
     <string name="ui_storage_free">%1$s 남음</string>
     <string name="ui_saves">세이브</string>
     <string name="ui_saves_detail">PC와 이 휴대폰 사이에서 세이브 옮기기</string>
+    <string name="ui_game_crashed">오류로 게임이 중단되었습니다.</string>
     <string name="ui_logs">로그</string>
     <string name="ui_logs_detail">최신 로그 보기 및 공유</string>
     <string name="ui_about">정보</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">선택 사항: PC에서 셰이더 가져오기</string>
     <string name="ui_help_5">PC에 설치된 PKPal 또는 Recompia에는 shader_cache 폴더가 있습니다. 이 폴더를 휴대폰의 PKPal/shader_cache(/sdcard/PKPal/shader_cache)에 복사하되, 안에 있는 corpus 폴더는 빼세요. PKPal이 그곳에서 찾아 확인하므로 휴대폰에서 오래 걸리는 셰이더 변환을 하지 않아도 됩니다.</string>
     <string name="ui_storage_where">이 휴대폰</string>
+    <string name="ui_storage_running">먼저 게임을 종료하세요. 게임이 아직 이 파일을 사용하고 있습니다.</string>
     <string name="ui_storage_free_label">여유 공간</string>
     <string name="ui_storage_dump">게임 파일</string>
     <string name="ui_storage_dump_in_place">%1$s에서 그대로 읽음(PKPal이 저장하지 않음)</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">세이브를 가져왔습니다. 이전 세이브는 %1$s에 있습니다.</string>
     <string name="ui_saves_bad_zip">해당 zip에는 세이브 폴더가 없습니다.</string>
     <string name="ui_saves_bad_folder">해당 폴더에는 세이브가 없습니다. 세이브 폴더 또는 그것이 들어 있는 폴더를 선택하세요.</string>
+    <string name="ui_saves_several">여러 플레이어의 세이브 데이터가 있습니다. 하나의 폴더를 고르세요.</string>
     <string name="ui_logs_none">아직 로그가 없습니다. 게임이나 빌드를 실행하면 나타납니다.</string>
     <string name="ui_logs_empty">이 로그는 비어 있습니다.</string>
     <string name="ui_logs_flight">협동 플라이트 기록(바이너리)입니다. 사본을 저장해 버그 신고에 첨부하세요. 협동 메시지 데이터가 들어 있어 플레이어 이름이 포함될 수 있습니다.</string>
@@ -490,6 +493,7 @@
     <string name="ui_upd_err_signature">이 업데이트는 여기에 설치된 PKPal(테스트 빌드이거나 다른 사람이 빌드한 것)와 다른 키로 서명되어 Android가 덮어써서 설치할 수 없습니다. 공식 릴리스로 바꾸려면 세이브를 내보내고(세이브), PKPal을 제거한 다음 릴리스 페이지의 APK를 설치하세요. PKPal 폴더의 세이브와 셰이더는 남으며, 게임 라이브러리는 다시 빌드합니다.</string>
     <string name="ui_upd_err_not_newer">다운로드한 앱(%1$s)이 지금 앱보다 새 버전이 아닙니다.</string>
     <string name="ui_upd_err_aborted">설치가 취소되었습니다. 설치하려면 ‘다시 시도’를 누르세요. 다운로드한 파일은 유지됩니다.</string>
+    <string name="ui_upd_err_game">플레이한 내용이 사라지지 않도록 먼저 게임을 종료하세요. 그런 다음 ‘다시 시도’를 누르세요.</string>
     <string name="ui_upd_err_conflict">설치된 앱과 충돌하여 Android가 업데이트를 거부했습니다. 대개 두 앱이 서로 다른 키로 서명되었기 때문입니다(%1$s).</string>
     <string name="ui_upd_err_storage">업데이트를 설치할 여유 저장 공간이 부족합니다. 공간을 확보하고 다시 시도하세요.</string>
     <string name="ui_upd_err_install">Android가 업데이트를 설치하지 못했습니다(%1$s).</string>

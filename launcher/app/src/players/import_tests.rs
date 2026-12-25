@@ -91,9 +91,21 @@ fn an_import_into_an_empty_install_writes_the_meta_the_game_needs() {
     let d = crate::fsutil::TestDir::new("import-empty");
     let other = crate::fsutil::TestDir::new("import-empty-source");
     save(&other, KEY_B, "theirs");
+    put(&other, &format!("save/account/{KEY_B}/E00/E00.BIN"), "theirs E00");
     assert!(matches!(run_import(&d, &other), Outcome::Done(_)));
     assert_eq!(live(&d, "G00"), "theirs G00");
+    assert_eq!(live(&d, "E00"), "theirs E00");
     assert_eq!(fs::read_to_string(d.join(format!("save/account/{KEY}.meta"))).unwrap(), testing::meta(KEY));
+}
+
+#[test]
+fn a_folder_or_zip_that_holds_a_players_folder_is_enough() {
+    let d = install("import-wrapped");
+    let other = crate::fsutil::TestDir::new("import-wrapped-source");
+    save(&other, KEY_B, "theirs");
+    // what a right click on the player's folder makes: the folder itself is the zip's only entry
+    assert!(matches!(run_import(&d, &other.join("save/account")), Outcome::Done(_)));
+    assert_eq!(live(&d, "G00"), "theirs G00");
 }
 
 #[test]

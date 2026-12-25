@@ -18,10 +18,9 @@ class InstallReceiver : BroadcastReceiver() {
             ACTION_STATUS -> {
                 val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    // Android's own confirmation (the first update, or before Android 12); the UI is in front, so it may open it
                     val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                         else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                    if (confirm != null) runCatching { ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    if (confirm != null) Updater.confirm(ctx, confirm)
                 } else Updater.installResult(ctx, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
             }
         }

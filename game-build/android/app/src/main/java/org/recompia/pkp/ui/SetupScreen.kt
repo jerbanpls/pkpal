@@ -282,6 +282,11 @@ private fun DumpStep(vm: AppViewModel, ui: UiState, onBack: () -> Unit, onNext: 
     // a .nup unpack or folder copy that was cancelled, cut off or failed part way: its files are missing because it stopped, not
     // because the dump is bad; a good dump chosen elsewhere is still shown as chosen, with the stopped job offered there
     val stopped = ui.unpack?.takeIf { !it.done }
+    if (rememberGameRunning() && !job.active) {   // it reads these files: none are chosen, copied over or deleted under it
+        GameRunningNote()
+        RcButton(stringResource(R.string.ui_back), onBack, kind = Kind.QUIET)
+        return
+    }
     when {
         job.kind == JobKind.COPY_DUMP && job.active -> JobProgress(vm, job, if (job.step == "unpack" || job.step == "addons") R.string.ui_unpack_title else R.string.ui_copy_title)
         ui.nupOffer != null -> NupOfferCard(vm, ui, ui.nupOffer, job.active) { pickNup.launch(arrayOf("*/*")) }

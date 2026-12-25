@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +35,8 @@ import java.io.File
  *  again for this dump before it runs, whoever made it. */
 /** PAUSED: a build or shader translation stopped half way (paused, or the app was closed), or an optimized build waits for its
  *  play-test: Home leads with continuing it, not with the library that is still the old one. */
-enum class GameStatus { NO_PERMISSION, DUMP_MISSING, NEEDS_BUILD, NEEDS_REBUILD, DUMP_CHANGED, SHADERS_MISSING, BUSY, PAUSED, READY, READY_FAKE }
+/** CHECKING: Home was just opened (also after every game) and the first look at the game files is not done. */
+enum class GameStatus { CHECKING, NO_PERMISSION, DUMP_MISSING, NEEDS_BUILD, NEEDS_REBUILD, DUMP_CHANGED, SHADERS_MISSING, BUSY, PAUSED, READY, READY_FAKE }
 
 /** The wizard's pages, in order. DRIVER is optional and only shown on Adreno GPUs ([GpuDriver.isAdreno]); SHADERS comes last
  *  and can be left for later (Home then shows "Shader cache missing"), so a missing cache never blocks the library or driver steps. */
@@ -79,7 +81,7 @@ data class UiState(
     val nupOffer: NupOffer? = null,
     /** The stamp of a .nup unpacked or a folder copied into <dataRoot>/dump, finished or stopped part way; null without one. */
     val unpack: NupUnpack.Stamp? = null,
-    val status: GameStatus = GameStatus.DUMP_MISSING,
+    val status: GameStatus = GameStatus.CHECKING,
     val lastPlayed: Long = 0,
     val sizes: Sizes = Sizes(),
     /** The last game session (length, first frame, driver fallback, failed starts with a custom driver). */
@@ -133,9 +135,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun update(f: (UiState) -> UiState) { _ui.value = f(_ui.value) }
 
+    private var closing: Job? = null   // the one wait for an ended game's process
+
     /** Re-reads permission, the dump, the game library and sizes. Called on resume (the player may have changed things outside). */
     fun refresh() {
         update { it.copy(hasPermission = Storage.hasAllFilesAccess()) }
+        // right after a game: once more when it is gone (its session, the shaders it lacked and the free space can only be read then)
+        if (closing?.isActive != true) closing = viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { GameSession.awaitClosed(ctx) }) { closing = null; refresh() }
+        }
         viewModelScope.launch {
             if (_ui.value.oldFolder?.busy == true) return@launch   // answerOldFolder refreshes when it is done
             val asked = _ui.value.hasPermission && withContext(Dispatchers.IO) { finishOldMove(); OldFolder.pending(Paths.oldDataRoot, Paths.dataRoot) }

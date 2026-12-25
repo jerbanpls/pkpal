@@ -80,6 +80,8 @@ pub trait Page {
 
 pub const SMALLEST: egui::Vec2 = egui::vec2(860.0, 540.0);
 const FIRST: egui::Vec2 = egui::vec2(1180.0, 760.0);
+/// What a title bar and a taskbar take of the screen's height.
+const BARS: f32 = 90.0;
 
 /// The window until the player closes it; returns the exit code. `trouble`: the settings file did not read. `profile`: to choose first.
 pub fn open(cfg: Config, trouble: Option<Error>, profile: Option<String>) -> i32 {

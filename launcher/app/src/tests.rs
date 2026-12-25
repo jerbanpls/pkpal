@@ -32,6 +32,15 @@ fn only_platform_asks_which_system_it_is() {
     }
 }
 
+/// A tool started past `platform::Tool` opens a console window on Windows and outlives the launcher. The game is no tool.
+#[test]
+fn tools_start_through_the_platform() {
+    for (path, text) in all().iter().filter(|(path, _)| !path.components().any(|c| c.as_os_str() == "platform")) {
+        assert!(!text.contains(".output()"), "{}: .output()", path.display());
+        assert!(!text.contains(".spawn()") || path.ends_with("play/start.rs"), "{}: .spawn()", path.display());
+    }
+}
+
 #[test]
 fn no_file_is_longer_than_500_lines() {
     for (path, text) in all() {

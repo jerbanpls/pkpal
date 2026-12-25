@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -188,6 +189,11 @@ fun Pill(text: String, color: Color, tint: Color, icon: ImageVector? = null) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium)
     }
 }
+
+/** The game is open, also when it only waits in the background ([rememberGameRunning]): it writes its save and reads its files, so
+ *  nothing it uses is replaced, moved or deleted under it. */
+@Composable
+fun GameRunningNote() = Banner(stringResource(R.string.ui_storage_running), Rc.warn, Rc.tintWarn, Icons.Rounded.Warning)
 
 /** A coloured note box (the launcher's .banner). */
 @Composable

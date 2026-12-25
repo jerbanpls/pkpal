@@ -91,7 +91,7 @@ pub fn run(job: &Job, request: &Request) -> Result<String> {
     let (exefs, romfs) = (PathBuf::from(&chosen.exefs), PathBuf::from(&chosen.romfs));
     let gentle = request.cfg.gentle_build;
     let priority = if gentle { Priority::Idle } else { Priority::Low };
-    let (shader_jobs, build_jobs) = checks::jobs_for(shaders::cpus(), platform::this_pc::memory_total(), gentle);
+    let (shader_jobs, build_jobs) = checks::jobs_for(shaders::cpus(), platform::this_pc::memory().map(|m| m.total), gentle);
     if game::state(game_dir)? != Built::Current {
         let had_build = game_dir.join("build").exists();
         let built = game::build(job, game_dir, &exefs, build_jobs, gentle, 0.2..0.6);

@@ -26,6 +26,7 @@ import org.libsdl.app.SDLActivity
 import org.recompia.pkp.Paths
 import org.recompia.pkp.R
 import org.recompia.pkp.ui.Ini
+import org.recompia.pkp.ui.isPhysicalPad
 
 /**
  * The touch controls of GameActivity: an [InputOverlay] above SDL's surface feeding [SdlVirtualGamepad], the overlay
@@ -222,13 +223,6 @@ object TouchOverlay {
         }
     }
 
-    private fun isPhysicalPad(d: InputDevice?): Boolean {
-        if (d == null || d.isVirtual || d.id < 0) return false
-        val s = d.sources
-        return (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-            (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-    }
-
     private fun updatePads() {
         val pads = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }.filter(::isPhysicalPad)
         val present = pads.isNotEmpty()
@@ -253,7 +247,7 @@ object TouchOverlay {
         window.callback = Proxy.newProxyInstance(Window.Callback::class.java.classLoader, arrayOf(Window.Callback::class.java)) { _, method, args ->
             if (!padPresent && (method.name == "dispatchKeyEvent" || method.name == "dispatchGenericMotionEvent")) {
                 val e = args?.getOrNull(0) as? InputEvent
-                if (e != null && isPhysicalPad(e.device)) main.post(::updatePads)
+                if (e?.device?.let(::isPhysicalPad) == true) main.post(::updatePads)
             }
             if (args == null) method.invoke(original) else method.invoke(original, *args)
         } as Window.Callback

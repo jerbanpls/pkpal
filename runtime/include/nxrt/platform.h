@@ -110,6 +110,9 @@ bool display_bounds(int number, Rect* out);   // the whole display, numbered the
 // set_fullscreen. False when the window system gives a window no say in its position (Wayland): the window is then left as it was.
 bool place_window(const Rect& r);
 bool window_rect(Rect* out);                  // where the window is now (client area); false without a window
+// A framed window that does not fit between the screen's edges and the taskbar is made smaller, in its shape, and moved until its title
+// bar and frame are all in view. Any other window is left as it is.
+void keep_window_in_view();
 void set_window_focusable(bool on);           // whether the window can take the keyboard focus (WindowDesc::focusable, changed later)
 
 // Relative mouse mode: raw, unaccelerated deltas (SDL_SetWindowRelativeMouseMode with SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE

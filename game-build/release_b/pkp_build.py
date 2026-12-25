@@ -60,7 +60,10 @@ Targets: the host's by default (above). --target android-arm64 builds the Androi
 SDK's stub with SDL_main + the module libraries, linked against libpkp_rt.so) in place of the executable, with clang++ and llvm-ar
 from --ndk (default $ANDROID_NDK_HOME) or given one by one (--cxx, --ar, --sysroot), so the same script can run where there is no
 NDK layout (use_target()). The flags and the compiler are in the stamps and the cache keys, so the targets' objects never mix.
-Output for the launcher, one per line on stdout:  @progress <phase> <done> <total> <text>  /  @error <text>
+A PC stays usable meanwhile: pkp_guard.py lowers the jobs to what the free memory holds, waits when there is none, and ends a tool and
+runs it again when other programs need the memory.
+Output for the launcher, one per line on stdout:  @progress <phase> <done> <total> <text>  /  @error <text>  /  @paused memory and
+@resumed memory (it waits for free memory)  /  @short memory|drive (before the @error of a build that gave up for want of it)
 Exit codes: 0 done, 1 error, 2 cancelled.
 """
 import argparse
@@ -169,11 +172,15 @@ try:
     LOCALS = reg_locals_mode(GAME, os.environ.get('PKP_LOCALS'))
 except ValueError as e:
     sys.exit('PKP_LOCALS: %s' % e)
-# the lift's memory (#1190): what it keeps besides its workers, and per worker. Measured lifting 3.0.0's main with 2 workers
-# (Linux, Python 3.14, forkserver: fresh workers as on Windows): the lifter's own process peaks at 1.5 GiB, a worker at 0.43 GiB,
-# and one task of the flags pass holds one worker at 1.15 GiB for about a minute.
-LIFT_MEM_KEPT = 2560 << 20
-LIFT_MEM_PER_JOB = 512 << 20
+# What the tools take, for the guard (pkp_guard.py): (always, with each shard of the module or byte of the source). Measured with 3.0.0
+# on Linux with Python 3.13 and Zig's clang, as the most that all processes of a tool had together.
+# The lifter (#1190): main (230 shards) 1.9 GiB with one job and 3.9 with 4, sdk (45) 0.85 with 2, the two small modules under 0.2.
+LIFT_MEM_KEPT = (100 << 20, 5 << 20)
+LIFT_MEM_PER_JOB = (240 << 20, 2 << 20)
+# A compile: 0.3 to 0.42 GiB for the units of 3 to 4 MB, 2.1 for main's module_main.cpp (36 MB).
+COMPILE_MEM = (240 << 20, 54)
+LINK_MEM = 1024 << 20                   # archiving a module or linking, one at a time
+SHORT_TRIES = 5                         # a tool that fails while memory is short runs this often before the failure counts
 CACHE_MB = 3072                         # default size cap of <game>/build/objcache
 # The object cache's key formula (ObjCache.key, IncludeView). Every player's cache is keyed with it: a change to what goes into
 # a key, or to how it is hashed, compiles all of the game again on every PC, once (0.11.1 did, for sources that had not changed
@@ -411,6 +418,10 @@ class Fail(Exception):
 
 class Cancelled(Exception):
     pass
+
+
+class Short(Exception):
+    """The guard gave up: (what the PC is short of, 'memory' or 'drive'; a text). No Fail: nothing that is kept is damaged."""
 
 
 def sha256(path):
@@ -782,6 +793,35 @@ def _kill_below(top):
             pass
 
 
+def _end_marked(mark):
+    """Ends every process with the environment entry `mark` (Runner.run) and returns when they are gone, 10 s at most. Linux only: the
+    system may end just the first process of a tool there when memory runs out, and its workers would wait for it for ever."""
+    import signal
+    until = time.monotonic() + 10
+    while os.path.isdir('/proc/self') and time.monotonic() < until:
+        left = []
+        for pid in filter(str.isdigit, os.listdir('/proc')):
+            try:
+                with open('/proc/%s/environ' % pid, 'rb') as f:
+                    if mark.encode() in f.read().split(b'\0'):
+                        os.kill(int(pid), signal.SIGKILL)
+                        left.append(pid)
+            except OSError:                  # not ours, or ended meanwhile (an ended one has no environment)
+                pass
+        if not left:
+            return
+        time.sleep(0.02)
+
+
+def load_guard():
+    """pkp_guard.py, loaded only for a PC's build (TARGET has its own budget, and the packages for it have no such file)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('pkp_guard', os.path.join(HERE, 'pkp_guard.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def kill_tree(p):
     """Ends p and every process it started. zig runs its compiles and the link in child processes, and the lifter has a pool of
     workers. On Windows, killing only the parent left them running after a pause until the launcher closed (its job object): the next
@@ -802,14 +842,21 @@ def kill_tree(p):
         pass
 
 
+def booked(mem, n):
+    return mem[0] + mem[1] * n
+
+
 class Runner:
-    """Runs tool processes; kills them all, with what they started, when the cancel file appears."""
+    """Runs tool processes; kills them all, with what they started, when the cancel file appears. With a guard (guarded()) it also ends
+    one when memory gets short."""
 
     def __init__(self, cancel_file):
         self.cancel_file = cancel_file
         self.procs = set()
         self.lock = threading.Lock()
         self.cancelled = False
+        self.guard = None
+        self.runs = 0
         threading.Thread(target=self._watch, daemon=True).start()
 
     def _watch(self):
@@ -819,7 +866,43 @@ class Runner:
                 with self.lock:
                     for p in list(self.procs):
                         kill_tree(p)
+            if self.guard:
+                self.guard.watch()
+                with self.lock:
+                    alone = [p for p in self.procs if p.poll() == -9]        # by the system: what it started is still there
+                for p in alone:
+                    _end_marked(p.mark)
             time.sleep(0.3)
+
+    def guarded(self, jobs, folder):
+        """This runner with a guard for at most `jobs` tools at once (pkp_guard.py)."""
+        def give_up(what, text):
+            raise Short(what, text)
+
+        def end(p):
+            kill_tree(p)
+            _end_marked(p.mark)
+
+        self.guard = load_guard().Guard(jobs, folder, self.check, give_up, say, end)
+        return self
+
+    def steady(self, work, per_job, kept=0, workers=1):
+        """work(workers); with a guard as many as have room, and again when it was ended for its memory. A Fail while memory is short is
+        taken for that too, for a tool does not always say so, but not for ever."""
+        if not self.guard:
+            return work(workers)
+        fails = 0
+
+        def attempt(n):
+            nonlocal fails
+            try:
+                return work(n)
+            except Fail:
+                fails += 1
+                if fails < SHORT_TRIES and self.guard.may_be_memory():
+                    raise self.guard.Stopped()
+                raise
+        return self.guard.steady(attempt, per_job, kept, workers)
 
     def check(self):
         if self.cancelled or os.path.exists(self.cancel_file):
@@ -828,9 +911,18 @@ class Runner:
 
     def run(self, cmd, env=None, cwd=None, on_line=None):
         self.check()
+        mark = None
+        if self.guard:                       # names the processes of this run: _end_marked()
+            with self.lock:
+                self.runs += 1
+                mark = 'PKP_BUILD_RUN=%d.%d' % (os.getpid(), self.runs)
+            env = dict(os.environ if env is None else env, PKP_BUILD_RUN=mark.partition('=')[2])
         p = popen(cmd, env=env, cwd=cwd)
+        p.mark = mark
         with self.lock:
             self.procs.add(p)
+        if self.guard:
+            self.guard.began(p)
         tail = []
         for raw in p.stdout:
             line = raw.decode('utf-8', 'replace').rstrip()
@@ -842,6 +934,8 @@ class Runner:
         with self.lock:
             self.procs.discard(p)
         self.check()
+        if self.guard:
+            self.guard.ended(rc)
         return rc, '\n'.join(tail)
 
 
@@ -855,19 +949,19 @@ def game_sites(name, gen):
 
 
 def lift(runner, exefs, gen, jobs, skip=()):
-    """One lifter process per module (the lifter itself runs `jobs` worker processes; on a PC at most what the free memory
-    holds, LIFT_MEM_KEPT and LIFT_MEM_PER_JOB). skip: modules whose kept library is current (module_stamp()): not lifted.
+    """One lifter process per module (the lifter itself runs `jobs` worker processes; with a guard at most what the free memory
+    holds, LIFT_MEM_KEPT and LIFT_MEM_PER_JOB, and a module whose lifter was ended for its memory starts over). skip: modules whose
+    kept library is current (module_stamp()): not lifted.
 
     A lifter worker that ends abruptly breaks the lifter's whole pool (BrokenProcessPool, #1190: a 0.23.1 PC stopped at 22%).
-    The module is lifted again once with half the jobs, and so are the modules after it; a second break fails as before.
+    The module is lifted again once with half the jobs, and so are the modules after it; a second break fails as before. With a guard
+    that is one of its stops, down to one job, which has no pool.
 
     The launcher's bar: a module's share of the lift is its shard count (the shards are balanced by instruction count, so a
     module with ten times the shards is about ten times the work), and within a module the lifter reports its own passes
     (`@lift <done> <total> <text>`, --progress). Without that, the bar sat at one number for the whole of main, which is
     most of the lift, and Set up looked frozen."""
     todo = [m for m in MODULES if m[0] not in skip]
-    if not TARGET:                           # Android: the on-device driver chose --jobs from the phone's own budget
-        jobs = memory_jobs('Translating', jobs, LIFT_MEM_PER_JOB, LIFT_MEM_KEPT)
     halved = False
     total = sum(m[4] for m in todo) or 1
     at = 0
@@ -894,12 +988,19 @@ def lift(runner, exefs, gen, jobs, skip=()):
             if done.isdigit() and whole.isdigit() and int(whole) > 0:
                 progress('lift', int((at + shards * int(done) / int(whole)) * 1000), total * 1000, said + ', ' + text)
 
-        while True:
+        def once(workers, out=out, args=args, on_line=on_line):
             if os.path.isdir(out):
                 shutil.rmtree(out)
             os.makedirs(out)
-            cmd = [sys.executable, '-I', os.path.abspath(__file__), '--lift-one', json.dumps(args + ['--jobs', str(jobs)])]
+            cmd = [sys.executable, '-I', os.path.abspath(__file__), '--lift-one', json.dumps(args + ['--jobs', str(workers)])]
             rc, tail = runner.run(cmd, cwd=RECOMP, on_line=on_line)
+            if rc != 0 and runner.guard and ('BrokenProcessPool' in tail and workers > 1 or 'MemoryError' in tail):
+                print('Translating with %d jobs ended: %s' % (workers, tail.rpartition('\n')[2]), flush=True)
+                raise runner.guard.Stopped()
+            return rc, tail
+
+        while True:
+            rc, tail = runner.steady(once, booked(LIFT_MEM_PER_JOB, shards), booked(LIFT_MEM_KEPT, shards), jobs)
             if rc == 0 or 'BrokenProcessPool' not in tail or halved or jobs < 2:
                 break
             halved = True
@@ -1160,18 +1261,12 @@ def make_cache(folder, cap_mb, compiler, env):
         return None
 
 
-def compile_all(runner, gen, obj, jobs, env, cache=None, skip=(), mem_per_job=1 << 30, count=None):
+def compile_all(runner, gen, obj, jobs, env, cache=None, skip=(), mem_per_job=0, count=None):
     """Compiles every unit of the modules not in skip. count: a function of one line of compiler output that returns how many
     functions it names as not matching the profile (pkp_pgo.count_mismatches); returns their sum (0 without count)."""
     units = []
     mismatched = [0]
     count_lock = threading.Lock()
-
-    def counted(line):
-        n = count(line)
-        if n:
-            with count_lock:
-                mismatched[0] += n
     for name, _, _, _, shards in MODULES:
         if name in skip:
             continue
@@ -1207,22 +1302,32 @@ def compile_all(runner, gen, obj, jobs, env, cache=None, skip=(), mem_per_job=1 
         name, src, o = t
         tmp = o + '.tmp'
         cmd = COMPILER + CXXFLAGS + ['-I', os.path.join(RECOMP, 'include'), '-I', os.path.dirname(src), '-c', src, '-o', tmp]
-        rc, tail = runner.run(cmd, env=env, on_line=counted if count else None)
+        found = []                       # of this run only: a compile that was ended runs again
+        rc, tail = runner.run(cmd, env=env, on_line=(lambda line: found.append(count(line) or 0)) if count else None)
         if rc != 0:
-            return 'Compiling %s/%s failed (exit %d):\n%s' % (name, os.path.basename(src), rc, tail)
+            raise Fail('Compiling %s/%s failed (exit %d):\n%s' % (name, os.path.basename(src), rc, tail))
         flush_replace(tmp, o)
+        with count_lock:
+            mismatched[0] += sum(found)
         if cache:
             cache.store(keys[src], o)
-        return None
 
     # with too many units at once memory runs out and clang dies on every unit with exit 541541187 (0x20474343: an uncaught
-    # C++ exception, std::bad_alloc). Measured, peak working set of the compiler for main's largest unit (3.9 MB of source):
-    # 320 MiB with -g0 (556 MiB with debug info). 1 GiB per job leaves three times that; the cap used to be 2 GiB, a guess,
-    # which gave a PC with 4 GB free two jobs however many cores it had. A unit that still fails is compiled again below.
-    jobs = memory_jobs('Compiling', jobs, mem_per_job)   # mem_per_job (--mem-per-job-mb): a phone sets its own
+    # C++ exception, std::bad_alloc). A guard looks before each unit and while they run (COMPILE_MEM); a phone's build looks once and
+    # gives a job 1 GiB, or what it sets itself (--mem-per-job-mb). A unit that still fails is compiled again below.
+    if not runner.guard:
+        jobs = memory_jobs('Compiling', jobs, mem_per_job or 1 << 30)
     failed = []
+
+    def steadily(t):
+        """What went wrong, or None."""
+        try:
+            runner.steady(lambda _: one(t), mem_per_job or booked(COMPILE_MEM, os.path.getsize(t[1])))
+        except Fail as e:
+            return str(e)
+
     with ThreadPoolExecutor(max_workers=jobs) as ex:
-        pending = {ex.submit(one, t): t for t in todo}
+        pending = {ex.submit(steadily, t): t for t in todo}
         try:
             while pending:
                 fin, _ = wait(pending, return_when=FIRST_COMPLETED)
@@ -1238,7 +1343,7 @@ def compile_all(runner, gen, obj, jobs, env, cache=None, skip=(), mem_per_job=1 
                 f.cancel()
             raise
     for t in failed:                     # again one at a time with all the memory: only a failure here is real
-        err = one(t)
+        err = steadily(t)
         if err:
             raise Fail(err)
         done += 1
@@ -1581,6 +1686,10 @@ def exclusive(game, work):
     except Cancelled:
         say('cancelled', 'Build paused. Set up again continues where it stopped.')
         return 2
+    except Short as e:
+        say('short', e.args[0])
+        say('error', e.args[1])
+        return 1
     except Fail as e:
         say('error', str(e).replace('\n', '\\n'))
         return 1
@@ -1620,6 +1729,8 @@ def build(a, out, cancel_file, count=None, cache=True):
     libstamp = lib_stamp(want, tools, compiler)
     times['verify'] = round(time.time() - t0, 1)
     runner = Runner(cancel_file)
+    if not TARGET:                       # Android: the on-device driver chose --jobs from the phone's own budget
+        a.jobs = runner.guarded(a.jobs, out.build).guard.most
     env = dict(os.environ)
     if not DARWIN:
         # zig's cache lasts one run, as after linking: a stopped run's can hold an object a power cut left as zeros under a
@@ -1658,14 +1769,14 @@ def build(a, out, cancel_file, count=None, cache=True):
         t = time.time()
         mismatched = compile_all(runner, gen, obj, a.jobs, env,
                                  make_cache(os.path.join(out.build, 'objcache'), a.cache_mb if cache else 0, compiler, env), skip,
-                                 a.mem_per_job_mb << 20, count)
+                                 (a.mem_per_job_mb or 0) << 20, count)
         times['compile'] = round(time.time() - t, 1)
     t = time.time()
     progress('link', 0, 1, 'Linking %s' % EXE)
     if not reuse:
-        archive(runner, obj, lib, libstamp, env, mod_stamps, skip)
+        runner.steady(lambda _: archive(runner, obj, lib, libstamp, env, mod_stamps, skip), LINK_MEM)
     try:
-        exe, written = link(runner, lib, out, env)
+        exe, written = runner.steady(lambda _: link(runner, lib, out, env), LINK_MEM)
     except Fail:
         if reuse:                    # a kept library may be damaged: the next Set up builds them again
             try:
@@ -1823,7 +1934,7 @@ def main():
     ap.add_argument('--prepare', action='store_true', help='build into <game>/build/next, leaving the installed build alone')
     ap.add_argument('--adopt', action='store_true', help='move a finished <game>/build/next into place')
     ap.add_argument('--revert', action='store_true', help='put back the build the last --adopt replaced')
-    ap.add_argument('--mem-per-job-mb', type=int, default=1024, help='memory a compile job is given (jobs = free memory / this)')
+    ap.add_argument('--mem-per-job-mb', type=int, help='memory a compile job is given (default: by its source; with --target 1024)')
     ap.add_argument('--target', choices=TARGETS, help='build for this target instead of the host (default: the host)')
     ap.add_argument('--ndk', default=os.environ.get('ANDROID_NDK_HOME'), help='with --target android-arm64: the NDK')
     ap.add_argument('--cxx', help='with --target: the clang++ to use (instead of the NDK\'s)')

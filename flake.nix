@@ -237,7 +237,7 @@
           install -m 755 build/rtdll/libpkp_rt.so "$share/libpkp_rt.so"
           install -m 755 build/rtdll/libpkp_rt.so "$share/tools/build/sdk/libpkp_rt.so"
 
-          cp game-build/release_b/pkp_build.py game-build/release_b/dump_hashes.json "$share/tools/build/"
+          cp game-build/release_b/pkp_build.py game-build/release_b/pkp_guard.py game-build/release_b/dump_hashes.json "$share/tools/build/"
           cp game-build/release_b/pgo/pkp_pgo.py game-build/release_b/pgo/profile_writer.cpp \
              game-build/release_b/pgo/session.nxs "$share/tools/build/pgo/"
 

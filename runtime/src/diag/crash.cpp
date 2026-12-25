@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "nxrt/abi.h"
+#include "nxrt/build_id.h"
 #include "nxrt/dispatch.h"
 #include "nxrt/gauge.h"
 #include "nxrt/log.h"
@@ -195,6 +196,7 @@ std::string build_report(const EXCEPTION_RECORD* rec, const CONTEXT* cx, DWORD t
                 static_cast<unsigned long>(tid));
     }
     appendf(out, "  in %s\n", symbols_describe(rip).c_str());
+    appendf(out, "  build %s\n", runtime_build_id().c_str());   // which build the addresses belong to
     appendf(out, "  pc 0x%llx, sp 0x%llx, fp 0x%llx, lr 0x%llx\n", static_cast<unsigned long long>(ctx_pc(cx)),
             static_cast<unsigned long long>(ctx_sp(cx)), static_cast<unsigned long long>(ctx_fp(cx)),
             static_cast<unsigned long long>(ctx_lr(cx)));
@@ -523,6 +525,7 @@ void crash_install(const CrashOptions& opt) {
 #if !defined(_WIN32)
     symbols_snapshot_images();   // before the reporter starts: the report's symbolizer reads this table, never dyld
 #endif
+    runtime_build_id();   // worked out now, so the handler only reads it
     SetUnhandledExceptionFilter(crash_filter);
     std::set_terminate(on_terminate);
     ULONG guarantee = 64 * 1024;  // stack reserved for the handlers if the thread overflows

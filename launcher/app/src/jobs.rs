@@ -145,6 +145,13 @@ impl Job {
         });
     }
 
+    /// Another text for the present step, which goes on from where it is: why it waits. Returns the text it had.
+    pub fn reword(&self, text: String) -> String {
+        let mut before = String::new();
+        self.change(|s| before = std::mem::replace(&mut s.step, text));
+        before
+    }
+
     /// A line of a tool or a fact worth keeping; English, also in the launcher's log.
     pub fn log(&self, line: &str) {
         log::line("job", line);

@@ -39,7 +39,11 @@ fi
 # byte-compile once here, so the phone does not write __pycache__ on first run (and -I runs never miss). -f: the stage's own .pyc
 # (build-python.sh) carry this machine's stage path; -s/-p: the source path recorded in every .pyc is "toolchain/...", not a path
 # of this PC. Checked below: no .pyc or other file of the archive may contain the stage path.
-python3 -c 'import sys; print(sys.version_info[:2])' | grep -q '(3, 14)' && python3 -m compileall -q -f --invalidation-mode unchecked-hash -s "$T" -p toolchain "$T/python/lib/python3.14" "$K" || true
+if PY=$(command -v python3.14); then
+  "$PY" -m compileall -q -f --invalidation-mode unchecked-hash -s "$T" -p toolchain "$T/python/lib/python3.14" "$K" || true
+else
+  echo "warning: no python3.14 here, nothing is byte-compiled (the phone does it at its first Set up)" >&2
+fi
 if grep -rlaF "$S" "$T" | head -5 | grep .; then echo "error: the stage path is in the files above" >&2; exit 1; fi
 if grep -rlaE "$HOME/" "$T" | head -5 | grep .; then echo "error: a home path is in the files above" >&2; exit 1; fi
 # reproducible: hash-based .pyc (no timestamps), fixed entry times, gzip without name/time, so the same inputs give the same

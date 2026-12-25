@@ -25,7 +25,7 @@ parts=${4:-$repo/work/parts}
 # (platform/macos.rs). No Zig: Apple's clang of the Command Line Tools builds the game.
 mkdir -p "$out/tools/build/sdk/kbm_icons" "$out/tools/build/sdk/fonts" "$out/tools/harness" "$out/assets"
 cp -R "$parts/." "$out/"
-cp "$repo/game-build/release_b/pkp_build.py" "$repo/game-build/release_b/dump_hashes.json" "$out/tools/build/"
+cp "$repo/game-build/release_b/pkp_build.py" "$repo/game-build/release_b/pkp_guard.py" "$repo/game-build/release_b/dump_hashes.json" "$out/tools/build/"
 sh "$repo/launcher/scripts/stage-lifter.sh" "$out/tools/build"
 # The shader pipeline: the extractor and the translator with its own .NET runtime
 cp "$repo/tools/shaders/ampere/extract_corpus.py" "$out/tools/"

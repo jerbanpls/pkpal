@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +19,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+
+/**
+ * A connected gamepad or joystick. A joystick without gamepad buttons needs a stick (X axis): some gaming mice and keyboards report a
+ * volume axis, which Android files under joystick.
+ */
+fun isPhysicalPad(d: InputDevice): Boolean = !d.isVirtual && (d.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+    d.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_JOYSTICK) != null)
 
 /** Names of the connected physical gamepads (USB and Bluetooth), updated as they come and go. */
 @Composable
@@ -26,7 +37,7 @@ fun rememberControllers(): List<String> {
     val ctx = LocalContext.current
     val im = remember { ctx.getSystemService(InputManager::class.java) }
     fun scan() = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
-        .filter { !it.isVirtual && (it.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD || it.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK) }
+        .filter(::isPhysicalPad)
         .map { it.name }.distinct()
     var pads by remember { mutableStateOf(scan()) }
     DisposableEffect(im) {
@@ -39,6 +50,20 @@ fun rememberControllers(): List<String> {
         onDispose { im.unregisterInputDeviceListener(l) }
     }
     return pads
+}
+
+/** Whether the game is there, also when it waits in the background: it still uses its saves and files. Followed while the page is open. */
+@Composable
+fun rememberGameRunning(): Boolean {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var running by remember { mutableStateOf(GameSession.gameRunning(ctx)) }
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { running = GameSession.gameRunning(ctx); delay(1000) }
+        }
+    }
+    return running
 }
 
 /** Battery and heat through public APIs. The heat state is Android's own thermal status (what throttles the CPU), not a temperature. */

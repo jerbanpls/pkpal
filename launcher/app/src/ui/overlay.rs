@@ -84,7 +84,9 @@ impl<T: Clone> Overlay<T> {
                 let tag = tag.clone();
                 self.0 = None;
                 cx.ctx.request_repaint();
-                answer.map_or(Shown::Asking, |answer| Shown::Answered(tag, answer))
+                let Some(answer) = answer else { return Shown::Asking };
+                cx.notice = None; // it was about the last answer; this one gets its own
+                Shown::Answered(tag, answer)
             }
         }
     }
@@ -106,4 +108,34 @@ fn sure(ui: &mut egui::Ui, question: &str, yes: &str) -> Option<Option<Answer>> 
         });
     });
     done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::{keyboard::Keys, Input};
+
+    #[test]
+    fn an_answer_takes_the_message_about_the_last_one_away() {
+        let ctx = egui::Context::default();
+        crate::ui::look::install_fonts(&ctx);
+        let mut cx = Cx::new(&ctx, crate::config::Config::default(), None, Input::Mouse);
+        let mut overlay = Overlay::default();
+        overlay.write((), Entry::new("Password", "good", Keys::Text, 64));
+        cx.fail(&crate::Error::new("net.bad_password"));
+        let enter = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        let mut answered = None;
+        for events in [vec![], vec![enter]] {
+            assert!(cx.notice.is_some());
+            let _ = ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if let Shown::Answered((), answer) = overlay.show(ui, &mut cx) {
+                        answered = Some(answer);
+                    }
+                });
+            });
+        }
+        assert_eq!(answered, Some(Answer::Text("good".into())));
+        assert!(cx.notice.is_none());
+    }
 }

@@ -36,10 +36,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.recompia.pkp.Paths
+import org.recompia.pkp.Profiles
 import org.recompia.pkp.R
+import org.recompia.pkp.SaveImport
 import org.recompia.pkp.build.Copier
 import org.recompia.pkp.build.FileNode
-import org.recompia.pkp.build.Node
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -80,8 +81,11 @@ fun StorageScreen(vm: AppViewModel, onBack: () -> Unit) {
     val job by vm.job.collectAsStateWithLifecycle()
     val s = ui.sizes
     var ask by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val running = rememberGameRunning()
+    val locked = running || job.active   // the open game or a job reads and writes these
     LaunchedEffect(Unit) { vm.refreshSizes() }
     Page(stringResource(R.string.ui_storage), onBack, side = {
+        if (running) GameRunningNote()
         GlassCard(Modifier.fillMaxWidth(), padding = 12.dp) {
             SectionTitle(stringResource(R.string.ui_storage_where))
             SizeRow(stringResource(R.string.ui_storage_free_label), ctx.size(s.free), shown(Paths.dataRoot.path))
@@ -95,15 +99,15 @@ fun StorageScreen(vm: AppViewModel, onBack: () -> Unit) {
                     else -> shown(Paths.dumpDir.path)
                 }) {
                 if (!s.dumpInPlace) {
-                    if (stopped != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StoppedActions(vm, stopped, job.active, primary = false) { ask = "leftover" } }
-                    else if (s.dump > 0) RcButton(stringResource(R.string.ui_storage_delete_dump), { ask = "dump" }, icon = Icons.Rounded.Delete, enabled = !job.active)
+                    if (stopped != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StoppedActions(vm, stopped, locked, primary = false) { ask = "leftover" } }
+                    else if (s.dump > 0) RcButton(stringResource(R.string.ui_storage_delete_dump), { ask = "dump" }, icon = Icons.Rounded.Delete, enabled = !locked)
                 }
             }
             if (s.dumpInPlace && (stopped != null || s.leftover > 0)) {
                 SizeRow(stringResource(when { stopped == null -> R.string.ui_storage_dump_leftover; stopped.copy -> R.string.ui_copy_stopped_title; else -> R.string.ui_nup_stopped_title }),
                     ctx.size(s.leftover), shown(Paths.dumpDir.path)) {
-                    if (stopped != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StoppedActions(vm, stopped, job.active, primary = false) { ask = "leftover" } }
-                    else RcButton(stringResource(R.string.ui_dump_leftover_delete), { ask = "leftover" }, icon = Icons.Rounded.Delete, enabled = !job.active)
+                    if (stopped != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StoppedActions(vm, stopped, locked, primary = false) { ask = "leftover" } }
+                    else RcButton(stringResource(R.string.ui_dump_leftover_delete), { ask = "leftover" }, icon = Icons.Rounded.Delete, enabled = !locked)
                 }
             }
         }
@@ -111,18 +115,18 @@ fun StorageScreen(vm: AppViewModel, onBack: () -> Unit) {
         GlassCard(Modifier.fillMaxWidth(), padding = 12.dp) {
             SectionTitle(stringResource(R.string.ui_storage_own))
             SizeRow(stringResource(R.string.ui_storage_build), ctx.size(maxOf(s.build, 0) + maxOf(s.library, 0)), stringResource(R.string.ui_storage_build_detail)) {
-                RcButton(stringResource(R.string.ui_storage_delete_build), { ask = "build" }, icon = Icons.Rounded.Delete, enabled = s.build > 0 || s.library > 0)
+                RcButton(stringResource(R.string.ui_storage_delete_build), { ask = "build" }, icon = Icons.Rounded.Delete, enabled = !locked && (s.build > 0 || s.library > 0))
             }
             SizeRow(stringResource(R.string.ui_storage_shaders), ctx.size(s.shaders), stringResource(R.string.ui_storage_shaders_detail)) {
-                RcButton(stringResource(R.string.ui_storage_delete_shaders), { ask = "shaders" }, icon = Icons.Rounded.Delete, enabled = s.shaders > 0)
+                RcButton(stringResource(R.string.ui_storage_delete_shaders), { ask = "shaders" }, icon = Icons.Rounded.Delete, enabled = !locked && s.shaders > 0)
             }
             SizeRow(stringResource(R.string.ui_storage_logs), ctx.size(s.logs))
             SizeRow(stringResource(R.string.ui_saves), ctx.size(s.saves), stringResource(R.string.ui_storage_saves_detail)) {
-                RcButton(stringResource(R.string.ui_storage_delete_saves), { ask = "saves" }, icon = Icons.Rounded.Warning, kind = Kind.QUIET, enabled = s.saves > 0)
+                RcButton(stringResource(R.string.ui_storage_delete_saves), { ask = "saves" }, icon = Icons.Rounded.Warning, kind = Kind.QUIET, enabled = !locked && s.saves > 0)
             }
         }
     }
-    when (ask) {
+    when (ask.takeUnless { locked }) {
         "build" -> Confirm(stringResource(R.string.ui_storage_delete_build), stringResource(R.string.ui_confirm_build), stringResource(R.string.ui_delete),
             { vm.deleteBuild() }, { ask = null })
         "shaders" -> Confirm(stringResource(R.string.ui_storage_delete_shaders), stringResource(R.string.ui_confirm_shaders), stringResource(R.string.ui_delete),
@@ -158,22 +162,24 @@ fun SavesScreen(vm: AppViewModel, onBack: () -> Unit) {
     }
     val import = rememberLauncherForActivityResult(OpenDocumentInData()) { pendingImport = it?.let { u -> u to false } }
     val importFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { pendingImport = it?.let { u -> u to true } }
+    val running = rememberGameRunning()
     LaunchedEffect(Unit) { vm.refreshSizes() }
     Page(stringResource(R.string.ui_saves), onBack) {
+        if (running) GameRunningNote()
         GlassCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.ui_saves_body), style = MaterialTheme.typography.bodyLarge, color = Rc.text2)
             Mono(Paths.saveDir.path + "  " + ctx.size(ui.sizes.saves))
             RcButton(stringResource(R.string.ui_saves_export), { export.launch("pkpal-saves-$stamp.zip") }, Modifier.fillMaxWidth().initialFocus(),
-                icon = Icons.Rounded.Upload, kind = Kind.PRIMARY, big = true, enabled = ui.sizes.saves > 0)
+                icon = Icons.Rounded.Upload, kind = Kind.PRIMARY, big = true, enabled = !running && ui.sizes.saves > 0)
             RcButton(stringResource(R.string.ui_saves_import), { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-                Modifier.fillMaxWidth(), icon = Icons.Rounded.Download, big = true)
+                Modifier.fillMaxWidth(), icon = Icons.Rounded.Download, big = true, enabled = !running)
             RcButton(stringResource(R.string.ui_saves_import_folder), { importFolder.launch(DATA_ROOT_DOC) }, Modifier.fillMaxWidth(),
-                icon = Icons.Rounded.FolderOpen, big = true)
+                icon = Icons.Rounded.FolderOpen, big = true, enabled = !running)
             Text(stringResource(R.string.ui_saves_import_facts), style = MaterialTheme.typography.bodySmall, color = Rc.text3)
             result?.let { (ok, msg) -> Banner(msg, if (ok) Rc.accent else Rc.danger, if (ok) Rc.tintAccent else Rc.tintDanger, if (ok) Icons.Rounded.Download else Icons.Rounded.Error) }
         }
     }
-    pendingImport?.let { (uri, folder) ->
+    pendingImport?.takeUnless { running }?.let { (uri, folder) ->
         Confirm(stringResource(R.string.ui_saves_import), stringResource(R.string.ui_saves_import_facts), stringResource(R.string.ui_saves_import_yes), {
             scope.launch {
                 result = withContext(Dispatchers.IO) {
@@ -189,7 +195,7 @@ fun SavesScreen(vm: AppViewModel, onBack: () -> Unit) {
 private fun exportSaves(ctx: Context, uri: Uri): Int {
     val root = Paths.saveDir
     var n = 0
-    (ctx.contentResolver.openOutputStream(uri) ?: error("cannot write $uri")).use { os ->
+    (ctx.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write $uri")).use { os ->
         ZipOutputStream(os.buffered()).use { zip ->
             root.walkTopDown().filter { it.isFile }.forEach { f ->
                 zip.putNextEntry(ZipEntry("save/" + f.relativeTo(root).invariantSeparatorsPath).apply { time = f.lastModified() })
@@ -203,22 +209,24 @@ private fun exportSaves(ctx: Context, uri: Uri): Int {
 }
 
 /**
- * Puts a save zip or save folder ([folder]: a picker tree; from this app or a PC) in place of the save folder. The source is only
- * read: a zip is unpacked into <dataRoot>/save-import.tmp and then checked, a folder is checked and only its save copied there
- * (one check, [saveRootIn]). Then the current save moves to <dataRoot>/save-backup-<time>, so nothing is lost. Zip entries that
- * would land outside the folder are refused. Returns the backup folder.
+ * Puts a save zip or save folder ([folder]: a picker tree; from this app or a PC) in place: [SaveImport] lays it out for the active
+ * player next to the save folder. Then the current save folder moves to <dataRoot>/save-backup-<time>, so nothing is lost. The source
+ * is only read; zip entries that would land outside the folder are refused. Returns the backup folder.
  */
 private fun importSaves(ctx: Context, uri: Uri, folder: Boolean): String {
     val tmp = File(Paths.dataRoot, "save-import.tmp").apply { deleteRecursively(); mkdirs() }
     try {
-        val content = if (folder) {
-            // copying only the save keeps a picked PKPal folder (which holds save-import.tmp) from copying into itself
-            val save = Copier.nodeOf(ctx, uri)?.let(::saveRootIn) ?: error(ctx.getString(R.string.ui_saves_bad_folder))
-            Copier.copy(save, tmp, { false }) {}
-            tmp
-        } else {
-            unzip(ctx, uri, tmp)
-            (saveRootIn(FileNode(tmp)) as FileNode?)?.file ?: error(ctx.getString(R.string.ui_saves_bad_zip))
+        val picked = if (folder) Copier.nodeOf(ctx, uri) ?: error(ctx.getString(R.string.ui_saves_bad_folder))
+            else FileNode(File(tmp, "zip").also { unzip(ctx, uri, it) })
+        val content = File(tmp, "save")
+        try {
+            SaveImport.stage(picked, Paths.saveDir, Profiles.accountKeyOf(Profiles.load().activeProfile().uid), content)
+        } catch (e: SaveImport.Refused) {
+            error(ctx.getString(when {
+                e.why == SaveImport.Refusal.SEVERAL -> R.string.ui_saves_several
+                folder -> R.string.ui_saves_bad_folder
+                else -> R.string.ui_saves_bad_zip
+            }))
         }
         val backup = File(Paths.dataRoot, "save-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
         if (Paths.saveDir.exists() && !Paths.saveDir.renameTo(backup)) error("cannot move ${Paths.saveDir} to $backup")
@@ -238,13 +246,4 @@ private fun unzip(ctx: Context, uri: Uri, dst: File) {
             }
         }
     }
-}
-
-/**
- * The save folder in [n]: its "save" folder or [n] itself, whichever holds a save. The runtime (fs.cpp) keeps each save as a
- * folder with a <key>.meta file next to it: device.meta at the top, account/<user>.meta one level down. Null when neither does.
- */
-private fun saveRootIn(n: Node): Node? {
-    fun Node.isMeta() = !isDir && name.endsWith(".meta", ignoreCase = true)
-    return listOfNotNull(n.child("save"), n).firstOrNull { r -> r.isDir && r.children().any { it.isMeta() || it.isDir && it.children().any { c -> c.isMeta() } } }
 }

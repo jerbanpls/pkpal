@@ -220,6 +220,7 @@
     <string name="ui_storage_free">%1$s libres</string>
     <string name="ui_saves">Sauvegardes</string>
     <string name="ui_saves_detail">Transférer des sauvegardes entre un PC et ce téléphone</string>
+    <string name="ui_game_crashed">Le jeu s\'est arrêté à cause d\'une erreur.</string>
     <string name="ui_logs">Journaux</string>
     <string name="ui_logs_detail">Voir et partager le dernier journal</string>
     <string name="ui_about">À propos</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">Facultatif : apportez les shaders du PC</string>
     <string name="ui_help_5">Une installation de PKPal ou Recompia sur un PC a un dossier shader_cache. Copiez-le dans PKPal/shader_cache sur le téléphone (/sdcard/PKPal/shader_cache, sans son dossier corpus) : PKPal l\'y trouve et le vérifie, ce qui évite la longue traduction des shaders sur le téléphone.</string>
     <string name="ui_storage_where">Ce téléphone</string>
+    <string name="ui_storage_running">Fermez d’abord le jeu. Il utilise encore ces fichiers.</string>
     <string name="ui_storage_free_label">Espace libre</string>
     <string name="ui_storage_dump">Fichiers du jeu</string>
     <string name="ui_storage_dump_in_place">Lus sur place depuis %1$s (non stockés par PKPal)</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">Sauvegarde importée. La sauvegarde précédente est dans %1$s.</string>
     <string name="ui_saves_bad_zip">Ce zip ne contient pas de dossier de sauvegardes.</string>
     <string name="ui_saves_bad_folder">Ce dossier ne contient pas de sauvegarde. Choisissez le dossier des sauvegardes, ou le dossier qui le contient.</string>
+    <string name="ui_saves_several">Cela contient les sauvegardes de plusieurs joueurs. Choisissez le dossier d\'un seul.</string>
     <string name="ui_logs_none">Pas encore de journaux. Ils apparaissent après une partie ou une compilation.</string>
     <string name="ui_logs_empty">Ce journal est vide.</string>
     <string name="ui_logs_flight">Un enregistrement de vol coop (binaire). Enregistrez une copie et joignez-la au rapport de bogue. Il contient des octets de messages coop : un nom de joueur peut donc s\'y trouver.</string>
@@ -490,6 +493,7 @@
     <string name="ui_upd_err_signature">Cette mise à jour est signée avec une autre clé que le PKPal installé ici (une version de test, ou une version compilée par quelqu\'un d\'autre) : Android ne peut donc pas l\'installer par-dessus. Pour passer à la version officielle : exportez vos sauvegardes (Sauvegardes), désinstallez PKPal et installez l\'APK depuis la page de la version. Vos sauvegardes et vos shaders dans le dossier PKPal restent ; la bibliothèque du jeu est recompilée.</string>
     <string name="ui_upd_err_not_newer">L\'appli téléchargée (%1$s) n\'est pas plus récente que celle-ci.</string>
     <string name="ui_upd_err_aborted">L\'installation a été annulée. Appuyez sur Réessayer pour l\'installer : le téléchargement est conservé.</string>
+    <string name="ui_upd_err_game">Fermez d’abord le jeu pour ne rien perdre de votre partie. Appuyez ensuite sur Réessayer.</string>
     <string name="ui_upd_err_conflict">Android a refusé la mise à jour car elle est en conflit avec l\'appli installée, en général parce que les deux sont signées avec des clés différentes (%1$s).</string>
     <string name="ui_upd_err_storage">Pas assez de stockage libre pour installer la mise à jour. Libérez de l\'espace et réessayez.</string>
     <string name="ui_upd_err_install">Android n\'a pas pu installer la mise à jour (%1$s).</string>

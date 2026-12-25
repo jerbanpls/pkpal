@@ -27,6 +27,8 @@ pub struct App {
     cx: Cx,
     pages: [Box<dyn Page>; 5],
     tab: Tab,
+    /// The window was looked at once: does it fit the screen.
+    fits: bool,
     /// The pages before this one, for B.
     before: Vec<Tab>,
     pad: Option<Pad>,
@@ -57,6 +59,7 @@ impl App {
                 Box::<super::settings::SettingsPage>::default(),
             ],
             tab: Tab::Play,
+            fits: false,
             before: Vec::new(),
             pad: None,
             garden: Garden::default(),
@@ -184,7 +187,8 @@ impl App {
             let (game_dir, theirs) = (self.cx.game_dir.clone(), exit.clone());
             self.cx.start_job("play.after", move |job| play::start::after(job, &game_dir, &theirs));
             if !exit.well() {
-                self.cx.fail(&Error::new("play.crashed").detail(format!("exit code {:?}, {} reports", exit.code, exit.reports.len())));
+                // the Play page says it: a message up here would go with the end of the job above
+                log::line("window", &Error::new("play.crashed").detail(format!("exit code {:?}, {} reports", exit.code, exit.reports.len())).log_line());
             }
             for page in &mut self.pages {
                 page.game_ended(&mut self.cx, &exit);
@@ -314,11 +318,33 @@ impl App {
         });
     }
 
+    /// A window taller than the screen between its bars, or in the middle of all of it, hides the running job at its foot: put right once.
+    fn fit_screen(&mut self, ctx: &egui::Context) {
+        let Some(screen) = ctx.input(|i| i.viewport().monitor_size) else { return };
+        if std::mem::replace(&mut self.fits, true) || self.filled(ctx) {
+            return;
+        }
+        let (size, place) = (ctx.screen_rect().size(), ctx.input(|i| i.viewport().outer_rect.map(|r| r.min)));
+        let room = (screen.y - super::BARS).max(super::SMALLEST.y);
+        let height = size.y.min(room);
+        if size.y > room {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(size.x, height)));
+        }
+        if let Some(at) = place.filter(|at| (0.0..screen.y).contains(&at.y) && at.y + height > room) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(at.x, room - height)));
+        }
+    }
+
+    /// Maximized or fullscreen.
+    fn filled(&self, ctx: &egui::Context) -> bool {
+        ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false))
+    }
+
     fn keep_size(&mut self, ctx: &egui::Context) {
         if self.game_mode {
             return;
         }
-        let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false));
+        let maximized = self.filled(ctx);
         let size = ctx.screen_rect().size();
         self.cx.cfg.window = Some(match self.cx.cfg.window {
             Some(before) if maximized => Window { maximized, ..before }, // the size to go back to
@@ -361,6 +387,7 @@ impl App {
         self.content(ctx);
         self.focus.forget_switched_off(ctx);
         self.focus.keep(ctx, self.cx.input == Input::Pad, tab_id(self.tab));
+        self.fit_screen(ctx);
         self.keep_size(ctx);
         if let Some(tab) = self.cx.go.take() {
             self.open(tab);

@@ -121,6 +121,8 @@ fun BuildPanel(vm: AppViewModel, inWizard: Boolean, onFinish: () -> Unit, onChan
     val build = job.kind == JobKind.BUILD || job.kind == JobKind.SHADERS
     val shaderChoices: @Composable () -> Unit = { ShaderChoices(vm, ui, fakeOk, { pickShaders.launch(DATA_ROOT_DOC) }, { f -> startKind(JobKind.SHADERS, f) }, { vm.startShaders(false, small = true) }) }
 
+    // the open game has its library, shaders and game files in use: nothing here is started or replaced under it
+    if (rememberGameRunning() && !job.active) { GameRunningNote(); return }
     when {
         job.active && build -> Running(vm, job)
         job.active -> JobProgress(vm, job, when (job.kind) {

@@ -48,6 +48,7 @@ fun PkpalApp(keyNav: MutableState<Boolean>) {
     val start = androidx.compose.runtime.remember { if (ui.setupDone) Routes.HOME else Routes.SETUP }
     val ctx = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh(); Updater.onResume(ctx) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { Updater.onPause() }
     PkpalTheme {
         ProvideKeyNav(keyNav) {
             Surface(Modifier.fillMaxSize(), color = Rc.bg) {

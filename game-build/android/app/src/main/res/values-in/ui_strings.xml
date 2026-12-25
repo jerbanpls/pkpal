@@ -220,6 +220,7 @@
     <string name="ui_storage_free">%1$s kosong</string>
     <string name="ui_saves">Save</string>
     <string name="ui_saves_detail">Pindahkan save antara PC dan ponsel ini</string>
+    <string name="ui_game_crashed">Game berhenti karena kesalahan.</string>
     <string name="ui_logs">Log</string>
     <string name="ui_logs_detail">Lihat dan bagikan log terbaru</string>
     <string name="ui_about">Tentang</string>
@@ -410,6 +411,7 @@
     <string name="ui_help_5_title">Opsional: bawa shader dari PC</string>
     <string name="ui_help_5">Instalasi PKPal atau Recompia di PC memiliki folder shader_cache. Salin ke PKPal/shader_cache di ponsel (/sdcard/PKPal/shader_cache, tanpa folder corpus-nya): PKPal menemukannya di sana dan memeriksanya, sehingga Anda tidak perlu menjalani terjemahan shader yang lama di ponsel.</string>
     <string name="ui_storage_where">Ponsel ini</string>
+    <string name="ui_storage_running">Tutup game dulu. Game masih memakai file ini.</string>
     <string name="ui_storage_free_label">Ruang kosong</string>
     <string name="ui_storage_dump">File game</string>
     <string name="ui_storage_dump_in_place">Dibaca langsung dari %1$s (tidak disimpan oleh PKPal)</string>
@@ -441,6 +443,7 @@
     <string name="ui_saves_imported">Save diimpor. Save sebelumnya ada di %1$s.</string>
     <string name="ui_saves_bad_zip">Zip itu tidak berisi folder save.</string>
     <string name="ui_saves_bad_folder">Folder itu tidak berisi save. Pilih folder save, atau folder yang memuatnya.</string>
+    <string name="ui_saves_several">Itu berisi simpanan beberapa pemain. Pilih folder salah satunya.</string>
     <string name="ui_logs_none">Belum ada log. Log muncul setelah game atau build dijalankan.</string>
     <string name="ui_logs_empty">Log ini kosong.</string>
     <string name="ui_logs_flight">Rekaman data co-op (biner). Simpan salinannya lalu lampirkan ke laporan bug. Rekaman ini memuat byte pesan co-op, jadi nama pemain bisa ada di dalamnya.</string>
@@ -490,6 +493,7 @@
     <string name="ui_upd_err_signature">Pembaruan ini ditandatangani dengan kunci yang berbeda dari PKPal yang terpasang di sini (build uji coba, atau build buatan orang lain), jadi Android tidak dapat memasangnya di atas yang ini. Untuk beralih ke rilis resmi: ekspor save Anda (Save), copot pemasangan PKPal, lalu pasang APK dari halaman rilis. Save dan shader Anda di folder PKPal tetap ada; library game dibangun ulang.</string>
     <string name="ui_upd_err_not_newer">Aplikasi yang diunduh (%1$s) tidak lebih baru dari yang ini.</string>
     <string name="ui_upd_err_aborted">Pemasangan dibatalkan. Tekan Coba lagi untuk memasangnya: unduhan tetap disimpan.</string>
+    <string name="ui_upd_err_game">Tutup game dulu agar permainanmu tidak hilang. Lalu tekan Coba lagi.</string>
     <string name="ui_upd_err_conflict">Android menolak pembaruan karena bentrok dengan aplikasi yang terpasang, biasanya karena keduanya ditandatangani dengan kunci berbeda (%1$s).</string>
     <string name="ui_upd_err_storage">Penyimpanan kosong tidak cukup untuk memasang pembaruan. Kosongkan sebagian ruang lalu coba lagi.</string>
     <string name="ui_upd_err_install">Android tidak dapat memasang pembaruan (%1$s).</string>

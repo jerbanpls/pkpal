@@ -89,7 +89,7 @@ To start from Steam (Game Mode on the Deck): use **Add to Steam** in the launche
 - Free space: about 8.25 GB for the game files, 2.6 GB while the game is built (0.6 GB stay) and 6.6 GB for the shaders. Translating the shaders on the phone needs 12 GB free when it starts.
 
 **Set up:**
-1. Download `PKPal-<version>-android-arm64.apk` from the [releases page](https://github.com/jerbanpls/pkpal/releases) and open it on the phone. Allow your browser or file manager to install apps if Android asks.
+1. Download `PKPal-<version>-android-arm64.apk` from the [releases page](https://github.com/jerbanpls/pkpal/releases) and open it on the phone. Allow your browser or file manager to install apps if Android asks. If Google Play Protect asks to send the app for a security check, you can press **Don't send**: PKPal is installed all the same.
 2. Copy your dump to the phone: connect it to the PC with a USB cable, choose **File transfer** on the phone, and copy the whole folder, or the `.nup` file, into the phone's `Download` folder. A microSD card or a USB drive works too. Copy in binary mode: a text-mode FTP copy damages the files.
 3. Open PKPal and press **Get started**. On **Storage access**, press **Allow storage access** and allow access to all files: the app reads your dump where it is and keeps its own data in `/sdcard/PKPal`. If a Recompia folder is on the phone, the app asks what to do with it: see [Coming from Recompia](#coming-from-recompia).
 4. On **Game files**, a dump in `Download` or at the top of the phone's storage is listed under **Found on this phone**. Otherwise press **Choose a folder**, or **Choose a .nup file**, and pick it. A folder is checked and read where it is, nothing is copied. A `.nup` file on the phone's own storage is mostly read where it is too: only its compressed part is unpacked into `/sdcard/PKPal/dump`, so leave the file in its place. (A folder the app cannot read in place is offered as a copy into `/sdcard/PKPal/dump` instead.)
@@ -273,7 +273,7 @@ All of these are in the game folder: the folder of the launcher (on macOS, `Appl
 
 | What | Where |
 |---|---|
-| Saves | `save`. **Saves** on Home exports them as a zip for a PC, or imports a zip of a save folder from a PC. |
+| Saves | `save`. **Saves** on Home exports them as a zip for a PC, or imports a zip of a save folder from a PC. One player's save goes to the player chosen under **Players**; the other players keep theirs. |
 | Settings | `pkp.ini` and `controls.ini`. The touch controls' settings and layout are kept inside the app. |
 | Log | `logs/pkp.log`. **Logs** on Home shows the latest logs and can share them or save a copy. |
 | Translated shaders | `shader_cache` (about 6.6 GB) |

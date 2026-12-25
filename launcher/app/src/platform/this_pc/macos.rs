@@ -3,7 +3,7 @@
 //! macOS: sysctl, libproc and the C library.
 
 use super::unix::{addresses, Address, IF_ETHERNET};
-use super::{Adapter, Processor, VulkanLoader, IF_LOOPBACK, IF_TUNNEL};
+use super::{Adapter, Memory, Processor, VulkanLoader, IF_LOOPBACK, IF_TUNNEL};
 use std::ffi::{c_void, CStr};
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 
@@ -49,8 +49,21 @@ fn sysctl<const N: usize>(name: &CStr) -> Option<([u8; N], usize)> {
     (rc == 0).then_some((value, len))
 }
 
-pub fn memory_total() -> Option<u64> {
-    sysctl::<8>(c"hw.memsize").filter(|(_, len)| *len == 8).map(|(value, _)| u64::from_ne_bytes(value))
+pub fn memory() -> Option<Memory> {
+    let total = sysctl::<8>(c"hw.memsize").filter(|(_, len)| *len == 8).map(|(value, _)| u64::from_ne_bytes(value))?;
+    // SAFETY: zeros are a valid value of this plain structure, and count says how much of it there is, in units of integer_t
+    let (rc, pages) = unsafe {
+        let mut pages: libc::vm_statistics64 = std::mem::zeroed();
+        let mut count = (std::mem::size_of_val(&pages) / std::mem::size_of::<libc::integer_t>()) as libc::mach_msg_type_number_t;
+        #[allow(deprecated)] // the crate wants another one for it
+        let host = libc::mach_host_self();
+        (libc::host_statistics64(host, libc::HOST_VM_INFO64, std::ptr::from_mut(&mut pages).cast(), &mut count), pages)
+    };
+    // SAFETY: a plain question
+    let size = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    // what is free, and what the system takes back when a program needs it
+    let free = u64::from(pages.free_count) + u64::from(pages.inactive_count) + u64::from(pages.purgeable_count);
+    (rc == libc::KERN_SUCCESS).then(|| Memory { total, free: (free * size).min(total) })
 }
 
 pub fn processor() -> Processor {

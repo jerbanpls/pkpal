@@ -100,6 +100,7 @@ impl Ini {
     }
 
     pub fn parse(text: &str) -> Ini {
+        let text = text.trim_start_matches('\u{feff}'); // some editors begin a file with it; before a section it would hide its name
         let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
         let final_eol = text.ends_with('\n');
         let lines = text.lines().map(|l| l.to_string()).collect();
@@ -291,7 +292,7 @@ mod tests {
 
     #[test]
     fn a_value_that_would_read_as_a_comment_is_quoted() {
-        let mut ini = Ini::parse("[a]\n");
+        let mut ini = Ini::parse("\u{feff}[a]\n");
         ini.set("a", "name", "x ;y");
         assert_eq!(ini.to_text(), "[a]\nname = \"x ;y\"\n");
         assert_eq!(ini.get("a", "name").as_deref(), Some("x ;y"));

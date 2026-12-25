@@ -304,7 +304,7 @@ private fun CloudIslandsCard() {
             singleLine = true, isError = !portOk,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-        Text(stringResource(if (caFound) R.string.ui_set_cloud_ca_found else R.string.ui_set_cloud_ca_missing),
+        if (server.isNotBlank()) Text(stringResource(if (caFound) R.string.ui_set_cloud_ca_found else R.string.ui_set_cloud_ca_missing),
             style = MaterialTheme.typography.bodySmall, color = if (caFound) Rc.text3 else Rc.accent, modifier = Modifier.padding(horizontal = 12.dp))
         Text(stringResource(R.string.ui_set_cloud_note), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
     }

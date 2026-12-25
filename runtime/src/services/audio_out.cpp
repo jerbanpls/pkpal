@@ -34,6 +34,7 @@
 #include "audio_thread.h"
 #include "nxrt/audio_sink.h"
 #include "nxrt/config.h"
+#include "nxrt/diag.h"
 #include "nxrt/gauge.h"
 #include "nxrt/host_device.h"
 #include "nxrt/log.h"
@@ -443,6 +444,12 @@ void Stream::pace() {
             idle = true;
             last_release = {};
             cv_.wait(lk, [this] { return !started_ || !queue_.empty(); });
+            continue;
+        }
+        if (nxrt::diag_suspended()) {   // a phone app in the background: no buffer is released, so the game's sound threads sleep too
+            idle = true;
+            last_release = {};
+            cv_.wait_for(lk, std::chrono::milliseconds(100), [this] { return !started_; });
             continue;
         }
         const uint64_t epoch = epoch_;

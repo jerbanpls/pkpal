@@ -12,9 +12,7 @@ pub struct Relay {
 
 impl Relay {
     pub fn start(port: u16, password: &str) -> Result<Relay> {
-        if password.len() > 255 {
-            return Err(Error::new("net.bad_password"));
-        }
+        net::linkplay::check_password(password)?;
         let cfg = pokopia_relay::Config { password: password.into(), log: Some(Arc::new(|line: &str| log::line("relay", line))), ..Default::default() };
         let server = pokopia_relay::RelayServer::start(("0.0.0.0", port), cfg, 0)
             .map_err(|e| Error::new("net.cannot_listen").with("port", port).detail(e))?;

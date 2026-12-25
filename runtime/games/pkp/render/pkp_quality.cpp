@@ -374,9 +374,15 @@ bool quality_preset(const char* name, play::Settings& s) {
     d.lod_bias = p->lod_bias;
     d.anisotropy = p->anisotropy;
     d.shadow_quality = p->shadows;
+    const Preset* before = find_preset(d.quality_preset);
     if (p->frame) {
         d.render_scale = p->render_scale;
         d.fps_cap = p->fps_cap;
+    } else if (before && before->frame) {
+        // the device preset's own, or it would be "custom" by now: they go with it
+        static const play::DisplaySettings own = play::default_settings().display;
+        d.render_scale = own.render_scale;
+        d.fps_cap = own.fps_cap;
     }
     d.quality_preset = p->name;
     return true;

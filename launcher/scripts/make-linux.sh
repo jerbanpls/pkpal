@@ -48,7 +48,7 @@ install -m 755 "$rt" "$pkg/tools/build/sdk/libpkp_rt.so"
 cp -R "$parts/." "$pkg/"
 
 # the build kit: what pkp_build.py runs from tools/build
-cp "$repo/game-build/release_b/pkp_build.py" "$repo/game-build/release_b/dump_hashes.json" "$pkg/tools/build/"
+cp "$repo/game-build/release_b/pkp_build.py" "$repo/game-build/release_b/pkp_guard.py" "$repo/game-build/release_b/dump_hashes.json" "$pkg/tools/build/"
 cp "$repo/game-build/src/pkp_stub.cpp" "$repo/game-build/src/pkp_rt_api.h" "$pkg/tools/build/sdk/"
 # the optimized build (pkp_build.py --optimize) with its profile tools
 for f in pkp_pgo.py profile_writer.cpp session.nxs; do

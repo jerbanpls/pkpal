@@ -308,6 +308,7 @@ class BuildService : Service() {
         pb.environment().putAll(env)
         val p = pb.start()
         process = p
+        if (cancelled) p.destroy()   // pressed before there was a process to stop (cancel() found none)
         var donePath: String? = null
         var error: String? = null
         p.inputStream.bufferedReader().useLines { lines ->
@@ -348,6 +349,21 @@ class BuildService : Service() {
         val total = runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
         dst.parentFile?.mkdirs()
         val part = File(dst.parentFile, dst.name + ".part")
+        try {
+            copyLibrary(uri, part, total)
+            checkLibrary(part)
+        } catch (e: Exception) {   // cancelled too: a copy starts from the beginning, so its half is no use
+            part.delete()
+            throw e
+        }
+        dst.delete()
+        if (!part.renameTo(dst)) throw IOException("cannot rename $part")
+        out.println("imported ${dst.length()} bytes to $dst")
+        GameLauncher.syncDevLibrary(this) ?: throw IOException("cannot install the library into app storage")
+        record(this, "imported")
+    }
+
+    private fun copyLibrary(uri: Uri, part: File, total: Long) {
         var moved = 0L
         (contentResolver.openInputStream(uri) ?: throw IOException("cannot open $uri")).use { input ->
             part.outputStream().use { o ->
@@ -362,17 +378,6 @@ class BuildService : Service() {
                 }
             }
         }
-        try {
-            checkLibrary(part)
-        } catch (e: IOException) {
-            part.delete()
-            throw e
-        }
-        dst.delete()
-        if (!part.renameTo(dst)) throw IOException("cannot rename $part")
-        out.println("imported ${dst.length()} bytes to $dst")
-        GameLauncher.syncDevLibrary(this) ?: throw IOException("cannot install the library into app storage")
-        record(this, "imported")
     }
 
     private fun importShaders(uri: Uri, out: PrintWriter) {

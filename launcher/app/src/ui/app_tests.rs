@@ -97,6 +97,51 @@ fn a_click_on_a_tab_opens_it() {
 }
 
 #[test]
+fn a_window_taller_than_the_screen_is_made_lower_once() {
+    let mut b = Bench::new(None);
+    let mut heights = |screen: f32| {
+        b.app.fits = false;
+        [0; 2].map(|_| {
+            let mut raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, super::super::FIRST)), ..Default::default() };
+            raw.viewports.entry(egui::ViewportId::ROOT).or_default().monitor_size = Some(egui::vec2(1366.0, screen));
+            let app = &mut b.app;
+            let out = b.ctx.run(raw, |ctx| app.draw(ctx));
+            out.viewport_output[&egui::ViewportId::ROOT].commands.iter().find_map(|c| match c {
+                egui::ViewportCommand::InnerSize(size) => Some(size.y),
+                _ => None,
+            })
+        })
+    };
+    assert_eq!(heights(768.0), [Some(768.0 - super::super::BARS), None]);
+    assert_eq!(heights(1080.0), [None, None]);
+}
+
+/// It opens in the middle of the whole screen, the taskbar included.
+#[test]
+fn a_window_that_opens_behind_the_taskbar_is_moved_up() {
+    let mut b = Bench::new(None);
+    let mut moved_to = |height: f32, top: f32, screen: f32| {
+        b.app.fits = false;
+        let size = egui::vec2(1180.0, height);
+        let mut raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), ..Default::default() };
+        let window = raw.viewports.entry(egui::ViewportId::ROOT).or_default();
+        window.monitor_size = Some(egui::vec2(1366.0, screen));
+        window.outer_rect = Some(egui::Rect::from_min_size(egui::pos2(93.0, top), size));
+        let app = &mut b.app;
+        let out = b.ctx.run(raw, |ctx| app.draw(ctx));
+        out.viewport_output[&egui::ViewportId::ROOT].commands.iter().find_map(|c| match c {
+            egui::ViewportCommand::OuterPosition(to) => Some((to.x, to.y)),
+            _ => None,
+        })
+    };
+    assert_eq!(moved_to(678.0, 45.0, 768.0), Some((93.0, 0.0)));
+    assert_eq!(moved_to(600.0, 84.0, 768.0), Some((93.0, 78.0)));
+    assert_eq!(moved_to(760.0, 4.0, 768.0), Some((93.0, 0.0)));
+    assert_eq!(moved_to(760.0, 160.0, 1080.0), None);
+    assert_eq!(moved_to(678.0, 900.0, 768.0), None, "on a screen below the first");
+}
+
+#[test]
 fn the_size_of_the_window_is_kept_when_it_closes() {
     let dir = TestDir::new("window");
     let file = dir.join("launcher.json");

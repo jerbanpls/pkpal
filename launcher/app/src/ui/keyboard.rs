@@ -62,11 +62,14 @@ impl Entry {
         let mut done = false;
         if cx.input == Input::Mouse {
             widgets::heading(ui, &self.title);
-            let field = ui.add(TextEdit::singleline(&mut self.text).char_limit(self.max).desired_width(f32::INFINITY));
+            // as far from its round ends as a button's word
+            let margin = egui::Margin::from(ui.spacing().button_padding);
+            let mut field = ui.add(TextEdit::singleline(&mut self.text).char_limit(self.max).desired_width(f32::INFINITY).margin(margin));
             if !std::mem::replace(&mut self.field_focused, true) {
                 field.request_focus();
             }
             done = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            field.rect += margin; // egui gives the text's place; the ring goes around the field
             widgets::focusable(ui, field);
         } else {
             widgets::card(ui, |ui| {

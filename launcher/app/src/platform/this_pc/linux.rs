@@ -3,7 +3,7 @@
 //! Linux: /proc, /sys and the C library.
 
 use super::unix::{addresses, Address, IF_ETHERNET};
-use super::{Adapter, GetInstanceProcAddr, Processor, VulkanLoader, IF_LOOPBACK, IF_PPP, IF_TUNNEL, IF_WIFI, NO_ENTRY_POINT};
+use super::{Adapter, GetInstanceProcAddr, Memory, Processor, VulkanLoader, IF_LOOPBACK, IF_PPP, IF_TUNNEL, IF_WIFI, NO_ENTRY_POINT};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -65,8 +65,32 @@ fn kind(name: &str, loopback: bool) -> (u32, &'static str) {
     }
 }
 
-pub fn memory_total() -> Option<u64> {
-    meminfo_kb(&std::fs::read_to_string("/proc/meminfo").ok()?, "MemTotal").map(|kb| kb * 1024)
+pub fn memory() -> Option<Memory> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let bytes = |key| meminfo_kb(&text, key).map(|kb| kb * 1024);
+    let all = Memory { total: bytes("MemTotal")?, free: bytes("MemAvailable")? };
+    let groups = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+    Some(within_groups(all, &groups, Path::new("/sys/fs/cgroup")))
+}
+
+/// `all`, or less where a control group this program is in, or one above it, has a limit (cgroup v2). `groups`: /proc/self/cgroup.
+fn within_groups(all: Memory, groups: &str, root: &Path) -> Memory {
+    let Some(own) = groups.lines().find_map(|l| l.strip_prefix("0::/")) else { return all };
+    let own = root.join(own);
+    let limits = own.ancestors().take_while(|folder| folder.starts_with(root)).filter_map(group_memory);
+    limits.fold(all, |least, group| Memory { total: least.total.min(group.total), free: least.free.min(group.free) })
+}
+
+/// None: no limit ("max"), or no such files.
+fn group_memory(folder: &Path) -> Option<Memory> {
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
+    let total: u64 = read("memory.max")?.trim().parse().ok()?;
+    let used: u64 = read("memory.current")?.trim().parse().ok()?;
+    // the system takes these back when a program needs them
+    let stat = read("memory.stat")?;
+    let files = stat.lines().filter_map(|l| l.strip_prefix("inactive_file ").or(l.strip_prefix("active_file ")));
+    let files: u64 = files.filter_map(|n| n.trim().parse::<u64>().ok()).sum();
+    Some(Memory { total, free: total.saturating_sub(used.saturating_sub(files)) })
 }
 
 /// A `/proc/meminfo` value: `MemTotal:  16351904 kB` -> 16351904.
@@ -134,6 +158,26 @@ mod tests {
         let text = "processor\t: 0\nmodel name\t: First CPU\nmicrocode\t: 0x12b\n\nprocessor\t: 1\nmodel name\t: Second CPU\n";
         assert_eq!(cpuinfo(text), Processor { brand: Some("First CPU".into()), microcode: Some(0x12B) });
         assert_eq!(cpuinfo(""), Processor::default());
+    }
+
+    #[test]
+    fn the_smallest_limit_of_the_groups_counts() {
+        let dir = crate::fsutil::TestDir::new("groups");
+        let group = |name: &str, max: &str| {
+            let folder = dir.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            for (file, text) in [("memory.max", max), ("memory.current", "700\n"), ("memory.stat", "anon 400\ninactive_file 200\nactive_file 100\n")] {
+                std::fs::write(folder.join(file), text).unwrap();
+            }
+        };
+        let all = Memory { total: 9000, free: 5000 };
+        assert_eq!(within_groups(all, "0::/a/b\n", &dir), all);
+        group("a", "1000\n");
+        group("a/b", "max\n");
+        assert_eq!(within_groups(all, "0::/a/b\n", &dir), Memory { total: 1000, free: 600 });
+        group("a/b", "300\n");
+        assert_eq!(within_groups(all, "0::/a/b\n", &dir), Memory { total: 300, free: 0 });
+        assert_eq!(within_groups(all, "1:memory:/a\n", &dir), all);
     }
 
     #[test]

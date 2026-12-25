@@ -2,7 +2,7 @@
 // Copyright (C) 2026 PKPal contributors
 //! Windows: the system's own functions through the `windows` crate.
 
-use super::{guid_text, microcode_revision, on_public_network, same_file_name, Adapter, GetInstanceProcAddr, Processor, VulkanLoader, NO_ENTRY_POINT};
+use super::{guid_text, microcode_revision, on_public_network, same_file_name, Adapter, GetInstanceProcAddr, Memory, Processor, VulkanLoader, NO_ENTRY_POINT};
 use std::net::Ipv4Addr;
 use std::path::Path;
 use windows::core::{s, w, Result, HSTRING, PCWSTR, PWSTR};
@@ -132,10 +132,11 @@ unsafe fn network(connection: &INetworkConnection) -> Result<(String, bool)> {
     Ok((guid_text(connection.GetAdapterId()?.to_u128()), public))
 }
 
-pub fn memory_total() -> Option<u64> {
+pub fn memory() -> Option<Memory> {
     let mut status = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
-    Some(status.ullTotalPhys)
+    // programs also end when the page file cannot grow, with memory still free
+    Some(Memory { total: status.ullTotalPhys, free: status.ullAvailPhys.min(status.ullAvailPageFile) })
 }
 
 pub fn free_space(dir: &Path) -> Option<u64> {

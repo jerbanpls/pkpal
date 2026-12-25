@@ -2,8 +2,6 @@
 package org.recompia.pkp.ui
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -99,7 +97,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
 @Composable
 private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.BuildState, nav: NavHostController, profiles: Profiles.Store) {
     val act = activity()
-    val pickShaders = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(vm::importShaders) }
+    val running = rememberGameRunning()   // no copy or unpack goes on under the open game
     Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 380.dp).fillMaxWidth())
     val adreno = remember { GpuDriver.isAdreno() }
     var driverRead by remember { mutableStateOf(false) }
@@ -137,7 +135,11 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
         Banner(stringResource(R.string.ui_gpu_home_missing), Rc.warn, Rc.tintWarn, Icons.Rounded.Warning)
         RcButton(stringResource(R.string.ui_gpu_home_fix), { nav.navigate(Routes.SETTINGS) }, icon = Icons.Rounded.Memory)
     }
+    // above Play and in one row: with both the message and Play in view on a phone held sideways
+    if (ui.session?.crashed == true && !running)
+        NavRow(Icons.Rounded.Warning, stringResource(R.string.ui_game_crashed), { nav.navigate(Routes.LOGS) }, detail = stringResource(R.string.ui_logs), background = Rc.tintWarn)
     when (ui.status) {
+        GameStatus.CHECKING -> PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow, enabled = false) {}
         GameStatus.READY -> PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow) { play(act, vm) }
         GameStatus.READY_FAKE -> {
             PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow, enabled = false) {}
@@ -152,7 +154,7 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
         GameStatus.DUMP_MISSING -> {
             val src = stopped?.source
             if (src != null) {
-                PlayButton(stringResource(if (stopped.copy) R.string.ui_copy_continue else R.string.ui_nup_continue), Icons.Rounded.Refresh) { vm.startCopy(src) }
+                PlayButton(stringResource(if (stopped.copy) R.string.ui_copy_continue else R.string.ui_nup_continue), Icons.Rounded.Refresh, enabled = !running) { vm.startCopy(src) }
                 RcButton(stringResource(R.string.ui_dump_choose_files), { openSetup(vm, nav, SetupStep.DUMP) }, icon = Icons.Rounded.FolderOpen, kind = Kind.QUIET)
             } else PlayButton(stringResource(R.string.ui_dump_choose_files), Icons.Rounded.FolderOpen) { openSetup(vm, nav, SetupStep.DUMP) }
         }
@@ -177,7 +179,7 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
     }
     // with game files in use, a stopped job (an add-on unpack, or new game files) is still one press away
     if (stopped?.source != null && ui.status != GameStatus.DUMP_MISSING && ui.status != GameStatus.BUSY)
-        RcButton(stringResource(if (stopped.copy) R.string.ui_copy_continue else R.string.ui_nup_continue), { vm.startCopy(stopped.source) }, icon = Icons.Rounded.Refresh, kind = Kind.QUIET)
+        RcButton(stringResource(if (stopped.copy) R.string.ui_copy_continue else R.string.ui_nup_continue), { vm.startCopy(stopped.source) }, icon = Icons.Rounded.Refresh, kind = Kind.QUIET, enabled = !running)
     val ctx = LocalContext.current
     val session = ui.session
     if (ui.lastPlayed > 0) Text(
@@ -211,6 +213,7 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
 private data class Line(val text: String, val color: androidx.compose.ui.graphics.Color, val tint: androidx.compose.ui.graphics.Color, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private fun statusLine(ctx: Context, s: GameStatus, job: org.recompia.pkp.build.BuildState): Line = when (s) {
+    GameStatus.CHECKING -> Line(ctx.getString(R.string.ui_dump_checking), Rc.info, Rc.tintInfo, Icons.Rounded.Info)
     GameStatus.READY -> Line(ctx.getString(R.string.ui_status_ready), Rc.accent, Rc.tintAccent, Icons.Rounded.CheckCircle)
     GameStatus.READY_FAKE -> Line(ctx.getString(R.string.ui_fake_badge), Rc.warn, Rc.tintWarn, Icons.Rounded.Warning)
     GameStatus.NEEDS_BUILD -> Line(ctx.getString(R.string.ui_status_needs_build), Rc.info, Rc.tintInfo, Icons.Rounded.Info)
@@ -229,7 +232,7 @@ private fun statusLine(ctx: Context, s: GameStatus, job: org.recompia.pkp.build.
 
 @Composable
 private fun PlayButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
-    RcButton(text, onClick, Modifier.fillMaxWidth().widthIn(max = 480.dp).height(76.dp).initialFocus(text), icon = icon, kind = Kind.PRIMARY, big = true, enabled = enabled)
+    RcButton(text, onClick, Modifier.fillMaxWidth().widthIn(max = 480.dp).height(76.dp).initialFocus(text to enabled), icon = icon, kind = Kind.PRIMARY, big = true, enabled = enabled)
 }
 
 /** The controls in use, and the touch controls switch (OverlayPrefs, the same key as Settings): the whole card toggles it. */

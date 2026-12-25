@@ -219,8 +219,9 @@ impl Page for SetupPage {
         self.load(cx);
     }
 
-    fn job_ended(&mut self, cx: &mut Cx, _title: &'static str, _outcome: &Outcome) {
-        self.load(cx);
+    /// What is known may be old now. It is read again when the page is seen, not beside the game that has just started.
+    fn job_ended(&mut self, _cx: &mut Cx, _title: &'static str, _outcome: &Outcome) {
+        (self.state, self.checks) = (None, None);
     }
 
     fn back(&mut self, _cx: &mut Cx) -> bool {
@@ -228,6 +229,9 @@ impl Page for SetupPage {
     }
 
     fn show(&mut self, ui: &mut egui::Ui, cx: &mut Cx) {
+        if self.state.is_none() {
+            self.load(cx);
+        }
         match self.overlay.show(ui, cx) {
             Shown::Asking => return,
             Shown::Answered(tag, answer) => self.answer(cx, tag, answer),
@@ -256,5 +260,28 @@ impl Page for SetupPage {
         }
         self.button(ui, cx, &state.stage, &report);
         Self::spare(ui, cx, state.spare.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{config::Config, fsutil::TestDir, ui::Input};
+
+    #[test]
+    fn after_a_job_the_checks_wait_until_the_page_is_seen() {
+        let (ctx, dir) = (egui::Context::default(), TestDir::new("setup-page"));
+        crate::ui::look::install_fonts(&ctx);
+        let mut cx = Cx::new(&ctx, Config::default(), None, Input::Mouse);
+        cx.game_dir = dir.to_path_buf();
+        let mut page = SetupPage::default();
+        page.opened(&mut cx);
+        assert!(page.state.is_some() && page.checks.is_some());
+        page.job_ended(&mut cx, "play.starting", &Outcome::Done(String::new()));
+        assert!(page.state.is_none() && page.checks.is_none(), "the game starts now");
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| page.show(ui, &mut cx));
+        });
+        assert!(page.state.is_some() && page.checks.is_some());
     }
 }

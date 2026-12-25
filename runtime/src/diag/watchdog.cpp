@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "nxrt/build_id.h"
 #include "nxrt/config.h"
 #include "nxrt/diag.h"
 #include "nxrt/gauge.h"
@@ -302,7 +303,7 @@ std::string extra_reports() {
 // Header line, then the thread dump. Goes to the log and the report file; returns the full text for on_fire.
 std::string emit_dump(const std::string& report_path, const std::string& header) {
     std::string text = header;
-    text += '\n';
+    appendf(text, "\n  build %s\n", runtime_build_id().c_str());   // which build the addresses belong to
     text += dump_text();
     text += extra_reports();     // the kernel's guest waits first (registered by svc_init), then the GPU, the pools, the frame times
     log_lines(text);
@@ -468,6 +469,7 @@ void diag_set_suspended(bool on) {
     if (on) g_suspends.fetch_add(1, std::memory_order_relaxed);
     g_suspended.store(on, std::memory_order_relaxed);
 }
+bool diag_suspended() { return g_suspended.load(std::memory_order_relaxed); }
 uint64_t diag_suspend_count() { return g_suspends.load(std::memory_order_relaxed); }
 
 std::string diag_thread_dump() { return dump_text(); }

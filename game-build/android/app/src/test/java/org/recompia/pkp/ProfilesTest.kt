@@ -112,6 +112,19 @@ class ProfilesTest {
     }
 
     @Test
+    fun playerWhoseRecordDoesNotReadKeepsItsPlace() {
+        val dir = tmp.newFolder("unreadable-record")
+        val players = listOf("default" to "A", "p00000001" to "B").map { (id, name) -> Profiles.Profile(id, name, "", name) }
+        Profiles.save(dir, Profiles.Store("default", players))
+        val record = Profiles.recordPath(dir, "p00000001")
+        val good = record.readText()
+        record.writeText("{")
+        Profiles.save(dir, Profiles.load(dir))   // any change on the Players page
+        record.writeText(good)
+        assertEquals(listOf("A", "B"), Profiles.load(dir).profiles.map { it.name })
+    }
+
+    @Test
     fun damagedProfilesJsonIsNotOverwrittenOnReadAndBackedUpOnSave() {
         val dir = tmp.newFolder("damaged")
         val raw = "{\"active\":\"default\",\"profiles\":["

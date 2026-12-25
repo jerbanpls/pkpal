@@ -6,10 +6,11 @@ use super::{widgets, Cx, Page, Tab};
 use crate::build::setup::{self, Stage};
 use crate::i18n::t;
 use crate::jobs::{Loader, Outcome};
-use crate::play::start::{self, Exit};
+use crate::play::start::{self, Exit, Running};
 use crate::players::list::{self, Players};
 use crate::Result;
 use eframe::egui::{self, ViewportCommand};
+use std::sync::mpsc::{self, Receiver};
 
 const CARD_WIDTH: f32 = 520.0;
 
@@ -22,8 +23,10 @@ pub(super) struct Data {
 #[derive(Default)]
 pub struct PlayPage {
     pub(super) data: Option<Loader<Data>>,
-    /// The last game stopped with an error: offer the way to the logs.
+    /// The last game stopped with an error: say so and offer the way to the logs.
     pub(super) crashed: bool,
+    /// The game from the job that starts it.
+    pub(super) starting: Option<Receiver<Running>>,
 }
 
 impl PlayPage {
@@ -35,13 +38,12 @@ impl PlayPage {
     fn start(&mut self, cx: &mut Cx) {
         let request = start::Request { game_dir: cx.game_dir.clone(), cfg: cx.cfg.clone(), profile: None };
         let wake = cx.wake();
-        if let Some(game) = cx.ok(start::start(&request, Box::new(wake))) {
-            self.crashed = false;
-            cx.game = Some(game);
-            if cx.cfg.minimize_on_play {
-                cx.ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
-            }
-        }
+        let (started, game) = mpsc::channel();
+        (self.crashed, self.starting) = (false, Some(game));
+        cx.start_job("play.starting", move |job| {
+            let _ = started.send(start::start(&request, &|| job.check(), Box::new(wake))?);
+            Ok(String::new())
+        });
     }
 
     fn welcome(&mut self, ui: &mut egui::Ui, cx: &mut Cx) {
@@ -80,8 +82,11 @@ impl PlayPage {
                 }
             }
         }
-        if self.crashed && widgets::button(ui, t("play.make_report")).clicked() {
-            cx.go(Tab::Settings);
+        if self.crashed {
+            widgets::problem(ui, t("play.crashed"));
+            if widgets::button(ui, t("play.make_report")).clicked() {
+                cx.go(Tab::Settings);
+            }
         }
     }
 
@@ -106,16 +111,74 @@ impl Page for PlayPage {
     }
 
     fn job_ended(&mut self, cx: &mut Cx, _title: &'static str, _outcome: &Outcome) {
-        self.load(cx);
+        match self.starting.take().and_then(|game| game.try_recv().ok()) {
+            Some(game) => {
+                cx.game = Some(game);
+                if cx.cfg.minimize_on_play {
+                    cx.ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+                }
+            }
+            None => self.load(cx),
+        }
     }
 
-    fn game_ended(&mut self, _cx: &mut Cx, exit: &Exit) {
+    fn game_ended(&mut self, cx: &mut Cx, exit: &Exit) {
         self.crashed = !exit.well();
+        if cx.cfg.minimize_on_play {
+            cx.ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        }
     }
 
     fn show(&mut self, ui: &mut egui::Ui, cx: &mut Cx) {
         // a card of its own in the middle of the scene, a little under the garland
         ui.add_space(ui.ctx().screen_rect().height() * 0.09);
         widgets::column(ui, CARD_WIDTH, |ui| widgets::card(ui, |ui| self.welcome(ui, cx)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{config::Config, fsutil::TestDir, ui::Input};
+
+    #[test]
+    fn a_start_is_a_job_and_what_stops_it_is_told() {
+        let (ctx, dir) = (egui::Context::default(), TestDir::new("play-start"));
+        let mut cx = Cx::new(&ctx, Config::default(), None, Input::Mouse);
+        cx.game_dir = dir.to_path_buf();
+        let mut page = PlayPage { crashed: true, ..PlayPage::default() };
+        page.start(&mut cx);
+        assert!(cx.busy() && !page.crashed);
+        let (title, job) = cx.job.take().unwrap();
+        while !job.finished() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let outcome = job.snapshot().outcome.unwrap();
+        assert!(matches!(&outcome, Outcome::Failed(e) if e.key == "play.not_set_up"), "{outcome:?}");
+        page.job_ended(&mut cx, title, &outcome);
+        assert!(cx.game.is_none() && page.starting.is_none());
+    }
+
+    #[test]
+    fn the_game_of_the_job_is_the_one_that_runs() {
+        let ctx = egui::Context::default();
+        let mut cx = Cx::new(&ctx, Config::default(), None, Input::Mouse);
+        let (started, game) = mpsc::channel();
+        started.send(Running::default()).unwrap();
+        let mut page = PlayPage { starting: Some(game), ..PlayPage::default() };
+        page.job_ended(&mut cx, "play.starting", &Outcome::Done(String::new()));
+        assert!(cx.game.is_some());
+    }
+
+    #[test]
+    fn a_window_that_went_away_for_the_game_comes_back_after_it() {
+        for minimize in [true, false] {
+            let ctx = egui::Context::default();
+            let mut cx = Cx::new(&ctx, Config { minimize_on_play: minimize, ..Config::default() }, None, Input::Mouse);
+            let mut page = PlayPage::default();
+            let out = ctx.run(egui::RawInput::default(), |_| page.game_ended(&mut cx, &Exit::default()));
+            let back = out.viewport_output[&egui::ViewportId::ROOT].commands.contains(&ViewportCommand::Minimized(false));
+            assert_eq!(back, minimize);
+        }
     }
 }

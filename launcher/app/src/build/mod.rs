@@ -6,6 +6,7 @@ mod archive;
 pub mod beside;
 pub mod checks;
 mod game;
+mod guard;
 mod prepare;
 mod run;
 pub mod setup;

@@ -6,7 +6,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
-pub use unix::{attach_console, catch_interrupt, language_of_environment as system_language, Group};
+pub use unix::{attach_console, catch_interrupt, killed, language_of_environment as system_language, Group};
 
 pub const OS_NAME: &str = "Linux";
 pub const GAME_EXE: &str = "pkp";
@@ -40,9 +40,17 @@ pub fn game_mode() -> bool {
 pub fn spawn(command: &mut Command, priority: Priority) -> std::io::Result<(Child, Group)> {
     unix::group_leader(command, priority);
     let launcher = std::process::id() as libc::pid_t;
-    // SAFETY: prctl and getppid are allowed between fork and exec
+    // SAFETY: open, write, close, prctl and getppid are allowed between fork and exec
     unsafe {
         command.pre_exec(move || {
+            if priority != Priority::Normal {
+                // if memory runs out all the same, the system ends a tool and not the player's desktop; without it the tool works too
+                let file = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+                if file >= 0 {
+                    libc::write(file, c"500".as_ptr().cast(), 3);
+                    libc::close(file);
+                }
+            }
             if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong) != 0 {
                 return Err(std::io::Error::last_os_error());
             }

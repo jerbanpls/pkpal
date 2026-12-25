@@ -83,7 +83,7 @@ fun ProfilesScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var store by remember { mutableStateOf(loadProfiles()) }
     var sizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var running by remember { mutableStateOf(GameSession.gameRunning(ctx)) }
+    val running = rememberGameRunning()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -105,14 +105,11 @@ fun ProfilesScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        running = GameSession.gameRunning(ctx)
         refreshSizes(store)
     }
 
     fun runAction(block: () -> Profiles.Store, onSuccess: (Profiles.Store) -> Unit = {}, onError: (Throwable) -> Unit = { error = profileErrorText(ctx, it) }) {
-        if (busy) return
-        running = GameSession.gameRunning(ctx)
-        if (running) return
+        if (busy || GameSession.gameRunning(ctx)) return
         busy = true
         error = null
         scope.launch {

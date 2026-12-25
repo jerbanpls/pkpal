@@ -3,7 +3,7 @@
 //! The checks before Set up: disk, memory, write access, Vulkan, a processor with known trouble, the package's tools.
 
 use super::vulkan::{self, Vulkan};
-use super::{archive, shaders, tools};
+use super::{archive, guard, shaders, tools};
 use crate::config::Config;
 use crate::files::writecheck;
 use crate::platform::this_pc;
@@ -75,14 +75,14 @@ fn affected(brand: &str) -> bool {
         && ["", "K", "KF", "KS", "F", "T"].contains(&letters)
 }
 
-/// (shader jobs, build jobs). `gentle`: fewer cores. A compile job is given 2 GB then, so that a small PC does not run out.
+/// (shader jobs, build jobs), at most: the guards lower them to what the free memory holds. `gentle`: fewer cores, never more.
 pub(super) fn jobs_for(cpus: usize, memory: Option<u64>, gentle: bool) -> (usize, usize) {
+    let most = guard::jobs_on(cpus);
     if !gentle {
-        let jobs = cpus.saturating_sub(1).max(1);
-        return (jobs, jobs);
+        return (most, most);
     }
     let by_memory = memory.map_or(usize::MAX, |bytes| (bytes / (2 * GB)) as usize);
-    let jobs = (cpus / 2).min(by_memory).clamp(1, 8);
+    let jobs = (cpus / 2).min(by_memory).clamp(1, 8).min(most);
     (jobs, jobs)
 }
 
@@ -127,7 +127,7 @@ pub fn run(game_dir: &Path, cfg: &Config) -> Result<Report> {
     };
     report.add(level, "build.check_vulkan", if advice.is_empty() { String::new() } else { i18n::t(advice).into() });
 
-    let memory = this_pc::memory_total();
+    let memory = this_pc::memory().map(|m| m.total);
     match memory.filter(|&m| m < MEMORY_WANTED) {
         Some(small) => {
             report.suggest_gentle = true;
@@ -155,7 +155,8 @@ mod tests {
         assert_eq!(needed(false, false, false), 14 * GB);
         assert_eq!(needed(false, true, false), 6 * GB);
         assert_eq!(needed(true, true, false), 0);
-        assert_eq!(jobs_for(16, None, false), (15, 15));
+        assert_eq!([1, 2, 3, 4, 5, 8, 16].map(|cpus| jobs_for(cpus, None, false).0), [1, 1, 1, 2, 3, 6, 14]);
+        assert!((1..64).all(|cpus| jobs_for(cpus, None, true) <= jobs_for(cpus, None, false)));
         assert_eq!(jobs_for(8, Some(9 * GB), true), (4, 4));
         assert_eq!(jobs_for(1, Some(GB), true), (1, 1));
     }

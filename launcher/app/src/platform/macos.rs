@@ -5,7 +5,7 @@ use super::{unix, Priority};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
-pub use unix::{attach_console, catch_interrupt, Group};
+pub use unix::{attach_console, catch_interrupt, killed, Group};
 
 pub const OS_NAME: &str = "macOS";
 pub const GAME_EXE: &str = "pkp";

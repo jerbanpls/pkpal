@@ -53,6 +53,7 @@ void crash_install(const CrashOptions& opt = {});
 // Layout (every section is always present, with "(none)" when it has nothing):
 //   HOST EXCEPTION 0x<code> at host address 0x<addr> on thread <name> (tid N)
 //     in <module> at offset 0x..        (symbolised through symbols.h: "module+0x.. (symbol+0x..)")
+//     build <id>                        (runtime_build_id(): which build the addresses belong to)
 //     reading|writing|executing address 0x...        (access violations only)
 //   last guest function entered: f_<hex>             (guest_function_of(rip), else Ctx-based when the ABI has one)
 //   guest registers: x0..x30, sp, pc-ish, tpidr, tpidrro   (from the thread's registered Ctx)
@@ -94,8 +95,10 @@ void diag_frame_tick_nolisten();       // the same without calling the frame lis
 void diag_set_frame_listener(void (*fn)());   // called by diag_frame_tick after counting (test tooling's frame source "tick"); null removes it
 uint64_t diag_frame_count();
 // The OS has stopped the app (on = true; Android: sent to the background, SDL's pump then blocks the game's main thread) or let it go on
-// (false). While stopped the watchdog does not count, and the one frame interval across the stop is not a hitch. Desktop never calls it.
+// (false). While stopped the watchdog does not count, the one frame interval across the stop is not a hitch, and the game's sound clock
+// stands still (audio_out.cpp). Desktop never calls it.
 void diag_set_suspended(bool on);
+bool diag_suspended();
 uint64_t diag_suspend_count();         // how many times diag_set_suspended(true) was called
 // Extra sections of the freeze dump and of the crash report: each function returns text (it must never block: the process may be frozen
 // or crashing; take locks with try_lock and say "(busy)"). Registered once at start-up. in_crash_report = false keeps a section out of the

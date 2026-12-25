@@ -713,6 +713,7 @@ bool create_window(const WindowDesc& desc) {
         NXLOG_E(kTag, "SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
+    keep_window_in_view();
     int pw = 0, ph = 0;
     current_pixel_size(&pw, &ph);
     NXLOG_I(kTag, "window %dx%d, pixels %dx%d, density %.2f%s", desc.width, desc.height, pw, ph,
@@ -790,7 +791,11 @@ uint64_t surface_generation() {
     return g_surface_gen.load();
 }
 
-bool set_window_size(int w, int h) { return g_window != nullptr && SDL_SetWindowSize(g_window, w, h); }
+bool set_window_size(int w, int h) {
+    if (!g_window || !SDL_SetWindowSize(g_window, w, h)) return false;
+    keep_window_in_view();
+    return true;
+}
 
 bool minimized() { return window_flag(SDL_WINDOW_MINIMIZED); }
 
@@ -1048,7 +1053,7 @@ bool move_to_display(int number) {
     if (mode != FullscreenMode::Windowed && !set_fullscreen(FullscreenMode::Windowed)) return false;
     const bool ok = SDL_SetWindowPosition(g_window, SDL_WINDOWPOS_CENTERED_DISPLAY(id), SDL_WINDOWPOS_CENTERED_DISPLAY(id));
     if (!ok) NXLOG_W(kTag, "move_to_display(%d) failed: %s", number, SDL_GetError());
-    SDL_SyncWindow(g_window);
+    keep_window_in_view();
     if (mode != FullscreenMode::Windowed) set_fullscreen(mode);
     return ok;
 }
