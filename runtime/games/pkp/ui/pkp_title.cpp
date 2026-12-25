@@ -21,6 +21,7 @@
 #include "ui/pkp_screens.h"
 
 #include <atomic>
+#include <utility>
 
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
@@ -43,7 +44,7 @@ struct State {
     uint64_t widget = 0;        // the title's key guide widget (set 152 seen last on it)
     uint64_t row = 0;           // key guide 267's table row
     std::atomic<uint64_t> layout{0};   // the Quit Game part's layout, last filled (guest thread)
-    bool patched = false;
+    bool warned = false;
     uint64_t prev_buttons = 0;
 } g;
 
@@ -57,12 +58,10 @@ void set_taken(::Ctx* c, uint64_t widget, uint32_t set) {
         return;
     }
     g.widget = widget;
-    if (g.patched) return;
-    g.patched = true;
     const uint64_t ids = key_guide::set_ids(c, kTitleSet);
     g.row = key_guide::guide_row(c, kQuitGuide);
     if (!ids || !g.row) {
-        NXLOG_W(kTag, "title quit: the title's key guide set or key guide %u not found, no Quit Game prompt", kQuitGuide);
+        if (!std::exchange(g.warned, true)) NXLOG_W(kTag, "title quit: the title's key guide set or key guide %u not found, no Quit Game prompt", kQuitGuide);
         return;
     }
     for (int i = 0; i < key_guide::kSetSlots; ++i) {

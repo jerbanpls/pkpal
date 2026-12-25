@@ -138,6 +138,9 @@ if os.path.isfile(os.path.join(SDK, 'guest_base.txt')):
 MODULES = [(m.name, m.source, m.base, i, m.shards) for i, m in enumerate(GAME.modules)]
 # site lists per module, as paths under RECOMP (main's main.sites)
 SITES = {m.name: 'games/pkp/' + m.sites for m in GAME.modules if m.sites}
+if DARWIN:   # Cloud Islands: elsewhere the runtime redirects that function while the game runs, which Apple silicon refuses. Named here
+    # and not in config.py, which is part of LIFTER: there it would translate every player's game again
+    SITES['sdk'] = 'games/pkp/sdk.sites'
 if DARWIN:
     # macOS: Apple clang from the Command Line Tools (the package needs them, and the launcher says so when they are missing),
     # and the runtime as a dylib. The exe is Mach-O, so the guest segment is injected after the link.
@@ -505,6 +508,31 @@ def compiler_id():
     return ','.join(sha256(c) if os.path.isfile(c) else c for c in COMPILER)
 
 
+def no_future_dates(*folders):
+    """Gives the files under folders that are dated later than now yesterday's date. A zip holds local times without a zone: a release
+    built at 13:00 UTC and extracted at 08:00 in New York is five hours in the future. zig takes a source that new for one still being
+    written and does not trust its cache entry; two of its threads that need the same one then wait on a lock their own process holds,
+    without end (Windows: every link of such a package hung). The stamps here are of contents, so a date changes none of them."""
+    now, dated, kept = time.time(), 0, 0
+    todo = list(dict.fromkeys(folders))
+    while todo:
+        try:
+            with os.scandir(todo.pop()) as entries:
+                for e in entries:
+                    if e.is_dir(follow_symlinks=False):
+                        todo.append(e.path)
+                    elif e.is_file(follow_symlinks=False) and e.stat().st_mtime > now:
+                        try:
+                            os.utime(e.path, (now - 86400, now - 86400))
+                            dated += 1
+                        except OSError:
+                            kept += 1
+        except OSError as e:
+            print('file dates: %s' % e, flush=True)
+    if dated or kept:
+        print('file dates: %d files were dated in the future, %d could not be changed' % (dated + kept, kept), flush=True)
+
+
 def lib_stamp(want, tools, compiler):
     """Everything the module libraries are made from: the stamp of the lift, compile and archive stages. The runtime and
     the SDK files are not in it (they only go into the link)."""
@@ -678,7 +706,20 @@ def flush(path):
 def flush_replace(tmp, path):
     """os.replace(tmp, path) once tmp's data is on the disk, so path is never there without it."""
     flush(tmp)
-    os.replace(tmp, path)
+    replace_waiting(tmp, path)
+
+
+def replace_waiting(src, dst):
+    """os.replace within one drive, made to wait for a file the system holds a moment (a virus scanner, a game that just
+    exited): Windows refuses those renames for a few hundred milliseconds. Elsewhere a refusal is one and is raised at once."""
+    for i in range(40):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != 'nt' or i == 39:
+                raise
+            time.sleep(0.25)
 
 
 def whole_object(path):
@@ -1418,7 +1459,7 @@ def write_identity(lib, game):
                 '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
                 '<plist version="1.0">\n<dict>\n'
                 '    <key>CFBundleIdentifier</key><string>%s</string>\n'
-                '    <key>CFBundleName</key><string>Recompia</string>\n'
+                '    <key>CFBundleName</key><string>PKPal</string>\n'
                 '    <key>CFBundleExecutable</key><string>pkp</string>\n'
                 '    <key>CFBundlePackageType</key><string>APPL</string>\n'
                 '    <key>CFBundleShortVersionString</key><string>%s</string>\n'
@@ -1553,17 +1594,9 @@ def _remove(path):
 
 
 def _move(src, dst):
-    """os.replace within one drive, made to wait for a file the system holds a moment (a virus scanner, a game that just
-    exited): Windows refuses those renames for a few hundred milliseconds."""
+    """replace_waiting into a folder that may not be there yet."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    for i in range(40):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError:
-            if i == 39:
-                raise
-            time.sleep(0.25)
+    replace_waiting(src, dst)
 
 
 def _adopt_moves(game, journal):
@@ -1655,10 +1688,47 @@ def revert(game):
     return 0
 
 
+_lock_fd = None         # take_lock's open lock file: closed (by the system) when this process ends
+
+
+def _flock(lock_file):
+    """Takes lock_file as a system lock. True: held; False: another process holds it; None: this drive has no such locks."""
+    global _lock_fd
+    import fcntl
+    while True:
+        fd = os.open(lock_file, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            return False
+        except OSError:
+            os.close(fd)
+            return None
+        try:
+            same = os.fstat(fd).st_ino == os.stat(lock_file).st_ino
+        except FileNotFoundError:
+            same = False
+        if same:                # not the file of a build that ended, and removed it, between the open and the lock
+            os.ftruncate(fd, 0)
+            os.write(fd, str(os.getpid()).encode())
+            _lock_fd = fd
+            return True
+        os.close(fd)
+
+
 def take_lock(build):
     """One build at a time per game folder: two used to wipe lift/ and obj/ under each other (the stamp check clears them),
-    which showed up as a compiler error on a source that had just been generated. Returns the lock file."""
+    which showed up as a compiler error on a source that had just been generated. Returns the lock file.
+    Off Windows the system holds the lock (flock) and drops it however this process ends; the process number in the file only
+    decides on a drive without such locks, where a number used again by another program reads as a build still running."""
     lock_file = os.path.join(build, 'lock')
+    if os.name != 'nt':
+        held = _flock(lock_file)
+        if held:
+            return lock_file
+        if held is False:
+            raise Fail('Another Set up is building this game folder already.')
     if os.path.exists(lock_file):
         try:
             pid = int(open(lock_file).read().strip() or 0)
@@ -1739,6 +1809,7 @@ def build(a, out, cancel_file, count=None, cache=True):
         shutil.rmtree(zig_cache, ignore_errors=True)
         env['ZIG_GLOBAL_CACHE_DIR'] = zig_cache
         env['ZIG_LOCAL_CACHE_DIR'] = zig_cache
+        no_future_dates(HERE, os.path.dirname(COMPILER[0]))
     gen, obj, lib = out.at('lift'), out.at('obj'), out.at('lib')
     reuse = libs_current(lib, libstamp)
     if reuse:                        # only the runtime or the SDK files changed: link the kept libraries again

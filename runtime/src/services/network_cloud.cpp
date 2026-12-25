@@ -21,6 +21,7 @@
 #include "nxrt/config.h"
 #include "nxrt/log.h"
 #include "nxrt/dispatch.h"
+#include "nxrt/hooks.h"
 #include "nxrt/game.h"
 #include "nxrt/memory.h"
 #include "nxrt/module.h"
@@ -246,9 +247,64 @@ void install_fibers() {
     });
 }
 
-// The lifted sdk calls DispatchFiberContext directly (no import slot), so the host code of the lifted function is redirected:
-// its first 12 bytes become "mov rax, dispatch_fiber; jmp rax" (an arm64 host: 16 bytes, "ldr x16, #8; br x16" and the address).
-// Both are GuestFn, so the Ctx* stays in the first argument register. Proof of concept only.
+// The lifted sdk calls DispatchFiberContext directly (no import slot), so the lifted function itself has to lead here.
+namespace {
+#if defined(__APPLE__)
+// Apple silicon runs no code page that was written to, so a Mac's game is lifted with a hook at the function's start
+// (recomp/games/pkp/sdk.sites). Only there: the hook in everybody's lift would translate every player's game again.
+bool redirect_fibers(GuestFn) {
+    hook_add_entry(kDispatchFiber, [](::Ctx* c, uint64_t, void*) -> int {
+        static std::once_flag told;
+        std::call_once(told, [] { NXLOG_I("net", "cloud: the first fiber switch reached the host"); });
+        dispatch_fiber(c);
+        return 1;
+    });
+    NXLOG_I("net", "cloud: host fiber switch hooked at DispatchFiberContext");
+    return true;
+}
+#else
+// Its first 12 bytes become "mov rax, dispatch_fiber; jmp rax" (an arm64 host: 16 bytes, "ldr x16, #8; br x16" and the address).
+// Both are GuestFn, so the Ctx* stays in the first argument register.
+bool redirect_fibers(GuestFn lifted) {
+    uint8_t* at = reinterpret_cast<uint8_t*>(lifted);
+#if defined(__aarch64__) || defined(_M_ARM64)
+    uint8_t code[16] = {0x50, 0x00, 0x00, 0x58, 0x00, 0x02, 0x1F, 0xD6};   // ldr x16, #8; br x16; the address follows
+    constexpr size_t kAddr = 8;
+#else
+    uint8_t code[12] = {0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0};
+    constexpr size_t kAddr = 2;
+#endif
+    const uint64_t target = reinterpret_cast<uint64_t>(&dispatch_fiber);
+    std::memcpy(code + kAddr, &target, 8);
+#if defined(_WIN32)
+    DWORD old = 0;
+    if (!VirtualProtect(at, sizeof code, PAGE_EXECUTE_READWRITE, &old)) {
+        NXLOG_W("net", "cloud: cannot patch the lifted DispatchFiberContext (error %lu)", GetLastError());
+        return false;
+    }
+    std::memcpy(at, code, sizeof code);
+    VirtualProtect(at, sizeof code, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, sizeof code);
+#else
+    // The POSIX VirtualProtect only knows the regions its VirtualAlloc made, and the lifted code is in a loaded image: mprotect its
+    // pages (text is read and execute before and after).
+    const uintptr_t page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
+    const uintptr_t lo = reinterpret_cast<uintptr_t>(at) & ~(page - 1);
+    const uintptr_t hi = (reinterpret_cast<uintptr_t>(at) + sizeof code + page - 1) & ~(page - 1);
+    if (mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+        NXLOG_W("net", "cloud: cannot patch the lifted DispatchFiberContext (%s)", std::strerror(errno));
+        return false;
+    }
+    std::memcpy(at, code, sizeof code);
+    mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_EXEC);
+    __builtin___clear_cache(reinterpret_cast<char*>(at), reinterpret_cast<char*>(at) + sizeof code);
+#endif
+    NXLOG_I("net", "cloud: lifted DispatchFiberContext at %p redirected to the host fiber switch", static_cast<void*>(at));
+    return true;
+}
+#endif
+}  // namespace
+
 void patch_fiber_dispatch() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -258,40 +314,7 @@ void patch_fiber_dispatch() {
             NXLOG_W("net", "cloud: no lifted function at the sdk fiber addresses (another sdk build?): fibers are not redirected");
             return;
         }
-        uint8_t* at = reinterpret_cast<uint8_t*>(lifted);
-#if defined(__aarch64__) || defined(_M_ARM64)
-        uint8_t code[16] = {0x50, 0x00, 0x00, 0x58, 0x00, 0x02, 0x1F, 0xD6};   // ldr x16, #8; br x16; the address follows
-        constexpr size_t kAddr = 8;
-#else
-        uint8_t code[12] = {0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0};
-        constexpr size_t kAddr = 2;
-#endif
-        const uint64_t target = reinterpret_cast<uint64_t>(&dispatch_fiber);
-        std::memcpy(code + kAddr, &target, 8);
-#if defined(_WIN32)
-        DWORD old = 0;
-        if (!VirtualProtect(at, sizeof code, PAGE_EXECUTE_READWRITE, &old)) {
-            NXLOG_W("net", "cloud: cannot patch the lifted DispatchFiberContext (error %lu)", GetLastError());
-            return;
-        }
-        std::memcpy(at, code, sizeof code);
-        VirtualProtect(at, sizeof code, old, &old);
-        FlushInstructionCache(GetCurrentProcess(), at, sizeof code);
-#else
-        // The POSIX VirtualProtect only knows the regions its VirtualAlloc made, and the lifted code is in a loaded image: mprotect its
-        // pages (text is read and execute before and after).
-        const uintptr_t page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
-        const uintptr_t lo = reinterpret_cast<uintptr_t>(at) & ~(page - 1);
-        const uintptr_t hi = (reinterpret_cast<uintptr_t>(at) + sizeof code + page - 1) & ~(page - 1);
-        if (mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
-            NXLOG_W("net", "cloud: cannot patch the lifted DispatchFiberContext (%s)", std::strerror(errno));
-            return;
-        }
-        std::memcpy(at, code, sizeof code);
-        mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_READ | PROT_EXEC);
-        __builtin___clear_cache(reinterpret_cast<char*>(at), reinterpret_cast<char*>(at) + sizeof code);
-#endif
-        NXLOG_I("net", "cloud: lifted DispatchFiberContext at %p redirected to the host fiber switch", static_cast<void*>(at));
+        if (!redirect_fibers(lifted)) return;
         // The game's cloud island thread entry (game::Info::cloud_island_entry): the game hands it to the SDK when it travels to a cloud
         // island. The lifter normally has it (the game's extra entries); a game built without it would trap on the first call.
         static const game::HostEntry he = game::info().cloud_island_entry;

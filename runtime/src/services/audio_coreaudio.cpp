@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CoreAudio host sink: an AudioSink that plays the guest's interleaved int16 PCM through an
-// AudioUnit on the default output device, or on the device [audio] device names (its UID, as list_output_devices reports it).
+// AudioUnit on the default output device, or on the device [audio] device names (its UID or its name, both as list_output_devices reports).
 //
 // The device pulls; the guest pushes. write() appends into a ring of kRingFrames frames and returns how much fit, so the caller
 // never blocks (the audio renderer paces itself by queued_frames(), has_device_clock() is true). The render callback runs on
@@ -9,15 +9,15 @@
 // started.
 //
 // Device changes: the unit is the *default* output, so a change of the system default (headphones plugged in, Bluetooth gone)
-// moves the audio with it. A device that disappears while selected by [audio] device makes the unit stop delivering; the next
-// write() notices a stall (the queue stays full for over a second with playback running) and reopens on the default device,
-// so the game never loses its clock.
+// moves the audio with it. A device selected by [audio] device that disappears takes its unit with it: write() asks once a
+// second whether it is still there and reopens on the default device when it is not, so the game never loses its clock.
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreAudio/CoreAudio.h>
 #include <CoreFoundation/CoreFoundation.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -42,9 +42,9 @@ std::string cf_to_utf8(CFStringRef s) {
     return buf;
 }
 
-// The UID of an output device ("BuiltInSpeakerDevice" and the like): what [audio] device names.
-std::string device_uid(AudioDeviceID id) {
-    AudioObjectPropertyAddress addr{kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+// A text property of a device: its UID ("BuiltInSpeakerDevice" and the like) or its name.
+std::string device_text(AudioDeviceID id, AudioObjectPropertySelector what) {
+    AudioObjectPropertyAddress addr{what, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
     CFStringRef value = nullptr;
     UInt32 size = sizeof value;
     if (AudioObjectGetPropertyData(id, &addr, 0, nullptr, &size, &value) != noErr || !value) return {};
@@ -53,9 +53,15 @@ std::string device_uid(AudioDeviceID id) {
     return out;
 }
 
-// The AudioDeviceID whose UID is `uid`; kAudioObjectUnknown when there is none.
-AudioDeviceID device_by_uid(const std::string& uid) {
-    if (uid.empty()) return kAudioObjectUnknown;
+bool device_alive(AudioDeviceID id) {
+    AudioObjectPropertyAddress addr{kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 alive = 0, size = sizeof alive;
+    return AudioObjectGetPropertyData(id, &addr, 0, nullptr, &size, &alive) == noErr && alive != 0;
+}
+
+// The device `want` names, by its UID or else by its name (what the settings pages save); kAudioObjectUnknown when there is none.
+AudioDeviceID device_by_uid_or_name(const std::string& want) {
+    if (want.empty()) return kAudioObjectUnknown;
     AudioObjectPropertyAddress addr{kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
     UInt32 size = 0;
     if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &addr, 0, nullptr, &size) != noErr || size == 0)
@@ -63,8 +69,9 @@ AudioDeviceID device_by_uid(const std::string& uid) {
     std::vector<AudioDeviceID> ids(size / sizeof(AudioDeviceID));
     if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, 0, nullptr, &size, ids.data()) != noErr)
         return kAudioObjectUnknown;
-    for (const AudioDeviceID id : ids)
-        if (device_uid(id) == uid) return id;
+    for (const AudioObjectPropertySelector what : {AudioObjectPropertySelector{kAudioDevicePropertyDeviceUID}, AudioObjectPropertySelector{kAudioObjectPropertyName}})
+        for (const AudioDeviceID id : ids)
+            if (device_text(id, what) == want) return id;
     return kAudioObjectUnknown;
 }
 
@@ -80,15 +87,24 @@ public:
         close_locked();
         rate_ = sample_rate ? sample_rate : 48000;
         channels_ = channels ? channels : 2;
+        stats_ = SinkStats{};
+        stats_.sample_rate = rate_;
+        return start();
+    }
+
+    // The caller holds mu_ and has closed the unit.
+    bool start() {
         ring_.assign(static_cast<size_t>(kRingFrames) * channels_, 0);
         rd_.store(0);
         wr_.store(0);
-        stats_ = SinkStats{};
-        stats_.sample_rate = rate_;
         // A device named in the settings first; when it cannot be used (unplugged since it was chosen, a device the HAL unit
         // cannot drive), the default output unit, which follows the system default on its own.
         const std::string want = config_get_str("audio", "device", "");
-        if (!want.empty() && start_unit(device_by_uid(want), want)) return true;
+        if (!want.empty()) {
+            const AudioDeviceID named = device_by_uid_or_name(want);
+            if (named == kAudioObjectUnknown) NXLOG_W(kTag, "CoreAudio: no output device is named '%s', using the default device", want.c_str());
+            else if (start_unit(named, want)) return true;
+        }
         if (start_unit(kAudioObjectUnknown, "")) return true;
         NXLOG_W(kTag, "CoreAudio: no output device could be opened");
         return false;
@@ -137,6 +153,8 @@ public:
         }
         started_ = true;
         playing_ = true;
+        dev_ = dev;
+        next_look_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
         NXLOG_I(kTag, "CoreAudio: %u Hz, %u channels, %s%s", rate_, channels_, dev != kAudioObjectUnknown ? "device " : "default device",
                 dev != kAudioObjectUnknown ? uid.c_str() : "");
         return true;
@@ -149,13 +167,22 @@ public:
 
     uint32_t write(const int16_t* pcm, uint32_t frames) override {
         if (!pcm || !frames) return 0;
+        if (started_ && dev_ != kAudioObjectUnknown && std::chrono::steady_clock::now() >= next_look_) {
+            next_look_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            if (!device_alive(dev_)) {
+                NXLOG_W(kTag, "CoreAudio: the output device of the settings is gone");
+                std::lock_guard<std::mutex> lk(mu_);
+                close_locked();
+                start();
+            }
+        }
         if (!started_) {
             // the renderer opened nothing yet (or the device was lost): the frames are counted and dropped, as the null sink does
             stats_.frames_written += frames;
             stats_.frames_dropped += frames;
             return 0;
         }
-        const uint32_t free = kRingFrames - queued();
+        const uint32_t free = kRingFrames - 1 - queued();   // one stays free: a full ring would read as an empty one
         const uint32_t take = std::min(frames, free);
         if (take) {
             const uint32_t wr = wr_.load(std::memory_order_relaxed);
@@ -235,6 +262,8 @@ private:
 
     std::mutex mu_;
     AudioUnit unit_ = nullptr;
+    AudioDeviceID dev_ = kAudioObjectUnknown;                // the device of the settings the unit is on
+    std::chrono::steady_clock::time_point next_look_{};      // when write() asks after it again
     uint32_t rate_ = 0, channels_ = 0;
     std::vector<int16_t> ring_;
     std::atomic<uint32_t> rd_{0}, wr_{0};

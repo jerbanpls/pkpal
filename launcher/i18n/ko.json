@@ -306,6 +306,7 @@
   "players.no_controls": "조작 설정 파일이 만들어지도록 먼저 게임을 한 번 실행하세요.",
   "players.no_save": "아직 세이브 데이터가 없습니다.",
   "players.backup_busy": "게임이 저장하는 중이었습니다. 잠시 후 다시 시도하세요.",
+  "players.save_unfinished": "마지막 저장이 중단되었습니다. 게임을 한 번 실행해 저장을 마친 뒤 다시 시도하세요.",
   "players.backup_failed": "세이브 데이터를 복사할 수 없습니다. 아무것도 바뀌지 않았습니다.",
   "players.backup_gone": "그 복사본은 더 이상 없습니다.",
   "players.backup_incomplete": "그 복사본은 불완전하거나 손상되었습니다. 세이브 데이터는 바뀌지 않았습니다.",

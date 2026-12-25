@@ -93,6 +93,7 @@ fun openSetup(vm: AppViewModel, nav: NavHostController, step: SetupStep) {
 
 /** Starts the game (GameActivity copies a PC-built library from <dataRoot>/build first, the dev shortcut). */
 fun play(activity: Activity, vm: AppViewModel) {
+    if (SaveJob.busy) return
     runCatching { Profiles.applyActive(activity) }
     vm.played()
     GameLauncher.launch(activity)

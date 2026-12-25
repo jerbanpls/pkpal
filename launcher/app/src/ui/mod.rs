@@ -85,6 +85,7 @@ const BARS: f32 = 90.0;
 
 /// The window until the player closes it; returns the exit code. `trouble`: the settings file did not read. `profile`: to choose first.
 pub fn open(cfg: Config, trouble: Option<Error>, profile: Option<String>) -> i32 {
+    crate::care::update::finish_interrupted();
     let size = cfg.window.map_or(FIRST, |w| egui::vec2(w.width, w.height));
     let size = if size.x.is_finite() && size.y.is_finite() { size.max(SMALLEST) } else { FIRST };
     let icon = icons::of_window(cfg.icon);

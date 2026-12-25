@@ -67,7 +67,7 @@ pthread_cond_t* cv_get(CONDITION_VARIABLE* cv) {
     impl = static_cast<pthread_cond_t*>(cv->impl);
     if (!impl) {
         impl = new pthread_cond_t();
-        pthread_cond_init(impl, nullptr);
+        wait_cond_init(impl);
         __atomic_store_n(&cv->impl, impl, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&g_cv_init_mu);
@@ -187,9 +187,7 @@ BOOL SleepConditionVariableSRW(PCONDITION_VARIABLE cv, PSRWLOCK lock, DWORD ms, 
     if (ms == INFINITE) {
         rc = pthread_cond_wait(cond, &impl->mu);
     } else {
-        struct timespec dl;
-        make_deadline(&dl, ms);
-        rc = pthread_cond_timedwait(cond, &impl->mu, &dl);
+        rc = wait_until(cond, &impl->mu, deadline_ns(ms));
     }
     // Reacquire the write lock while still holding mu.
     while (impl->readers != 0) pthread_cond_wait(&impl->cv, &impl->mu);
@@ -250,9 +248,8 @@ DWORD wait_any(const HANDLE* handles, DWORD count, BOOL all, DWORD ms) {
         }
     }
 
-    struct timespec dl{};
     const bool timed = ms != INFINITE;
-    if (timed) make_deadline(&dl, ms);
+    const uint64_t due = timed ? deadline_ns(ms) : 0;
 
     for (;;) {
         bool ready = all != FALSE;
@@ -274,7 +271,7 @@ DWORD wait_any(const HANDLE* handles, DWORD count, BOOL all, DWORD ms) {
             consume(objs[hit]);
             return WAIT_OBJECT_0 + hit;
         }
-        if (timed && past(dl)) return WAIT_TIMEOUT;
+        if (timed && monotonic_ns() >= due) return WAIT_TIMEOUT;
 
         pthread_mutex_lock(&g_wait_mu);
         // Re-check under the mutex: a signal that landed between the check above and this lock broadcast before we
@@ -287,7 +284,7 @@ DWORD wait_any(const HANDLE* handles, DWORD count, BOOL all, DWORD ms) {
             else if (s) any = true;
         }
         if (!(all ? ready : any)) {
-            if (timed) pthread_cond_timedwait(&g_wait_cv, &g_wait_mu, &dl);
+            if (timed) wait_until(&g_wait_cv, &g_wait_mu, due);
             else pthread_cond_wait(&g_wait_cv, &g_wait_mu);
         }
         pthread_mutex_unlock(&g_wait_mu);

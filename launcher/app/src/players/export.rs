@@ -3,7 +3,7 @@
 //! The active player's save as a zip, for the phone, another PC or a console. Inside it is a `save/` folder laid out as the game's
 //! (the phone app takes that as it is): `save/account/<user>/`, its `.meta`, and the device save when there is one.
 
-use super::{account, list, zip};
+use super::{account, backup, list, zip};
 use crate::jobs::Job;
 use crate::{fsutil, i18n, Error, Explain, Result};
 use std::fs;
@@ -30,6 +30,9 @@ pub fn export(job: &Job, game_dir: &Path, folder: &Path) -> Result<PathBuf> {
     let (save, key) = account::locate(game_dir);
     if !save.join("account").join(&key).is_dir() {
         return Err(Error::new("players.no_save"));
+    }
+    if backup::half_saved(&save, &key) {
+        return Err(Error::new("players.save_unfinished"));
     }
     job.phase(i18n::t("players.exporting"), 0.0..1.0);
     let mut files = Vec::new();

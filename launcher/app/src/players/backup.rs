@@ -172,6 +172,12 @@ fn commit_pending(save: &Path, key: &str) -> bool {
         .is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_str().is_some_and(|n| n == commit || n.starts_with(&journal))))
 }
 
+/// The save the game had decided on but had not finished moving in when it ended: the folder is part old, part new until the next
+/// start of the game finishes it. A journal alone is undecided and changes nothing.
+pub(super) fn half_saved(save: &Path, key: &str) -> bool {
+    save.join("account").join(format!("{key}.commit")).exists()
+}
+
 fn free_name(folder: &Path, kind: &str) -> String {
     let base = format!("{}-{kind}", fsutil::file_stamp());
     (1..1000)
@@ -187,11 +193,20 @@ fn now_iso() -> String {
 }
 
 /// Removes what is beyond the limits, and half-made copies older than a quarter of an hour. Kinds this launcher does not know stay.
+/// Of the copies before a change those go first whose save another copy holds too: trying one copy after the other must not push out
+/// the player's newest progress.
 fn prune(game_dir: &Path, key: &str, keep: u32) {
     let folder = root(game_dir, key);
     let all = manifests(game_dir, key).unwrap_or_default();
     let of = |kinds: &'static [&'static str]| all.iter().filter(move |m| kinds.contains(&m.kind.as_str()));
-    for m in of(&[AUTO, EXIT, MANUAL]).skip(keep as usize).chain(of(&[BEFORE, BEFORE_EDIT]).skip(KEEP_BEFORE)) {
+    let (kept, mut gone): (Vec<_>, Vec<_>) = of(&[AUTO, EXIT, MANUAL]).enumerate().partition(|(i, _)| *i < keep as usize);
+    let mut before: Vec<_> = of(&[BEFORE, BEFORE_EDIT]).collect();
+    while before.len() > KEEP_BEFORE {
+        let held = |m: &Manifest| before.iter().filter(|b| b.hash == m.hash).count() > 1 || kept.iter().any(|(_, k)| k.hash == m.hash);
+        let least = before.iter().rposition(|m| held(m)).unwrap_or(before.len() - 1);
+        gone.push((0, before.remove(least)));
+    }
+    for (_, m) in gone {
         let _ = fs::remove_dir_all(folder.join(&m.name));
     }
     for e in fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -222,8 +237,11 @@ pub fn make(game_dir: &Path, kind: Kind) -> Result<Option<Copy>> {
         if attempt > 0 {
             std::thread::sleep(Duration::from_millis(if cfg!(test) { 5 } else { 1000 }));
         }
-        // with the game closed a marker is what a killed game left: the folder is still the last finished save
         let running = super::game_running();
+        // before a restore or an import the folder is copied as it is; swap.rs keeps the rest of it aside
+        if !running && kind != Kind::Before && half_saved(&save, &key) {
+            return Err(Error::new("players.save_unfinished"));
+        }
         if running && commit_pending(&save, &key) {
             continue;
         }

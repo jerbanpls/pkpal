@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 
 /// The loose translations and `results.tsv`, in the game folder.
 pub(super) const SPIRV: &str = "shader_cache/spirv";
+/// The shader sources, there until all are translated.
+pub(super) const CORPUS: &str = "shader_cache/corpus";
 /// Where the game leaves the shaders it met and the cache lacked.
 pub(super) const MISSING: &str = "shader_cache/missing";
 /// The same, gathered by the launcher.

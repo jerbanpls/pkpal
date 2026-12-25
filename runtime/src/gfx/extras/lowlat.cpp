@@ -91,8 +91,9 @@ struct LowLatency::Impl {
     bool running() const { return active || ft::on() || present_timing_on(); }
 
     void marker(VkLatencyMarkerNV m, uint64_t id) {
-        if (!reflex || !swapchain || !mode_set) return;
+        if (!reflex) return;
         std::lock_guard<std::mutex> ql(dev->queue_mutex());      // never called with the queue lock held
+        if (!swapchain || !mode_set) return;   // read under the lock: the render thread may be replacing it
         VkSetLatencyMarkerInfoNV mi = {VK_STRUCTURE_TYPE_SET_LATENCY_MARKER_INFO_NV};
         mi.presentID = id;
         mi.marker = m;
@@ -111,7 +112,7 @@ struct LowLatency::Impl {
     }
 
     void poll_reports() {
-        if (!reflex || !swapchain || !mode_set) return;
+        if (!reflex) return;
         const uint64_t t = now_us();
         if (t - last_report_us < 200000) return;       // five polls a second are plenty
         last_report_us = t;
@@ -120,6 +121,7 @@ struct LowLatency::Impl {
         gi.pTimings = nullptr;
         {
             std::lock_guard<std::mutex> ql(dev->queue_mutex());
+            if (!swapchain || !mode_set) return;
             vkGetLatencyTimingsNV(dev->device(), swapchain, &gi);
         }
         if (gi.timingCount == 0) return;
@@ -128,6 +130,7 @@ struct LowLatency::Impl {
         gi.pTimings = v.data();
         {
             std::lock_guard<std::mutex> ql(dev->queue_mutex());
+            if (!swapchain || !mode_set) return;
             vkGetLatencyTimingsNV(dev->device(), swapchain, &gi);
         }
         double sum_gpu = 0, sum_sp = 0;
@@ -271,12 +274,12 @@ void LowLatency::swapchain_created(VkSwapchainKHR sc) {
 
 void LowLatency::swapchain_destroyed(VkSwapchainKHR sc) {
     Impl& s = *impl_;
+    if (s.swapchain != sc) return;   // only the calling thread, which also makes the swapchains, changes it
+    dlssg::reset_swapchain();        // before the queue lock: Streamline may use the queue itself
+    std::lock_guard<std::mutex> ql(s.dev->queue_mutex());      // a call that has read the handle is through with it before it is destroyed
     std::lock_guard<std::mutex> lk(s.mu);
-    if (s.swapchain == sc) {
-        dlssg::reset_swapchain();
-        s.swapchain = VK_NULL_HANDLE;
-        s.mode_set = false;
-    }
+    s.swapchain = VK_NULL_HANDLE;
+    s.mode_set = false;
 }
 
 void LowLatency::set_cap_fps(double fps) {
@@ -322,24 +325,18 @@ void LowLatency::sim_begin() {
         if (gpu_back >= 0 && s.paced && s.live_on && lp && FrameLimiter::now_ns() - lp < 250000000ull)
             if (auto fn = g_gpu_wait_fn.load()) fn(gpu_back, 50ull * 1000 * 1000);
     }
-    VkSwapchainKHR sc;
-    bool ready;
-    {
-        std::unique_lock<std::mutex> lk(s.mu);
-        sc = s.swapchain;
-        ready = s.mode_set;
-    }
     if (dlssg::ready()) dlssg::simulation(static_cast<uint32_t>(id));
-    else if (s.reflex && sc && ready && s.live_on) {
+    else if (s.reflex && s.live_on) {
         VkLatencySleepInfoNV si = {VK_STRUCTURE_TYPE_LATENCY_SLEEP_INFO_NV};
         si.signalSemaphore = s.sleep_sem;
-        si.value = ++s.sleep_value;
-        VkResult sr;
+        si.value = s.sleep_value + 1;
+        VkResult sr = VK_NOT_READY;
         {
             std::lock_guard<std::mutex> ql(s.dev->queue_mutex());     // returns at once; the wait below is what blocks
-            sr = vkLatencySleepNV(s.dev->device(), sc, &si);
+            if (s.swapchain && s.mode_set) sr = vkLatencySleepNV(s.dev->device(), s.swapchain, &si);
         }
         if (sr == VK_SUCCESS) {
+            s.sleep_value = si.value;
             VkSemaphoreWaitInfo wi = {VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
             wi.semaphoreCount = 1;
             wi.pSemaphores = &s.sleep_sem;

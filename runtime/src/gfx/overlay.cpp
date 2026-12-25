@@ -206,12 +206,12 @@ void Overlay::set_toggle_scancode(int sc) { impl_->toggle_sc = sc; }
 uint64_t Overlay::frames_drawn() const { return impl_->drawn; }
 
 namespace {
-bool imgui_wants(std::mutex& mu, ImGuiContext* ctx, bool mouse, bool keyboard) {
+bool imgui_wants(std::mutex& mu, ImGuiContext* ctx, bool mouse, bool keyboard, bool text = false) {
     std::lock_guard<std::mutex> lk(mu);
     ImGuiContext* prev = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(ctx);
     const ImGuiIO& io = ImGui::GetIO();
-    const bool w = (mouse && io.WantCaptureMouse) || (keyboard && io.WantCaptureKeyboard);
+    const bool w = (mouse && io.WantCaptureMouse) || (keyboard && io.WantCaptureKeyboard) || (text && io.WantTextInput);
     ImGui::SetCurrentContext(prev);
     return w;
 }
@@ -219,6 +219,7 @@ bool imgui_wants(std::mutex& mu, ImGuiContext* ctx, bool mouse, bool keyboard) {
 
 bool Overlay::wants_input() const { return impl_->visible && imgui_wants(impl_->mu, impl_->imgui, true, true); }
 bool Overlay::wants_mouse() const { return impl_->visible && imgui_wants(impl_->mu, impl_->imgui, true, false); }
+bool Overlay::wants_text() const { return impl_->visible && imgui_wants(impl_->mu, impl_->imgui, false, false, true); }
 bool Overlay::wants_keyboard() const { return impl_->visible && imgui_wants(impl_->mu, impl_->imgui, false, true); }
 
 void Overlay::add_panel(const std::string& title, std::function<void()> fn) { impl_->panels.push_back({title, std::move(fn)}); }

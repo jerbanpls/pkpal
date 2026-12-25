@@ -48,9 +48,12 @@ static bool g_tsr_live = false;
 // The game's jitter decal pass (game::Render::jitter_decal_vs / _fs): drawn with depth test and write before the frame's camera block is
 // bound, from a projection block of its own (slot 0 of the vertex stage, a view-projection in floats 0..15). Left unjittered while the
 // ground is drawn jittered, the ground won the depth test at some jitter phases and the decal flickered under a temporal upscaler; that
-// projection now gets the same frame jitter.
+// projection now gets the same frame jitter. Only in the scene: the same shaders also draw a small picture of their own (54x30), whose
+// depth target is not the size of the scene's and which must stay still.
 bool marker_draw(int stage, int slot, uint64_t size) {
     if (stage != kVertex || slot != 0 || size < 64 || !g_tsr_live || !S.stage[kVertex] || !S.stage[kFragment]) return false;
+    const Texture *depth = S.depth_tex.get(), *scene = g_tsr_depth.get();
+    if (!depth || !scene || depth->b.width != scene->b.width || depth->b.height != scene->b.height) return false;
     const game::Render* gr = game::info().render;
     return gr && gr->jitter_decal_vs && gr->jitter_decal_fs && S.stage[kVertex]->hash == gr->jitter_decal_vs &&
            S.stage[kFragment]->hash == gr->jitter_decal_fs;
@@ -82,17 +85,33 @@ bool tsr_cam_copy(uint64_t addr, uint32_t* words) {
 // and lighting passes) and its inverse in the lighting passes (world positions from the depth). Jittering only the camera block made the
 // frame inconsistent: some geometry was drawn jittered and some not, and the lighting rebuilt positions from the jittered depth with the
 // unjittered inverse, so some faces fell into shade depending on the offset (dark walls, looks switching between frames). Every block bound
-// while the frame has a jittered camera is searched once (per stage, slot, fragment program and size) for the frame's unjittered
-// view-projection or its inverse; where found, the binding is copied with the jittered matrix (or its inverse) in its place.
+// while the frame has a jittered camera is searched (per stage, slot, programs and size) for the frame's unjittered view-projection or its
+// inverse, again now and then while it holds neither: the first look may have met another camera's block (a reflection, a small picture); where found, the binding is copied with the jittered matrix (or its inverse) in its place.
 namespace {
-struct OtherCam { std::vector<std::pair<uint32_t, uint8_t>> at; };   // float offset, 1 view-projection / 2 its inverse
+struct OtherCam {
+    std::vector<std::pair<uint32_t, uint8_t>> at;   // float offset, 1 view-projection / 2 its inverse
+    int looks = 0;                                  // searches so far; the next one is due in frame `next`
+    uint64_t next = 0;
+};
+constexpr int kOtherLooks = 12;   // each twice as many frames after the one before: about a minute in all, then the answer stands
 std::unordered_map<uint64_t, OtherCam> g_other;
 const OtherCam* g_other_hit = nullptr;   // the bind being prepared (tsr_other_wanted -> tsr_other_patch)
 float g_m[4][16];                        // this frame's view-projection, its inverse, jittered, jittered inverse
+// The same matrix but for rounding. Each value is held to the largest of its row and to that of its column: in an inverse view-projection
+// the position's are thousands of times the directions', and measured by them a camera turned by 90 degrees would pass.
 bool near16(const float* a, const float* b) {
+    float row[4] = {}, col[4] = {};
+    for (int i = 0; i < 16; ++i) {
+        const float v = std::fabs(b[i]);
+        row[i / 4] = std::max(row[i / 4], v);
+        col[i % 4] = std::max(col[i % 4], v);
+    }
     float mx = 0;
-    for (int i = 0; i < 16; ++i) mx = std::max(mx, std::fabs(b[i]));
-    for (int i = 0; i < 16; ++i) if (!(std::fabs(a[i] - b[i]) <= 1e-3f * mx)) return false;
+    for (int i = 0; i < 16; ++i) {
+        const float lim = std::min(row[i / 4], col[i % 4]);
+        mx = std::max(mx, lim);
+        if (!(std::fabs(a[i] - b[i]) <= 3e-3f * lim + 1e-6f)) return false;
+    }
     return mx > 0;
 }
 }  // namespace
@@ -100,13 +119,14 @@ bool near16(const float* a, const float* b) {
 bool tsr_other_wanted(int stage, int slot, uint64_t addr, uint64_t size) {
     g_other_hit = nullptr;
     if (!g_tsr_live || size < 64 || !extras::temporal_frame_matrices(g_m[0], g_m[1], g_m[2], g_m[3])) return false;
-    const uint64_t prog = reinterpret_cast<uintptr_t>(S.stage[kFragment]);
-    const uint64_t key = (prog * 0x9E3779B97F4A7C15ull) ^ (size << 8) ^ (static_cast<uint64_t>(stage) << 4) ^ static_cast<uint64_t>(slot);
+    const uint64_t own = reinterpret_cast<uintptr_t>(S.stage[stage]);
+    const uint64_t frag = stage == kCompute ? 0 : reinterpret_cast<uintptr_t>(S.stage[kFragment]);   // a dispatch has nothing to do with the last draw's
+    const uint64_t key = (own * 0x9E3779B97F4A7C15ull) ^ (frag * 0xC2B2AE3D27D4EB4Full) ^ (size << 8) ^ (static_cast<uint64_t>(stage) << 4) ^ static_cast<uint64_t>(slot);
     const size_t nf = static_cast<size_t>(std::min<uint64_t>(size, 65536) / 4);
     if (!gw_settled_fast(addr, nf * 4) || out_overlaps(addr, nf * 4)) return false;
-    auto it = g_other.find(key);
-    if (it == g_other.end()) {   // first time: where this block holds the camera
-        OtherCam oc;
+    OtherCam& oc = g_other[key];
+    if (oc.at.empty() && oc.looks < kOtherLooks && g_tsr_frame >= oc.next) {   // where this block holds the camera
+        oc.next = g_tsr_frame + (uint64_t{1} << oc.looks++);
         const float* f = reinterpret_cast<const float*>(host_ptr(addr));
         for (size_t o = 0; o + 16 <= nf; o += 4) {
             if (near16(f + o, g_m[0])) oc.at.push_back({static_cast<uint32_t>(o), 1});
@@ -115,13 +135,12 @@ bool tsr_other_wanted(int stage, int slot, uint64_t addr, uint64_t size) {
         static int told = 0;
         if (!oc.at.empty() && told < 40) {
             ++told;
-            NXLOG_I(kTag, "temporal: the camera's %s also at stage %d slot %d float %u (fs %s, %llu-byte block): jittered there too", oc.at[0].second == 1 ? "view-projection"
-                    : "inverse view-projection", stage, slot, oc.at[0].first, S.stage[kFragment] ? S.stage[kFragment]->hash.c_str() : "-", static_cast<unsigned long long>(size));
+            NXLOG_I(kTag, "temporal: the camera's %s also at stage %d slot %d float %u (fs %s, %llu-byte block): jittered there too (look %d)", oc.at[0].second == 1 ? "view-projection"
+                    : "inverse view-projection", stage, slot, oc.at[0].first, S.stage[kFragment] ? S.stage[kFragment]->hash.c_str() : "-", static_cast<unsigned long long>(size), oc.looks);
         }
-        it = g_other.emplace(key, std::move(oc)).first;
     }
-    if (it->second.at.empty()) return false;
-    g_other_hit = &it->second;
+    if (oc.at.empty()) return false;
+    g_other_hit = &oc;
     return true;
 }
 

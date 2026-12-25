@@ -306,6 +306,7 @@
   "players.no_controls": "Lancez d'abord le jeu une fois pour qu'il crée son fichier de commandes.",
   "players.no_save": "Il n'y a pas encore de sauvegarde.",
   "players.backup_busy": "Le jeu était en train de sauvegarder. Réessayez dans un instant.",
+  "players.save_unfinished": "La dernière sauvegarde a été interrompue. Lancez le jeu une fois pour qu'il la termine, puis réessayez.",
   "players.backup_failed": "Impossible de copier la sauvegarde. Rien n'a été modifié.",
   "players.backup_gone": "Cette copie n'existe plus.",
   "players.backup_incomplete": "Cette copie est incomplète ou abîmée. Votre sauvegarde n'a pas été modifiée.",

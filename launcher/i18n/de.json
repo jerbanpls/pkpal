@@ -306,6 +306,7 @@
   "players.no_controls": "Starte zuerst einmal das Spiel, damit es seine Steuerungsdatei anlegt.",
   "players.no_save": "Es gibt noch keinen Spielstand.",
   "players.backup_busy": "Das Spiel hat gerade gespeichert. Versuche es gleich noch einmal.",
+  "players.save_unfinished": "Der letzte Speichervorgang wurde unterbrochen. Starte das Spiel einmal, damit es ihn abschließt, und versuche es dann noch einmal.",
   "players.backup_failed": "Der Spielstand konnte nicht kopiert werden. Nichts wurde geändert.",
   "players.backup_gone": "Diese Kopie gibt es nicht mehr.",
   "players.backup_incomplete": "Diese Kopie ist unvollständig oder beschädigt. Dein Spielstand wurde nicht geändert.",

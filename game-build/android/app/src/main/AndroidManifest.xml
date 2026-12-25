@@ -19,7 +19,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only used by SDL's HIDAPI Bluetooth LE path (Steam Controller); ordinary Bluetooth gamepads work without it -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- On-device build service: long local work with no time limit -> specialUse -->
+    <!-- On-device build service (long local work with no time limit) and the running game -> specialUse -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -91,8 +91,19 @@
             android:alwaysRetainTaskState="true"
             android:resizeableActivity="true"
             android:preferMinimalPostProcessing="true"
-            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|colorMode|density"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <!-- Keeps the running game while another app is in front -->
+        <service
+            android:name=".RunningGame"
+            android:process=":game"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the game the user is playing, with its unsaved progress, while the user looks at another app" />
+        </service>
 
         <!-- On-device build -->
         <service

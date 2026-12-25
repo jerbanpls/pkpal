@@ -230,8 +230,10 @@ struct Renderer::Impl {
         VkSemaphore acquire = VK_NULL_HANDLE;
         VkQueryPool queries = VK_NULL_HANDLE;
         bool ts_pending = false;
+        bool unsubmitted = false;   // its last frame was refused by the queue: its fence and its acquire semaphore wait for nothing
     };
     std::vector<Slot> slots;
+    std::vector<VkSemaphore> stale_acquires;   // of unsubmitted slots: still signalled by the swapchain they belong to, gone with it
     uint32_t cur_slot = 0, cur_image = 0;
     uint64_t frame_number = 0;
     bool in_frame = false;
@@ -541,6 +543,7 @@ struct Renderer::Impl {
     }
 
     bool recreate(uint32_t want_w, uint32_t want_h, const char* why) {
+        mark_dirty(why);   // until this has worked: a caller that does not look (a settings change) leaves the retry to the next frame
         dev->wait_idle();
         if (dev->device_lost()) return false;
         if (headless) {
@@ -717,6 +720,7 @@ struct Renderer::Impl {
             vkDestroySwapchainKHR(vk(), old, nullptr);
             vk_gauge_swapchains().sub(1);
         }
+        drop_stale_acquires();
         swapchain = VK_NULL_HANDLE;
         if (r != VK_SUCCESS) {
             NXLOG_E(kTag, "vkCreateSwapchainKHR failed (%d)", static_cast<int>(r));
@@ -775,6 +779,44 @@ struct Renderer::Impl {
         if (ms < 0 || ms > 1000.0) return;
         st.gpu_ms_last = ms;
         st.gpu_ms_avg = st.gpu_ms_avg == 0 ? ms : st.gpu_ms_avg * 0.95 + ms * 0.05;
+    }
+
+    // A screenshot that cannot be taken: dropped, not retried next frame (a retry would count its write twice); the slot is free again.
+    void drop_capture() {
+        if (!cap_path.empty()) g_png_writes.fetch_sub(1);
+        cap_pending.store(false, std::memory_order_relaxed);
+        cap_bare.store(false, std::memory_order_relaxed);
+        cap_path.clear();
+        cap_out = nullptr;
+        cap_w = cap_h = nullptr;
+        cap_claim.store(false, std::memory_order_release);
+    }
+
+    void drop_stale_acquires() {
+        for (VkSemaphore sem : stale_acquires) {
+            vkDestroySemaphore(vk(), sem, nullptr);
+            vk_gauge_semaphores().sub(1);
+        }
+        stale_acquires.clear();
+    }
+
+    // Before a slot is used again: waits for its last frame, or makes good what a refused submission left. false: not this frame.
+    bool slot_ready(Slot& slot) {
+        if (slot.unsubmitted) {
+            if (!headless) {
+                VkSemaphore fresh = VK_NULL_HANDLE;
+                if (!create_semaphore(&fresh)) return false;
+                stale_acquires.push_back(slot.acquire);
+                slot.acquire = fresh;
+            }
+            slot.unsubmitted = false;
+            slot.ts_pending = false;
+            return true;
+        }
+        const VkResult r = vkWaitForFences(vk(), 1, &slot.fence, VK_TRUE, UINT64_MAX);
+        dev->note_result(r, "vkWaitForFences (present)");
+        if (r != VK_SUCCESS && !dev->device_lost()) NXLOG_E(kTag, "vkWaitForFences failed (%d)", static_cast<int>(r));
+        return r == VK_SUCCESS;
     }
 
     bool create_slots() {
@@ -846,6 +888,7 @@ struct Renderer::Impl {
         if (swapchain && latency) latency->swapchain_destroyed(swapchain);
         if (swapchain) { vkDestroySwapchainKHR(vk(), swapchain, nullptr); vk_gauge_swapchains().sub(1); }
         swapchain = VK_NULL_HANDLE;
+        drop_stale_acquires();
     }
 };
 
@@ -928,10 +971,7 @@ bool Renderer::begin_frame(FrameInfo* out) {
     if (s.kind != extras::OutputKind::Sdr8 && extras::hdr_state().metadata_serial != s.md_serial) s.apply_hdr_metadata();   // the game declared new levels
 
     Impl::Slot& slot = s.slots[s.cur_slot];
-    VkResult r = vkWaitForFences(s.vk(), 1, &slot.fence, VK_TRUE, UINT64_MAX);
-    s.dev->note_result(r, "vkWaitForFences (present)");
-    if (r != VK_SUCCESS) {
-        if (!s.dev->device_lost()) NXLOG_E(kTag, "vkWaitForFences failed (%d)", static_cast<int>(r));
+    if (!s.slot_ready(slot)) {
         s.st.skipped++;
         return false;
     }
@@ -941,7 +981,7 @@ bool Renderer::begin_frame(FrameInfo* out) {
     if (s.headless) {
         idx = static_cast<uint32_t>(s.frame_number % s.targets.size());
     } else {
-        r = vkAcquireNextImageKHR(s.vk(), s.swapchain, UINT64_MAX, slot.acquire, VK_NULL_HANDLE, &idx);
+        VkResult r = vkAcquireNextImageKHR(s.vk(), s.swapchain, UINT64_MAX, slot.acquire, VK_NULL_HANDLE, &idx);
         s.dev->note_result(r, "vkAcquireNextImageKHR");
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) {
             s.mark_dirty(r == VK_ERROR_SURFACE_LOST_KHR ? "acquire: surface lost" : "acquire: out of date");
@@ -1002,14 +1042,7 @@ void Renderer::end_frame(SubmitPrefix* prefix, bool repeated) {
     if (capturing) {
         if (s.dev->create_buffer(static_cast<VkDeviceSize>(w) * h * bpp, VK_BUFFER_USAGE_TRANSFER_DST_BIT, MemoryUse::Readback, &cap, "screenshot") != VK_SUCCESS) {
             NXLOG_E(kTag, "screenshot buffer allocation failed");
-            if (!s.cap_path.empty()) g_png_writes.fetch_sub(1);
-            // the request is dropped, not retried next frame (a retry would count its write twice): the slot is free again
-            s.cap_pending.store(false, std::memory_order_relaxed);
-            s.cap_bare.store(false, std::memory_order_relaxed);
-            s.cap_path.clear();
-            s.cap_out = nullptr;
-            s.cap_w = s.cap_h = nullptr;
-            s.cap_claim.store(false, std::memory_order_release);
+            s.drop_capture();
         }
     }
     if (cap) {
@@ -1202,8 +1235,11 @@ void Renderer::end_frame(SubmitPrefix* prefix, bool repeated) {
             if (ft0) ft::event(z_vsub, ft0, ft::now_ns(), static_cast<uint32_t>(cbs.size()));
             s.dev->note_result(r, "vkQueueSubmit2 (present)");
             if (r != VK_SUCCESS) {
-                if (!s.dev->device_lost())
+                if (!s.dev->device_lost()) {
                     NXLOG_E(kTag, r == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "vkQueueSubmit2 failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (%d)" : "vkQueueSubmit2 failed (%d)", static_cast<int>(r));
+                    s.slots[slot_index].unsubmitted = true;
+                    if (!s.headless) s.mark_dirty("a frame was refused by the queue");   // the image it had acquired goes back with the swapchain
+                }
             } else if (probe_value) {
                 s.probe_published.store(probe_value);
             }
@@ -1258,7 +1294,10 @@ void Renderer::end_frame(SubmitPrefix* prefix, bool repeated) {
     }
     s.cur_slot = (s.cur_slot + 1) % static_cast<uint32_t>(s.slots.size());
 
-    if (cap) {
+    if (cap && (slot.unsubmitted || s.dev->device_lost())) {
+        s.dev->destroy_buffer(cap);
+        s.drop_capture();
+    } else if (cap) {
         vkWaitForFences(s.vk(), 1, &slot.fence, VK_TRUE, UINT64_MAX);
         std::vector<uint8_t> raw(static_cast<size_t>(w) * h * bpp);
         s.dev->invalidate_buffer(cap);

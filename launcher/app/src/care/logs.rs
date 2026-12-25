@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 const MAX_FILE: u64 = 8 << 20;
 
 /// What the game and Set up write into the game folder (the game keeps the logs of five launches).
-const GAME_LOGS: [&str; 10] = [
+const GAME_LOGS: [&str; 11] = [
     "pkp.log", "pkp.log.prev", "pkp.log.prev2", "pkp.log.prev3", "pkp.log.prev4", "pkp_crash.txt", "pkp_freeze.txt", "pkp_fatal.txt",
-    "setup.log", "setup.log.prev",
+    "pkp_stderr.txt", "setup.log", "setup.log.prev",
 ];
 
 /// Writes the zip into `folder` and returns its path. Names of people and PCs, home folders, addresses, passwords, codes and ids are

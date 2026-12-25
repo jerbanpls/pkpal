@@ -496,7 +496,14 @@ void do_dispatch(uint32_t x, uint32_t y, uint32_t z, uint64_t indirect) {
     g_shadowing = compute_shadows_on();
     g_shadow_uses.clear();
     g_sh_barrier = g_sh_copied = false;
-    bind_sets(*pl, VK_PIPELINE_BIND_POINT_COMPUTE);
+    if (!bind_sets(*pl, VK_PIPELINE_BIND_POINT_COMPUTE)) {   // no memory for a descriptor set: run without its inputs it could lose the device
+        note_no_sets("dispatch");
+        for (ShadowUse& u : g_shadow_uses) u.writes = false;   // nothing was written: nothing goes back
+        shadows_after_dispatch();
+        g_csr_scale = 1.0f;
+        g_cmd.dirty = kAllDirty;
+        return;
+    }
     if (g_sh_copied) {
         memory_barrier(F->cb);     // the copies into the shadows before the dispatch reads them
         gstamp("shadow in");

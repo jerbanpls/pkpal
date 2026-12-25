@@ -72,6 +72,29 @@ class ProfilesTest {
     }
 
     @Test
+    fun renamingKeepsANicknameThePlayerSet() {
+        val dir = tmp.newFolder("nickname")
+        val ps = repoSchemas()
+        val players = listOf("default" to "Own", "p00000001" to Profiles.nicknameOf("B"))
+            .map { (id, nick) -> Profiles.Profile(id, if (id == "default") "A" else "B", "", nick) }
+        Profiles.save(dir, Profiles.Store("default", players))
+        Profiles.rename(dir, ps, "default", "C")
+        val after = Profiles.rename(dir, ps, "p00000001", "D").profiles.associate { it.id to it.nickname }
+        assertEquals("Own", after["default"])
+        assertEquals("D", after["p00000001"])
+    }
+
+    @Test
+    fun newPlayerStartsWithThePhonesMenuSetting() {
+        val dir = tmp.newFolder("seed")
+        File(dir, "pkp.ini").writeText("[pkp]\nmenu_in_game = 0\njump = 1\n")
+        repoSchemas().seedNewPlayer(dir, fromId = "default", toId = "p00000001")
+        val ini = Ini.load(File(dir, Profiles.rel("p00000001", Profiles.PLAYER_INI)))
+        assertEquals("0", ini.get("pkp", "menu_in_game"))
+        assertNull(ini.get("pkp", "jump"))   // the extras stay at their defaults
+    }
+
+    @Test
     fun v1MigratesToV2AndPreservesOrderAndCoopUid() {
         val dir = tmp.newFolder("v1")
         val coopUid = "aebf5875f6b10fd88abce199665dc1bb"

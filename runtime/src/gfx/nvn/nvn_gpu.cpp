@@ -245,10 +245,20 @@ void complete_serial(uint64_t serial) {
     if (done < serial) kernel::early_wake_fire();   // this call advanced it: game threads sleeping between sync polls go on (nvn_sync_wake.cpp)
 }
 
+// The serial the GPU has reached. A lost device's timeline reads UINT64_MAX (or fails): taken for a serial, all work counted as finished,
+// so the report of the loss named nothing. Such a value is the loss itself, noted here.
+uint64_t timeline_value() {
+    if (!g || !g->timeline || g->dev->device_lost()) return g ? g->completed.load() : 0;
+    uint64_t v = 0;
+    const VkResult r = vkGetSemaphoreCounterValue(g->dev->device(), g->timeline, &v);
+    if (r == VK_SUCCESS && v != UINT64_MAX) return v;
+    g->dev->note_result(r == VK_SUCCESS ? VK_ERROR_DEVICE_LOST : r, "the NVN timeline's value");
+    return g->completed.load();
+}
+
 uint64_t read_completed() {
     if (g && g->dev->device_lost()) return g->completed.load();
-    uint64_t v = 0;
-    if (g && g->timeline) vkGetSemaphoreCounterValue(g->dev->device(), g->timeline, &v);
+    const uint64_t v = timeline_value();
     if (g) for (uint64_t r = g->gpu_reached.load(std::memory_order_relaxed); r < v && !g->gpu_reached.compare_exchange_weak(r, v);) {}
     // [nvn] pool_copy: the GPU writes of every serial up to v go back into guest memory before v is published, so no caller (a sync wait,
     // a poll, the render thread's touch) sees a serial complete whose writes have not landed (nvn_pool_copy.cpp)
@@ -497,7 +507,12 @@ void submit_cbs(const std::vector<VkCommandBufferSubmitInfo>& cbi, uint64_t seri
         g->dev->note_result(r, "vkQueueSubmit2 (NVN)");
         if (!g->dev->device_lost()) {
             NXLOG_E(kTag, r == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "vkQueueSubmit2 failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (%d)" : "vkQueueSubmit2 failed (%d)", static_cast<int>(r));
-            // A recoverable submit failure still needs to release timeline waiters.
+            // A recoverable submit failure still needs to release timeline waiters. The value also stands for every submission before
+            // it, whose memory is reused once it is reached: those must have ended first.
+            {
+                std::lock_guard<std::mutex> lk(g->dev->queue_mutex());
+                g->dev->note_result(vkQueueWaitIdle(g->dev->queue()), "vkQueueWaitIdle (refused submission)");
+            }
             VkSemaphoreSignalInfo ssi = {VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO};
             ssi.semaphore = g->timeline;
             ssi.value = serial;
@@ -1477,9 +1492,7 @@ std::string in_flight_report() {
 
 std::string gpu_report() {
     if (!g) return {};
-    uint64_t v = 0;
-    if (g->dev->device_lost()) v = g->completed.load();
-    else if (g->timeline) vkGetSemaphoreCounterValue(g->dev->device(), g->timeline, &v);
+    const uint64_t v = timeline_value();
     char b[400];
     size_t q = 0;
     bool got = false;
@@ -1795,8 +1808,7 @@ bool bring_up(gfx::Device& dev, gfx::Renderer* rend, FrameLimiter* limiter, bool
     timing::init(dev, kSlots);
     if (ft::on()) extras::lowlat_set_backlog_fn([]() -> uint64_t {      // latency probe: submissions the GPU has not finished
         if (!g || !g->timeline) return 0;
-        uint64_t v = 0;
-        vkGetSemaphoreCounterValue(g->dev->device(), g->timeline, &v);
+        const uint64_t v = timeline_value();
         const uint64_t sub = g->last_submitted.load();
         return sub > v ? sub - v : 0;
     });
@@ -1817,6 +1829,7 @@ bool bring_up(gfx::Device& dev, gfx::Renderer* rend, FrameLimiter* limiter, bool
             log_set_thread_name("nvn-submit");
             diag_register_thread("nvn-submit", nullptr);
         });
+        gp->dev->set_before_idle([] { if (on_render_thread()) submit_drain(); });
         if (rend) rend->set_submit_queue([](std::function<void()> job) {
             g->sw->push([job = std::move(job)] {
                 NXFT("submit.worker.present");     // the present's vkQueueSubmit2 + vkQueuePresentKHR (zones present.vk_submit / present.vk_present)

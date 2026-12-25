@@ -2,6 +2,7 @@
 // Play mode: the hid input source (PlaySource) and the pad and touch state it publishes. Internal to play*.cpp.
 #pragma once
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -38,6 +39,9 @@ public:
         {
             std::lock_guard<std::mutex> lk(mu_);
             pf = pad_;
+            pf.buttons |= unread_;
+            for (uint64_t m = unread_ & ~seen_; m; m &= m - 1) seen_step_[std::countr_zero(m)] = step_;
+            seen_ |= unread_;
             t = touch_;
         }
         hid::NpadInput& n = out.npad[0];
@@ -72,8 +76,16 @@ public:
             f.y = t.y;
         }
     }
+    // Once per game step. A pressed button stays down until a poll has reported it and two more steps have begun (as Engine::frame_tick does
+    // for keys): the polls run on their own clock, and the game runs several steps at once when it is slow, so a quick tap fell between them.
     void set_pad(const PadFrame& p) {
         std::lock_guard<std::mutex> lk(mu_);
+        ++step_;
+        for (uint64_t m = unread_ & seen_; m; m &= m - 1)
+            if (const int b = std::countr_zero(m); step_ - seen_step_[b] >= 2) unread_ &= ~(uint64_t{1} << b);
+        const uint64_t pressed = p.buttons & ~pad_.buttons;
+        unread_ |= pressed;
+        seen_ &= ~pressed;
         pad_ = p;
     }
     // Is a pad looking up or down right now (the right stick's vertical axis off centre, or the gyro turning about the pad's pitch axis)? Read by the aim
@@ -113,6 +125,8 @@ private:
     std::atomic<float> gyro_pitch_{0.f};
     std::mutex mu_;
     PadFrame pad_;
+    uint64_t unread_ = 0, seen_ = 0;    // set_pad: buttons kept down for the game, and those of them a poll has reported (first in seen_step_)
+    uint64_t step_ = 0, seen_step_[64] = {};
     Touch touch_;
 };
 

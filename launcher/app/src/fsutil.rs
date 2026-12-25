@@ -34,6 +34,12 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     })
 }
 
+/// The bytes of every file below `dir`; links are not followed, and what cannot be read counts nothing.
+pub fn folder_size(dir: &Path) -> u64 {
+    let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+    entries.map(|e| e.metadata().map_or(0, |m| if m.is_dir() { folder_size(&e.path()) } else { m.len() })).sum()
+}
+
 /// Copies a folder and all in it; stops at the first file that cannot be copied. `to` must not lie in `from`.
 pub fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;

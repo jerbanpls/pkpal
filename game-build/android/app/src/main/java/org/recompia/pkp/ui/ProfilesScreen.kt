@@ -109,7 +109,7 @@ fun ProfilesScreen(onBack: () -> Unit) {
     }
 
     fun runAction(block: () -> Profiles.Store, onSuccess: (Profiles.Store) -> Unit = {}, onError: (Throwable) -> Unit = { error = profileErrorText(ctx, it) }) {
-        if (busy || GameSession.gameRunning(ctx)) return
+        if (busy || SaveJob.busy || GameSession.gameRunning(ctx)) return
         busy = true
         error = null
         scope.launch {

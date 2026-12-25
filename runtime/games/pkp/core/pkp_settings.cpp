@@ -50,7 +50,9 @@ bool is_choice(const Spec& sp, std::string_view v) {
 bool store(const Spec& sp, const std::string& text) {
     std::string err;
     if (sp.scope == Scope::Player && !config_layer_path().empty()) {
-        if (config_layer_store(kSection, sp.name, text.c_str(), &err)) return true;
+        const bool saved = config_layer_store(kSection, sp.name, text.c_str(), &err);
+        g_generation.fetch_add(1, std::memory_order_relaxed);
+        if (saved) return true;
         NXLOG_W(kTag, "settings: [pkp] %s = %s is in force but not saved to the player's %s: %s", sp.name, text.c_str(),
                 config_layer_path().c_str(), err.c_str());
         return false;

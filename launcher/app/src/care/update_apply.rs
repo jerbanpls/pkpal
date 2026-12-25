@@ -24,15 +24,38 @@ const KEEP: [&str; 11] = [
 
 pub type Mover = dyn Fn(&Path, &Path) -> io::Result<()>;
 
+/// At the start of the launcher: a swap that was cut off (power, a kill) is taken back, so that old and new files are not used together.
+/// The program comes last, so once the old one is in the backup the new version is whole. Another launcher that is at it holds the marker.
+pub fn recover(folder: &Path, program: &OsStr) -> Result<()> {
+    let work = folder.join(WORK);
+    let Ok(marker) = fs::File::options().write(true).open(work.join(MARKER)) else { return Ok(()) };
+    if marker.try_lock().is_err() {
+        return Ok(());
+    }
+    if !work.join("backup").join(program).is_file() {
+        put_back(folder, &work)?;
+        log::line("update", "an update that was cut off was taken back");
+    }
+    fs::remove_file(work.join(MARKER)).or_error("care.update.failed")
+}
+
+fn put_back(folder: &Path, work: &Path) -> Result<()> {
+    let backup = work.join("backup");
+    if !backup.is_dir() {
+        return Ok(()); // nothing was moved yet
+    }
+    for rel in files(&backup).or_error("care.update.failed")? {
+        let _ = fs::remove_file(folder.join(&rel));
+        fs::rename(backup.join(&rel), folder.join(&rel)).or_error("care.update.failed")?;
+    }
+    Ok(())
+}
+
 /// An empty `.update/`, after putting back what a cut-off swap left in an older one.
 pub fn begin(folder: &Path) -> Result<PathBuf> {
     let work = folder.join(WORK);
     if work.join(MARKER).is_file() {
-        let backup = work.join("backup");
-        for rel in files(&backup).or_error("care.update.failed")? {
-            let _ = fs::remove_file(folder.join(&rel));
-            fs::rename(backup.join(&rel), folder.join(&rel)).or_error("care.update.failed")?;
-        }
+        put_back(folder, &work)?;
     }
     end_all(&work);
     fs::create_dir_all(&work).or_error("care.update.failed")?;
@@ -57,14 +80,22 @@ pub fn unpack(job: &Job, package: &Path, work: &Path) -> Result<PathBuf> {
     fs::create_dir(&out).or_error("care.update.failed")?;
     // names relative to `work`: Windows' tar cannot open every path
     let name = package.file_name().unwrap_or_default();
+    let said = work.join("tar.txt"); // a file: tar may have a line for every file, more than a pipe holds
+    let errors = fs::File::create(&said).or_error("care.update.failed")?;
     let mut tar = platform::tar();
-    tar.current_dir(work).arg("-xf").arg(name).arg("-C").arg("staged").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // -m: the files get the time of now. An exFAT drive cannot take the package's times, and Windows' tar then fails at the end
+    tar.current_dir(work).arg("-xmf").arg(name).arg("-C").arg("staged").stdin(Stdio::null()).stdout(Stdio::null()).stderr(errors);
     let mut tool = Tool::spawn(&mut tar, Priority::Low).or_error("care.update.failed")?;
     loop {
         job.check()?;
         match tool.child().try_wait().or_error("care.update.failed")? {
             Some(status) if status.success() => break,
-            Some(status) => return Err(Error::new("care.update.damaged").detail(format!("tar: {status}"))),
+            Some(status) => {
+                let said = fs::read(&said).unwrap_or_default();
+                let said = String::from_utf8_lossy(&said);
+                let first = said.lines().next().unwrap_or("no reason given");
+                return Err(Error::new("care.update.damaged").detail(format!("tar: {status}: {first} ({} lines)", said.lines().count())));
+            }
             None => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
     }
@@ -103,7 +134,12 @@ pub fn swap(folder: &Path, staged: &Path, work: &Path, program: &OsStr, mover: &
     new.sort_by_key(|rel| rel.as_os_str() == program);
     let backup = work.join("backup");
     let marker = work.join(MARKER);
-    fs::write(&marker, "").or_error("care.update.failed")?;
+    // the new files are on the disk before an old one goes
+    for file in new.iter().filter_map(|rel| fs::File::options().write(true).open(staged.join(rel)).ok()) {
+        file.sync_all().or_error("care.update.failed")?;
+    }
+    let held = fs::File::create(&marker).or_error("care.update.failed")?;
+    let _ = held.try_lock(); // for `recover` in a second launcher; a drive without locks goes without
     // (where a file is now, where it was)
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut step = |from: PathBuf, to: PathBuf| -> io::Result<()> {
@@ -181,6 +217,31 @@ mod tests {
             assert_eq!(failed.key, "care.update.failed");
             end(&dir);
             assert_eq!(read(&dir), OLD.map(|(a, b)| (a.to_string(), b.to_string())), "failed at {fail_at}");
+        }
+    }
+
+    #[test]
+    fn a_swap_that_was_cut_off_is_taken_back_at_the_next_start() {
+        for stop_at in 0..6 {
+            let dir = crate::fsutil::TestDir::new("swap-cut");
+            write(&dir, &OLD);
+            let work = begin(&dir).unwrap();
+            write(&work.join("staged/p"), &NEW);
+            let n = Cell::new(0);
+            // from there on nothing is moved any more, not back either: what a power cut leaves
+            let mover = move |a: &Path, b: &Path| if n.replace(n.get() + 1) >= stop_at { Err(io::Error::other("no")) } else { fs::rename(a, b) };
+            let done = swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &mover);
+            assert!(done.is_ok() == (stop_at >= 5));
+            fs::write(work.join(MARKER), "").unwrap();
+            if dir.join("PKPal").is_file() {
+                recover(&dir, "PKPal".as_ref()).unwrap();
+                let version = if stop_at >= 5 { "new" } else { "old" };
+                let now = read(&dir);
+                for file in ["PKPal", "tools/x.py"] {
+                    assert!(now.contains(&(file.into(), version.into())), "{file} stopped at {stop_at}: {now:?}");
+                }
+                assert!(!work.join(MARKER).exists());
+            }
         }
     }
 

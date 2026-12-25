@@ -8,7 +8,7 @@ dest=${1:?usage: stage-lifter.sh <tools/build dir>}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$dest"
 # only what Set up uses, the same files as on Windows: the documents and scripts for developers stay in the source
-for f in LICENSE nxrecomp include/nxrecomp games/pkp/CMakeLists.txt games/pkp/config.py games/pkp/main.sites; do
+for f in LICENSE nxrecomp include/nxrecomp games/pkp/CMakeLists.txt games/pkp/config.py games/pkp/main.sites games/pkp/sdk.sites; do
     mkdir -p "$dest/recomp/$(dirname "$f")"
     cp -R "$repo/recomp/$f" "$dest/recomp/$f"
 done

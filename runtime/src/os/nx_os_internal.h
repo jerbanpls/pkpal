@@ -124,17 +124,24 @@ struct SemaphoreObj : Waitable {
     ~SemaphoreObj() override { pthread_mutex_destroy(&mu); }
 };
 
+// Every wait with a limit is on the monotonic clock: a wall clock that is set back while the game runs (the network correcting it, a
+// player changing it) must not make a 50 ms wait last an hour. A condition variable waited on with wait_until is made by wait_cond_init.
+uint64_t monotonic_ns();                    // os_posix_time.cpp
+uint64_t deadline_ns(DWORD ms);
+void wait_cond_init(pthread_cond_t* cv);
+int wait_until(pthread_cond_t* cv, pthread_mutex_t* mu, uint64_t due_ns);   // as pthread_cond_timedwait
+
 struct TimerObj : Waitable {
     bool manual = false;
     pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-    pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+    pthread_cond_t cv;
     pthread_t worker{};
     bool worker_started = false;
     bool stop = false;
     uint64_t due_ns = 0;
     uint64_t period_ns = 0;
     uint64_t generation = 0;
-    TimerObj() : Waitable(Kind::Timer) {}
+    TimerObj() : Waitable(Kind::Timer) { wait_cond_init(&cv); }
     // The worker owns the mutex and the condition variable while it waits on them, so it has to be joined before they
     // are destroyed: CloseHandle on a timer stops the worker first (os_posix.cpp).
     ~TimerObj() override {
@@ -197,8 +204,6 @@ int named_claim(const std::string& name, bool* others);
 extern pthread_mutex_t g_wait_mu;
 extern pthread_cond_t g_wait_cv;
 void wait_note();
-void make_deadline(struct timespec* ts, DWORD ms);
-bool past(const struct timespec& ts);
 bool signaled_of(Obj* o);
 void consume(Obj* o);
 

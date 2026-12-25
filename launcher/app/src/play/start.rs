@@ -69,6 +69,8 @@ impl Running {
 /// What the game writes about its own end.
 const REPORTS: [&str; 4] = ["pkp_crash.txt", "pkp_freeze.txt", "pkp_fatal.txt", "libpkp_rt_freeze.txt"];
 const LOG: &str = "pkp.log";
+/// The game's error output of the last start. A game that the system cannot even load has no log yet: the reason is only here.
+const OUTPUT: &str = "pkp_stderr.txt";
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
@@ -129,8 +131,9 @@ fn prepare(request: &Request) -> Result<()> {
 fn command(request: &Request, exe: &Path) -> Command {
     let dir = &request.game_dir;
     let mut command = Command::new(exe);
-    // the game tees its log to its output; the log file has it all
-    command.current_dir(dir).args(["--log", LOG]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // a file, not a pipe: the game may outlive the launcher
+    let output = std::fs::File::create(dir.join(OUTPUT)).map_or_else(|_| Stdio::null(), Stdio::from);
+    command.current_dir(dir).args(["--log", LOG]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(output);
     let pkp = std::fs::read(dir.join(paths::PKP_INI)).map(|b| Ini::parse(&String::from_utf8_lossy(&b))).unwrap_or_else(|_| Ini::empty());
     if dir.join(paths::PKP_INI).is_file() {
         command.args(["--ini", paths::PKP_INI]);

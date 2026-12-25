@@ -10,8 +10,8 @@ use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, POINT};
+use windows::core::{w, Interface, PCWSTR};
+use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, POINT};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
@@ -21,6 +21,7 @@ use windows::Win32::System::JobObjects::{
     SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS};
 
 pub const OS_NAME: &str = "Windows";
@@ -191,8 +192,25 @@ pub fn tar() -> Command {
 }
 
 pub fn steam_roots(_home: &Path) -> Vec<PathBuf> {
-    let folders = ["ProgramFiles(x86)", "ProgramFiles"].into_iter().filter_map(std::env::var_os);
-    folders.map(|p| PathBuf::from(p).join("Steam")).collect()
+    let usual = ["ProgramFiles(x86)", "ProgramFiles"].into_iter().filter_map(std::env::var_os).map(|p| PathBuf::from(p).join("Steam"));
+    let mut roots: Vec<PathBuf> = steam_says().into_iter().collect();
+    for folder in usual {
+        if !roots.iter().any(|r| r.as_os_str().eq_ignore_ascii_case(&folder)) {
+            roots.push(folder);
+        }
+    }
+    roots
+}
+
+/// Where Steam says it is; it can be installed on any drive.
+fn steam_says() -> Option<PathBuf> {
+    let mut text = [0u16; 1024];
+    let mut bytes = std::mem::size_of_val(&text) as u32;
+    // SAFETY: the names end with 0, and bytes says how much text holds
+    let rc = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Valve\Steam"), w!("SteamPath"), RRF_RT_REG_SZ, None, Some(text.as_mut_ptr().cast()), Some(&mut bytes)) };
+    let len = text.iter().position(|&c| c == 0)?;
+    // it writes its own path with forward slashes
+    (rc == ERROR_SUCCESS && len > 0).then(|| PathBuf::from(String::from_utf16_lossy(&text[..len]).replace('/', "\\")))
 }
 
 /// In the Start menu of this player.

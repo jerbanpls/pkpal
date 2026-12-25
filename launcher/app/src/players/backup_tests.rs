@@ -123,3 +123,30 @@ fn the_plan_reads_old_files_and_turns_nothing_on_by_itself() {
     set_plan(&d, chosen).unwrap();
     assert_eq!(plan(&d).unwrap(), chosen);
 }
+
+#[test]
+fn a_save_the_game_has_not_finished_is_in_no_copy_and_no_export() {
+    let d = install("backup-half");
+    let marker = format!("save/account/{KEY}.commit");
+    put(&d, &marker, "x");
+    for kind in [Kind::ByHand, Kind::AfterPlay] {
+        assert_eq!(make(&d, kind).unwrap_err().key, "players.save_unfinished");
+    }
+    assert!(make(&d, Kind::Before).unwrap().is_some(), "a restore still works");
+    fs::remove_file(d.join(marker)).unwrap();
+    assert!(make(&d, Kind::ByHand).is_ok());
+}
+
+#[test]
+fn trying_one_copy_after_the_other_keeps_the_newest_progress() {
+    let d = install("backup-try");
+    let mut old = Vec::new();
+    for i in 0..5 {
+        put(&d, &format!("save/account/{KEY}/G00/G00.BIN"), &format!("day {i}"));
+        old.push(make(&d, Kind::ByHand).unwrap().unwrap());
+    }
+    put(&d, &format!("save/account/{KEY}/G00/G00.BIN"), "newest");
+    old.iter().for_each(|c| restore(&d, &c.name).unwrap());
+    let texts: Vec<String> = all(&d.join("save-backups")).values().map(|v| String::from_utf8_lossy(v).into_owned()).collect();
+    assert!(texts.iter().any(|t| t == "newest"));
+}

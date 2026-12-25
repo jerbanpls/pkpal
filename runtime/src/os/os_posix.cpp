@@ -45,26 +45,41 @@ void wait_note() {
     pthread_mutex_unlock(&g_wait_mu);
 }
 
-// A condition variable deadline. pthread_cond_timedwait reads the condition variable's clock, which is CLOCK_REALTIME
-// unless pthread_condattr_setclock said otherwise -- and Darwin has no pthread_condattr_setclock at all, while several
-// of the objects here are PTHREAD_COND_INITIALIZER statics that cannot take an attribute. One clock for every condvar in
-// the process therefore: the realtime clock. The cost is that a wall-clock jump moves a pending timeout; the runtime
-// never sets the clock, and Win32's own absolute-timeout path has the same property.
-void make_deadline(struct timespec* ts, DWORD ms) {
-    clock_gettime(CLOCK_REALTIME, ts);
-    ts->tv_sec += static_cast<time_t>(ms / 1000);
-    ts->tv_nsec += static_cast<long>(ms % 1000) * 1000000L;
-    if (ts->tv_nsec >= 1000000000L) {
-        ts->tv_sec += 1;
-        ts->tv_nsec -= 1000000000L;
-    }
+uint64_t deadline_ns(DWORD ms) { return monotonic_ns() + static_cast<uint64_t>(ms) * 1000000ull; }
+
+void wait_cond_init(pthread_cond_t* cv) {
+#if defined(__APPLE__)
+    pthread_cond_init(cv, nullptr);   // it has no clock attribute: wait_until waits for a length of time there
+#else
+    pthread_condattr_t a;
+    pthread_condattr_init(&a);
+    pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
+    pthread_cond_init(cv, &a);
+    pthread_condattr_destroy(&a);
+#endif
 }
 
-bool past(const struct timespec& ts) {
-    struct timespec now;
-    clock_gettime(CLOCK_REALTIME, &now);
-    return now.tv_sec > ts.tv_sec || (now.tv_sec == ts.tv_sec && now.tv_nsec >= ts.tv_nsec);
+int wait_until(pthread_cond_t* cv, pthread_mutex_t* mu, uint64_t due_ns) {
+    const uint64_t now = monotonic_ns();
+    const uint64_t left = due_ns > now ? due_ns - now : 0;
+    struct timespec ts{};
+#if !defined(__APPLE__)
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+#endif
+    ts.tv_sec += static_cast<time_t>(left / 1000000000ull);
+    ts.tv_nsec += static_cast<long>(left % 1000000000ull);
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec += 1;
+        ts.tv_nsec -= 1000000000L;
+    }
+#if defined(__APPLE__)
+    return pthread_cond_timedwait_relative_np(cv, mu, &ts);
+#else
+    return pthread_cond_timedwait(cv, mu, &ts);
+#endif
 }
+
+static const bool g_wait_cv_made = (wait_cond_init(&g_wait_cv), true);
 
 Obj* as_obj(HANDLE h) {
     if (!h) return nullptr;

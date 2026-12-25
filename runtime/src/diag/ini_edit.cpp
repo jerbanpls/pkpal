@@ -2,8 +2,9 @@
 // The ini editor (nxrt/ini_edit.h).
 #include "nxrt/ini_edit.h"
 
-#include <cstdio>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "ini_line.h"
@@ -87,18 +88,13 @@ std::string ini_set_value(std::string_view text, std::string_view section, std::
 }
 
 bool ini_file_set_value(const std::string& path, std::string_view section, std::string_view key, std::string_view value, std::string* err) {
-    std::string text;
-    {
-        std::FILE* f = std::fopen(path.c_str(), "rb");
-        if (!f) {
-            if (err) *err = "cannot open " + path;
-            return false;
-        }
-        char buf[4096];
-        size_t n;
-        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
-        std::fclose(f);
+    std::error_code ec;
+    if (!std::filesystem::exists(std::filesystem::path(path), ec)) {
+        if (err) *err = "cannot open " + path;
+        return false;
     }
+    std::string text;
+    if (!read_file_for_edit(path, &text, err)) return false;
     const std::string edited = ini_set_value(text, section, key, value);
     if (edited == text) return true;
     return write_file_atomic(path, edited, err);

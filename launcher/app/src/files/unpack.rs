@@ -13,7 +13,7 @@ use super::package::{cannot, Package, Program, CANCELLED};
 use super::{dump, nup, nx, writecheck};
 use crate::jobs::Job;
 use crate::platform::this_pc;
-use crate::{paths, Error, Result};
+use crate::{fsutil, paths, Error, Result};
 use sha2::{Digest, Sha256};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -30,6 +30,11 @@ const RESERVE_BYTES: u64 = 8 * GB;
 pub(crate) enum Failure {
     Say(Error),
     Words(String),
+}
+
+/// The drive refused, not the package: the player hears which folder and what to do.
+fn refused(path: &Path) -> impl Fn(io::Error) -> Failure + '_ {
+    move |e| Failure::Say(writecheck::why(path.parent().unwrap_or(path), e))
 }
 
 impl From<String> for Failure {
@@ -63,6 +68,10 @@ pub fn import(job: &Job, game_dir: &Path, source: &Path) -> Result<PathBuf> {
     let out = game_dir.join(paths::DUMP_DIR);
     let mut progress = |done, total, name: &str| job.progress(done, total, name);
     let cancel = || job.stopping();
+    // files that went missing or broke later: unpacked again, whatever the stamp says
+    if Target(out.clone()).holds(&package.stamp()) && dump::scan(&out.to_string_lossy()).chosen.is_none() {
+        Target(out.clone()).spoil()?;
+    }
     let whole = out.join(Target::DONE).is_file() && !Target(out.clone()).holds(&package.stamp());
     let target = if whole { out.with_extension("new") } else { out.clone() };
     let done = run(package.as_mut(), &target, &mut progress, &cancel, builds.as_deref(), &this_pc::free_space);
@@ -241,7 +250,7 @@ impl Target {
         for path in old.iter().filter(|path| !is_marker(path)) {
             // a link is removed, not what it leads to
             let is_dir = path.symlink_metadata().is_ok_and(|m| m.is_dir());
-            if is_dir { fs::remove_dir_all(path) } else { fs::remove_file(path) }.map_err(cannot("clear", self.0.display()))?;
+            if is_dir { fs::remove_dir_all(path) } else { fs::remove_file(path) }.map_err(refused(path))?;
         }
         Ok(())
     }
@@ -250,7 +259,7 @@ impl Target {
     fn remove(&self) -> std::result::Result<(), Failure> {
         if self.0.exists() {
             self.claim()?;
-            fs::remove_dir_all(&self.0).map_err(cannot("clear", self.0.display()))?;
+            fs::remove_dir_all(&self.0).map_err(refused(&self.0))?;
         }
         Ok(())
     }
@@ -275,28 +284,34 @@ impl Target {
         Err(Failure::Say(Error::new("files.no_room").with("needed", need).with("free", free).with("folder", self.0.display())))
     }
 
-    fn finish(&self, stamp: &str) -> std::result::Result<(), String> {
+    fn finish(&self, stamp: &str) -> std::result::Result<(), Failure> {
         make_dir(&self.0)?;
         self.mark(Self::DONE, stamp)?;
         self.unmark(Self::UNPACKING)
     }
 
-    fn mark(&self, marker: &str, text: &str) -> std::result::Result<(), String> {
+    fn mark(&self, marker: &str, text: &str) -> std::result::Result<(), Failure> {
         let path = self.0.join(marker);
-        fs::write(&path, text).map_err(cannot("write", path.display()))
+        fsutil::write_atomic(&path, text.as_bytes()).map_err(refused(&path))
     }
 
-    fn unmark(&self, marker: &str) -> std::result::Result<(), String> {
+    /// What the stamp promises is no longer there: the next unpack starts over.
+    fn spoil(&self) -> std::result::Result<(), Failure> {
+        self.mark(Self::UNPACKING, "")?;
+        self.unmark(Self::DONE)
+    }
+
+    fn unmark(&self, marker: &str) -> std::result::Result<(), Failure> {
         let path = self.0.join(marker);
         match fs::remove_file(&path) {
-            Err(e) if e.kind() != ErrorKind::NotFound => Err(cannot("remove", path.display())(e)),
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(refused(&path)(e)),
             _ => Ok(()),
         }
     }
 }
 
-fn make_dir(dir: &Path) -> std::result::Result<(), String> {
-    fs::create_dir_all(dir).map_err(cannot("create", dir.display()))
+fn make_dir(dir: &Path) -> std::result::Result<(), Failure> {
+    fs::create_dir_all(dir).map_err(refused(dir))
 }
 
 /// Takes files out of the package and tells how far it is.
@@ -320,7 +335,7 @@ impl Copier<'_> {
         (self.progress)(self.done, self.total, name);
     }
 
-    fn write_programs(&mut self, target: &Target, programs: Vec<Program>) -> std::result::Result<Vec<Candidate>, String> {
+    fn write_programs(&mut self, target: &Target, programs: Vec<Program>) -> std::result::Result<Vec<Candidate>, Failure> {
         let mut written = Vec::with_capacity(programs.len());
         for program in programs {
             let dir = target.0.join(if program.update { format!("updates/{}", program.version) } else { "base".into() });
@@ -331,12 +346,12 @@ impl Copier<'_> {
         Ok(written)
     }
 
-    fn write_tree(&mut self, tree: &Tree) -> std::result::Result<(), String> {
+    fn write_tree(&mut self, tree: &Tree) -> std::result::Result<(), Failure> {
         make_dir(&tree.dir)?;
         let mut made = tree.dir.clone();
         for (name, &file) in &tree.files {
             if (self.cancel)() {
-                return Err(CANCELLED.to_string());
+                return Err(CANCELLED.to_string().into());
             }
             self.report(name);
             let path = tree.dir.join(name);
@@ -350,11 +365,15 @@ impl Copier<'_> {
         Ok(())
     }
 
-    fn write_file(&mut self, path: PathBuf, name: &str, file: usize) -> std::result::Result<(), String> {
+    fn write_file(&mut self, path: PathBuf, name: &str, file: usize) -> std::result::Result<(), Failure> {
         let mut part = PartFile::create(path)?;
-        self.package.read(file, name, &mut part, self.cancel)?;
+        let read = self.package.read(file, name, &mut part, self.cancel);
+        if let Some(e) = part.failed.take() {
+            return Err(refused(&part.path)(e));
+        }
+        read?;
         if part.length != self.package.size(file) || part.sha256() != self.package.sha256(file) {
-            return Err(format!("{name} does not match its checksum: the {} is damaged. Download or make it again.", self.package.label()));
+            return Err(format!("{name} does not match its checksum: the {} is damaged. Download or make it again.", self.package.label()).into());
         }
         part.keep()
     }
@@ -367,24 +386,27 @@ struct PartFile {
     file: File,
     hash: Sha256,
     length: u64,
+    /// Why the drive did not take a piece; the readers only pass on words.
+    failed: Option<io::Error>,
     kept: bool,
 }
 
 impl PartFile {
-    fn create(path: PathBuf) -> std::result::Result<Self, String> {
+    fn create(path: PathBuf) -> std::result::Result<Self, Failure> {
         let mut part = path.clone().into_os_string();
         part.push(".part");
         let part = PathBuf::from(part);
-        let file = File::create(&part).map_err(cannot("create", part.display()))?;
-        Ok(PartFile { path, part, file, hash: Sha256::new(), length: 0, kept: false })
+        let file = File::create(&part).map_err(refused(&part))?;
+        Ok(PartFile { path, part, file, hash: Sha256::new(), length: 0, failed: None, kept: false })
     }
 
     fn sha256(&mut self) -> [u8; 32] {
         self.hash.finalize_reset().into()
     }
 
-    fn keep(mut self) -> std::result::Result<(), String> {
-        fs::rename(&self.part, &self.path).map_err(cannot("write", self.path.display()))?;
+    /// On the disk before it has its name: the marker of a whole folder must not outlive its files in a power cut.
+    fn keep(mut self) -> std::result::Result<(), Failure> {
+        self.file.sync_all().and_then(|()| fs::rename(&self.part, &self.path)).map_err(refused(&self.path))?;
         self.kept = true;
         Ok(())
     }
@@ -392,7 +414,14 @@ impl PartFile {
 
 impl Write for PartFile {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let n = self.file.write(buf)?;
+        let n = match self.file.write(buf) {
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => return Err(e),
+            Err(e) => {
+                self.failed = Some(io::Error::new(e.kind(), e.to_string()));
+                return Err(e);
+            }
+        };
         self.hash.update(&buf[..n]);
         self.length += n as u64;
         Ok(n)

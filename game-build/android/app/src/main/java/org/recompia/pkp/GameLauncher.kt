@@ -69,28 +69,36 @@ object GameLauncher {
      * mtime differ, then make the copy read-only. Returns the private library, or null if there is none.
      */
     fun syncDevLibrary(context: Context): File? {
+        try {
+            return installDevLibrary(context)
+        } catch (e: Exception) {
+            Log.e(Paths.TAG, "dev shortcut failed", e)
+        }
+        return Paths.gameLibrary(context).takeIf { it.isFile }
+    }
+
+    /** The same for an import, which must not call the library that was there before its own: a copy that fails is thrown. */
+    fun installDevLibrary(context: Context): File? {
         val dst = Paths.gameLibrary(context)
         val src = Paths.devGameLibrary
-        try {
-            if (src.isFile && (src.length() != dst.length() || src.lastModified() != dst.lastModified())) {
-                // never replace a working library with something that is not one (an x86 build, a wrong file)
-                val ok = org.recompia.pkp.build.LibraryCheck.check(src)
-                if (ok != org.recompia.pkp.build.LibraryCheck.Result.OK) {
-                    Log.w(Paths.TAG, "dev shortcut: $src is not a game library for this phone ($ok): not copied")
-                    return dst.takeIf { it.isFile }
-                }
-                Log.i(Paths.TAG, "dev shortcut: copying $src (${src.length()} B) to $dst")
-                dst.parentFile!!.mkdirs()
-                val tmp = File(dst.parentFile, "$GAME_TMP")
-                tmp.delete()
+        if (src.isFile && (src.length() != dst.length() || src.lastModified() != dst.lastModified())) {
+            // never replace a working library with something that is not one (an x86 build, a wrong file)
+            val ok = org.recompia.pkp.build.LibraryCheck.check(src)
+            if (ok != org.recompia.pkp.build.LibraryCheck.Result.OK) {
+                Log.w(Paths.TAG, "dev shortcut: $src is not a game library for this phone ($ok): not copied")
+                return dst.takeIf { it.isFile }
+            }
+            Log.i(Paths.TAG, "dev shortcut: copying $src (${src.length()} B) to $dst")
+            dst.parentFile!!.mkdirs()
+            val tmp = File(dst.parentFile, GAME_TMP)
+            tmp.delete()
+            try {
                 src.copyTo(tmp, overwrite = true)
                 tmp.setLastModified(src.lastModified())
                 tmp.setReadOnly()
                 dst.delete()
                 if (!tmp.renameTo(dst)) throw java.io.IOException("rename $tmp -> $dst failed")
-            }
-        } catch (e: Exception) {
-            Log.e(Paths.TAG, "dev shortcut failed", e)
+            } finally { tmp.delete() }   // the half of a copy that failed; after the rename there is none
         }
         return dst.takeIf { it.isFile }
     }

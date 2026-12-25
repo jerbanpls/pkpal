@@ -44,12 +44,15 @@ void toggle_fullscreen() {
     if (!st.window || split_active()) return;
     std::string target;
     if (platform::fullscreen_mode() == platform::FullscreenMode::Windowed)
-        target = st.settings.display.window_mode == "exclusive" ? "exclusive" : "borderless";
-    else
+        target = st.last_full_screen;
+    else {
         target = "windowed";
+        st.last_full_screen = st.settings.display.window_mode == "exclusive" ? "exclusive" : "borderless";
+    }
     set_window_mode(target);
+    const bool full = platform::fullscreen_mode() != platform::FullscreenMode::Windowed;
     std::lock_guard<std::mutex> lk(st.mu);
-    st.settings.display.window_mode = window_mode_name(platform::fullscreen_mode());
+    st.settings.display.window_mode = full && target != "windowed" ? target : window_mode_name(platform::fullscreen_mode());   // exclusive refused: still what was chosen
     st.dirty = true;
 }
 

@@ -138,7 +138,11 @@ object DumpScanner {
 
     private fun hasEntries(p: File) = (p.list()?.isNotEmpty()) == true
 
-    private fun checkCandidate(kind: String, version: String, dir: File, want: Supported, base: Base?): Candidate {
+    /**
+     * [base]: completes a romfs that lacks files. [nup]: the package this dump is read from in place; its stored files are part of the
+     * romfs itself, so every romfs check counts them, and the local folder may well be empty (a .nup with no compressed romfs file).
+     */
+    private fun checkCandidate(kind: String, version: String, dir: File, want: Supported, base: Base?, nup: Base? = null): Candidate {
         val exefs = File(dir, "exefs")
         val romfs = File(dir, "romfs")
         val checks = mutableListOf<Check>()
@@ -153,10 +157,14 @@ object DumpScanner {
         for (f in EXEFS_FILES) checks += Check(CheckKind.FILE, File(exefs, f).isFile, "exefs/$f")
         checks += Check(CheckKind.ROMFS_DIR, romfs.isDirectory)
         if (romfs.isDirectory) {
-            val filled = hasEntries(romfs)
-            checks += Check(CheckKind.ROMFS_NOT_EMPTY, filled)
-            if (filled) checks += Check(CheckKind.ROMFS_GAME_DATA, hasEntries(ROMFS_MARKER.fold(romfs) { a, b -> File(a, b) }))
             val files = romfsFiles(romfs)
+            val stored = nup?.files().orEmpty()
+            for ((rel, size) in stored) files.putIfAbsent(rel, size)   // an unpacked file goes first, as in the game
+            if (nup != null) romfsBase = nup.path
+            val filled = hasEntries(romfs) || stored.isNotEmpty()
+            checks += Check(CheckKind.ROMFS_NOT_EMPTY, filled)
+            if (filled) checks += Check(CheckKind.ROMFS_GAME_DATA, hasEntries(ROMFS_MARKER.fold(romfs) { a, b -> File(a, b) }) ||
+                stored.keys.any { it.startsWith(ROMFS_MARKER.joinToString("/", postfix = "/")) })
             nFiles = files.size.toLong(); nBytes = files.values.sum()
             if (build != null) {
                 val complete = { f: Long, b: Long -> f >= build.romfsFiles && b >= build.romfsBytes }
@@ -168,9 +176,9 @@ object DumpScanner {
                         ok = true
                         romfsBase = base.path
                         nFiles = f; nBytes = b
-                        checks += Check(CheckKind.ROMFS_COMPLETED_FROM, true, base.path)
                     }
                 }
+                if (ok && romfsBase.isNotEmpty()) checks += Check(CheckKind.ROMFS_COMPLETED_FROM, true, romfsBase)
                 // only the totals of dump_hashes.json are known; what can be named is the player's own empty files (a copy that stopped)
                 if (!ok) missing = files.filterValues { it == 0L }.keys.sorted()
                 checks += Check(CheckKind.ROMFS_COMPLETE, ok,
@@ -237,8 +245,9 @@ object DumpScanner {
         val candidates = mutableListOf<Candidate>()
         if (direct != null) {
             val up = direct.parentFile?.takeIf { it.name.equals("updates", ignoreCase = true) }
+            val nup = nupBase.takeIf { direct == root }
             candidates += checkCandidate("folder", "", direct, want,
-                if (direct == root && nupBase != null) nupBase else folderBase(up?.parentFile?.let { File(File(it, "base"), "romfs") }))
+                if (nup == null) folderBase(up?.parentFile?.let { File(File(it, "base"), "romfs") }) else null, nup)
         }
         if (updates.isDirectory) {
             val versions = updates.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sortedWith(versionOrder).orEmpty()

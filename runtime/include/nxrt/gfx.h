@@ -262,6 +262,9 @@ public:
     // Runs fn on a command buffer of a transient pool, submits it and waits for it (uploads, tests).
     bool submit_once(const std::function<void(VkCommandBuffer)>& fn);
     void wait_idle();
+    // Called first by wait_idle: whoever puts submissions on the queue from a thread of its own finishes those handed to it, or the images the
+    // caller is about to destroy would still be used by them. Null: none.
+    void set_before_idle(void (*fn)()) { before_idle_.store(fn); }
 
     void set_name(VkObjectType type, uint64_t handle, const char* name);     // VK_EXT_debug_utils, no-op without it
 
@@ -289,6 +292,7 @@ private:
     uint32_t aux_family_ = UINT32_MAX;
     uint32_t timestamp_valid_bits_ = 0;
     std::mutex queue_mutex_;
+    std::atomic<void (*)()> before_idle_{nullptr};
     VmaAllocator vma_ = nullptr;
     uint32_t ordinary_memory_types_ = UINT32_MAX;
     VkPhysicalDeviceProperties props_ = {};

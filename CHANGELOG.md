@@ -2,6 +2,52 @@
 
 Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/recompia-changelog.md](https://github.com/jerbanpls/pkpal/blob/main/docs/recompia-changelog.md).
 
+## PKPal 1.0.0-pre5
+
+This update is about bugs: safer saves and settings, fewer freezes, and sound and buttons that keep working.
+
+**You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
+
+**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more.
+
+### All systems
+- Fixed: If the power failed or another program held a file while the game was saving, the save could end up part old and part new.
+- Fixed: Settings, play time and the player list could be lost if the power failed while they were being saved.
+- Fixed: A very quick button or key press could be missed when the game runs slowly.
+- Fixed: With FSR 3 or DLSS, some surfaces and the marker on the ground that shows where something will go could flicker.
+- Fixed: The picture could freeze for good after the graphics card ran short of memory or stopped answering.
+- Fixed: Objects that did not fit in the graphics memory for a moment stayed missing until you started the game again.
+- Fixed: The game stayed silent if your headphones or speakers were not ready when it started, or were unplugged while you played.
+- Fixed: On Linux, Mac and Android, the game could freeze when the device's clock was set back.
+- Fixed: A changed walking speed or text speed did not work until the next start when you use player profiles.
+- Fixed: In Link Play, a player whose connection broke off could stay in the group.
+
+### Windows, macOS and Linux
+- Fixed: Updates could fail when PKPal is on an exFAT drive, and an update that was cut off could leave PKPal unable to start.
+- Fixed: After you added a newer game update, PKPal could build that one but start the older one.
+- Fixed: On Windows, Set up could stop for good at "Putting the game together" in the first hours after a release, depending on your time zone.
+- Fixed: A backup made right after a crash could hold an unfinished save.
+- Fixed: **Alt+Enter** did not go back to exclusive full screen if you had chosen it.
+- Fixed: One line PKPal did not know in the controls file put every setting in it back to normal.
+- Fixed: On a Mac with an Apple chip, the game could close when it connected to a Cloud Island.
+- Fixed: On a Mac, the sound device you chose was not used.
+
+### Android
+- Fixed: PKPal could call a complete **.nup** file incomplete and refuse to set up the game.
+- Fixed: Android could close the game soon after you switched to another app. A small notification now shows while the game runs, and a tap on it takes you back.
+- Fixed: You could start the game while a save was still being imported, which could mix two saves. **Play** now waits.
+- Fixed: On Android 11 and 12, PKPal could say that the graphics driver keeps failing after good starts.
+- Fixed: PKPal could close by itself when new shaders were ready while you used another app.
+- Fixed: After you opened or closed a folding phone while playing, the text and menus could stay blurry.
+- Fixed: A new player did not get the phone's own menu setting, and renaming a player replaced the nickname they had chosen.
+
+### Known issues
+- Phones with 8 GB of memory run the game slowly, most of all in busy towns.
+- On slower PCs and phones, the first picture can take up to a minute after you press **Play**.
+- The small map in the pause menu can stay white if you open the menu right after loading. Wait a few seconds first.
+
+Found something else? Tell us on [GitHub](https://github.com/jerbanpls/pkpal/issues) and add the file from **Save logs for a bug report**.
+
 ## PKPal 1.0.0-pre4
 
 This update shows the game's movies on every system and makes playing with your fingers much better.

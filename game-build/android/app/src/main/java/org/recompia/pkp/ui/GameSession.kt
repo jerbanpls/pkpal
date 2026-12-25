@@ -103,7 +103,11 @@ object GameSession {
     private fun headOf(f: File): String = runCatching {
         f.inputStream().use { s ->
             // the first frame and the driver choice are logged early: the first 2 MiB hold them
-            String(s.readNBytes(2 shl 20), Charsets.UTF_8)
+            // (read here: InputStream.readNBytes(Int) came with Android 13)
+            val head = ByteArray(2 shl 20)
+            var n = 0
+            while (n < head.size) n += s.read(head, n, head.size - n).takeIf { it > 0 } ?: break
+            String(head, 0, n, Charsets.UTF_8)
         }
     }.getOrDefault("")
 }

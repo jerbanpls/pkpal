@@ -207,6 +207,8 @@
     <string name="ui_notify_copy_dump">Menyalin file game</string>
     <string name="ui_notify_done">PKPal: selesai</string>
     <string name="ui_notify_failed">PKPal: berhenti</string>
+    <string name="ui_notify_game">Game sedang berjalan</string>
+    <string name="ui_notify_game_back">Ketuk untuk kembali ke game.</string>
     <string name="ui_status_ready">Siap dimainkan</string>
     <string name="ui_status_needs_build">Game belum dibangun</string>
     <string name="ui_status_dump_changed">Perlu disiapkan ulang untuk file game ini</string>
@@ -500,6 +502,8 @@
     <string name="ui_upd_err_not_newer">Aplikasi yang diunduh (%1$s) tidak lebih baru dari yang ini.</string>
     <string name="ui_upd_err_aborted">Pemasangan dibatalkan. Tekan Coba lagi untuk memasangnya: unduhan tetap disimpan.</string>
     <string name="ui_upd_err_game">Tutup game dulu agar permainanmu tidak hilang. Lalu tekan Coba lagi.</string>
+    <string name="ui_upd_err_job">PKPal masih memproses game-mu. Tunggu sampai selesai, lalu tekan Coba lagi.</string>
+    <string name="ui_saves_busy">PKPal sedang memproses data simpananmu. Harap tunggu.</string>
     <string name="ui_upd_err_conflict">Android menolak pembaruan karena bentrok dengan aplikasi yang terpasang, biasanya karena keduanya ditandatangani dengan kunci berbeda (%1$s).</string>
     <string name="ui_upd_err_storage">Penyimpanan kosong tidak cukup untuk memasang pembaruan. Kosongkan sebagian ruang lalu coba lagi.</string>
     <string name="ui_upd_err_install">Android tidak dapat memasang pembaruan (%1$s).</string>

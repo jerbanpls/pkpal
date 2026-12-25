@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 
 #include "nxrt/log.h"
 #include "nxrt/memory.h"
@@ -50,6 +51,13 @@ void remember_cam(uint64_t cam) {
         uint64_t z = 0;
         if (c.compare_exchange_strong(z, cam, std::memory_order_relaxed)) return;
     }
+    // every place taken: the longest known camera goes (one still in use comes back with its next picture)
+    static std::atomic<uint32_t> turn{0};
+    const uint32_t n = turn.fetch_add(1, std::memory_order_relaxed);
+    const size_t i = n % std::size(wide().cams);
+    if (n == 0) NXLOG_I("pkp", "aspect: more than %zu cameras in this session, the oldest are forgotten", std::size(wide().cams));
+    wide().fov_put[i].store(0, std::memory_order_relaxed);
+    wide().cams[i].store(cam, std::memory_order_relaxed);
 }
 
 // Below 1:1 (a phone upright) the share of the game's horizontal angle that is kept: 70 % at 9:20, never below 65 %; 1:1 and wider keep

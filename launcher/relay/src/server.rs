@@ -21,6 +21,8 @@ const ACCEPT_EVERY: Duration = Duration::from_millis(20);
 /// How long one write may take before the player counts as gone.
 const WRITE_TIME: Duration = Duration::from_secs(5);
 const LINGER: Duration = Duration::from_millis(500);
+/// For what a player who is leaving still has to be sent.
+const FAREWELL: Duration = Duration::from_secs(1);
 /// Two threads for each player, up to thousands of players: small stacks (the largest buffer on one is 16 KiB).
 const STACK: usize = 128 * 1024;
 
@@ -222,7 +224,16 @@ fn serve(sock: &Arc<TcpStream>, from: SocketAddr, sh: &Arc<Shared>) {
         h.remove(id)
     };
     if let Some(w) = writer {
-        let _ = w.join(); // it ends now that the client is gone; what it was sending comes before `last`
+        // it ends now that the client is gone; what it was sending comes before `last`. One that takes its data a byte at a time
+        // gets no more than this, or it would hold up the relay's stop
+        let until = Instant::now() + FAREWELL;
+        while !w.is_finished() && Instant::now() < until {
+            std::thread::sleep(ACCEPT_EVERY);
+        }
+        if !w.is_finished() {
+            let _ = sock.shutdown(Shutdown::Both);
+        }
+        let _ = w.join();
     }
     say_goodbye(sock, &last);
 }

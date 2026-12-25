@@ -306,6 +306,7 @@
   "players.no_controls": "Abra o jogo uma vez para que ele crie o arquivo de controles.",
   "players.no_save": "Ainda não há jogo salvo.",
   "players.backup_busy": "O jogo estava salvando. Tente de novo em instantes.",
+  "players.save_unfinished": "O último salvamento foi interrompido. Abra o jogo uma vez para que ele termine e tente de novo.",
   "players.backup_failed": "Não foi possível copiar o jogo salvo. Nada foi alterado.",
   "players.backup_gone": "Essa cópia não existe mais.",
   "players.backup_incomplete": "Essa cópia está incompleta ou danificada. Seu jogo salvo não foi alterado.",

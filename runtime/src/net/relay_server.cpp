@@ -48,7 +48,7 @@ constexpr DWORD kWriteTimeoutMs = 5000;
 bool send_all(SOCKET s, const std::vector<uint8_t>& f) {
     size_t off = 0;
     while (off < f.size()) {
-        const int k = ::send(s, reinterpret_cast<const char*>(f.data() + off), static_cast<int>(f.size() - off), 0);
+        const int k = ::send(s, reinterpret_cast<const char*>(f.data() + off), static_cast<int>(f.size() - off), kSendFlags);
         if (k <= 0) return false;
         off += static_cast<size_t>(k);
     }
@@ -214,10 +214,7 @@ struct RelayServer::Impl : Rooms {
     }
 
     void admit(SOCKET s, uint32_t ip, uint16_t peer_port) {
-        const BOOL one = TRUE;
-        ::setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof one);
-        const DWORD sto = kWriteTimeoutMs;
-        ::setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sto), sizeof sto);
+        tune_connection(s, static_cast<int>(kWriteTimeoutMs));
         auto c = std::make_shared<Client>();
         c->sock = s;
         c->ip = ip;

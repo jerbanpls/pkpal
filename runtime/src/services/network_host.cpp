@@ -167,27 +167,9 @@ int16_t from_wsa_events(SHORT w) {
     return e;
 }
 
-void set_nonblock(SOCKET s, bool on) {
-    u_long v = on ? 1 : 0;
-    ioctlsocket(s, FIONBIO, &v);
-}
-
-// A send on a connection the peer has closed: Winsock fails it, a BSD stack also raises SIGPIPE, which ends the process. Linux is told
-// per send (MSG_NOSIGNAL), macOS per socket (SO_NOSIGPIPE); on Windows both are nothing.
-#if defined(MSG_NOSIGNAL)
-constexpr int kSendFlags = MSG_NOSIGNAL;
-#else
-constexpr int kSendFlags = 0;
-#endif
-
-void no_sigpipe(SOCKET s) {
-#if defined(SO_NOSIGPIPE)
-    const int one = 1;
-    ::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<const char*>(&one), sizeof one);
-#else
-    (void)s;
-#endif
-}
+using vnet::kSendFlags;
+using vnet::no_sigpipe;
+using vnet::set_nonblock;
 
 // Where a host socket may connect or send. lan Link Play stays on the home network (net_policy.h); Cloud Islands reaches the server
 // the player set in [net] cloud_server and the peers it names, wherever they are.
@@ -336,6 +318,8 @@ vsock::Ret eventfd(uint64_t init, int flags) {
     return r;
 }
 
+constexpr int kReconnectMs = 5000;   // the game's own thread waits for it
+
 // Swap the socket under fd for a new TCP connection to `to` (before any data was sent on the old one). false: nothing changed.
 bool reconnect(int fd, vsock::Addr to) {
     auto sk = get(fd);
@@ -343,9 +327,9 @@ bool reconnect(int fd, vsock::Addr to) {
     const SOCKET n = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (n == INVALID_SOCKET) return false;
     sockaddr_in sa = to_sa(to);
-    if (::connect(n, reinterpret_cast<sockaddr*>(&sa), sizeof sa) != 0) {
+    if (const int e = vnet::connect_within(n, reinterpret_cast<sockaddr*>(&sa), sizeof sa, kReconnectMs); e != 0) {
         NXLOG_W("net", "host: nothing answers on %u.%u.%u.%u:%u (Winsock %d): the connection stays as it is", to.ip >> 24,
-                (to.ip >> 16) & 255, (to.ip >> 8) & 255, to.ip & 255, to.port, WSAGetLastError());
+                (to.ip >> 16) & 255, (to.ip >> 8) & 255, to.ip & 255, to.port, e);
         closesocket(n);
         return false;
     }
@@ -539,12 +523,14 @@ vsock::Ret setsockopt(int fd, int level, int opt, const void* v, size_t n) {
             case vsock::kSoReuseAddr:
             case vsock::kSoSndBuf:
             case vsock::kSoRcvBuf:
+            case vsock::kSoBroadcast:
             case 8: {   // SO_KEEPALIVE; FreeBSD's option numbers are Winsock's (and macOS's) but not Linux's: pass the host's own
                 int val = 0;
                 if (n >= 4) std::memcpy(&val, b, 4);
                 const int host = opt == vsock::kSoReuseAddr ? SO_REUSEADDR
                                : opt == vsock::kSoSndBuf    ? SO_SNDBUF
                                : opt == vsock::kSoRcvBuf    ? SO_RCVBUF
+                               : opt == vsock::kSoBroadcast ? SO_BROADCAST
                                                             : SO_KEEPALIVE;
                 ::setsockopt(sk->s, SOL_SOCKET, host, reinterpret_cast<const char*>(&val), sizeof val);
                 return {0, 0};

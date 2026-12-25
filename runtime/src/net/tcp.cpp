@@ -49,47 +49,21 @@ Handle dial(const std::string& host, uint16_t port, int timeout_ms, int send_tim
         *err = "no socket";
         return kBad;
     }
-    u_long nb = 1;
-    ioctlsocket(s, FIONBIO, &nb);
-    int rc = ::connect(s, res->ai_addr, static_cast<int>(res->ai_addrlen));
+    const int e = vnet::connect_within(s, res->ai_addr, static_cast<int>(res->ai_addrlen), timeout_ms);
     freeaddrinfo(res);
-    int e = rc == 0 ? 0 : WSAGetLastError();
-    // Winsock says a non-blocking connect is under way with WSAEWOULDBLOCK, a BSD stack (Linux, Android: the POSIX <winsock2.h>)
-    // with EINPROGRESS; taking only the first made every dial there that was not answered at once fail.
-    if (e == WSAEWOULDBLOCK || e == WSAEINPROGRESS) {
-        fd_set w, x;
-        FD_ZERO(&w);
-        FD_ZERO(&x);
-        FD_SET(s, &w);
-        FD_SET(s, &x);
-        timeval tv{timeout_ms / 1000, (timeout_ms % 1000) * 1000};
-        const int n = ::select(0, nullptr, &w, &x, &tv);
-        if (n == 0) e = WSAETIMEDOUT;
-        else if (n < 0) e = WSAGetLastError();
-        else {
-            int so = 0, len = sizeof so;
-            getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&so), &len);
-            e = FD_ISSET(s, &x) && so == 0 ? WSAECONNREFUSED : so;
-        }
-    }
     if (e != 0) {
         closesocket(s);
         *err = reason_text(e);
         return kBad;
     }
-    nb = 0;
-    ioctlsocket(s, FIONBIO, &nb);
-    const BOOL one = TRUE;
-    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof one);   // small game datagrams: no Nagle delay
-    const DWORD sto = static_cast<DWORD>(send_timeout_ms);
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sto), sizeof sto);
+    vnet::tune_connection(s, send_timeout_ms);
     return static_cast<Handle>(s);
 }
 
 bool send_all(Handle h, const void* p, size_t n) {
     const char* c = static_cast<const char*>(p);
     while (n) {
-        const int k = ::send(static_cast<SOCKET>(h), c, static_cast<int>(n > 0x10000 ? 0x10000 : n), 0);
+        const int k = ::send(static_cast<SOCKET>(h), c, static_cast<int>(n > 0x10000 ? 0x10000 : n), vnet::kSendFlags);
         if (k <= 0) return false;
         c += k;
         n -= static_cast<size_t>(k);

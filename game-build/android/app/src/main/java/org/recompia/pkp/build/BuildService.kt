@@ -342,7 +342,7 @@ class BuildService : Service() {
         if (uri.scheme == "file" && uri.path?.let { File(it).canonicalPath } == dst.canonicalPath) {
             checkLibrary(dst)
             out.println("using ${dst.length()} bytes found at $dst")
-            GameLauncher.syncDevLibrary(this) ?: throw IOException("cannot install the library into app storage")
+            GameLauncher.installDevLibrary(this) ?: throw IOException("cannot install the library into app storage")
             record(this, "imported")
             return
         }
@@ -359,7 +359,7 @@ class BuildService : Service() {
         dst.delete()
         if (!part.renameTo(dst)) throw IOException("cannot rename $part")
         out.println("imported ${dst.length()} bytes to $dst")
-        GameLauncher.syncDevLibrary(this) ?: throw IOException("cannot install the library into app storage")
+        GameLauncher.installDevLibrary(this) ?: throw IOException("cannot install the library into app storage")
         record(this, "imported")
     }
 
@@ -575,7 +575,14 @@ class BuildService : Service() {
             val w = runCatching { dir.mkdirs(); PrintWriter(f.outputStream().bufferedWriter(), true) }.getOrNull()
             if (w != null) return w to f
         }
-        return PrintWriter(java.io.Writer.nullWriter()) to null
+        return PrintWriter(NoLog) to null
+    }
+
+    /** Writer.nullWriter(), which Android has since 13 only. */
+    private object NoLog : java.io.Writer() {
+        override fun write(buf: CharArray, off: Int, len: Int) {}
+        override fun flush() {}
+        override fun close() {}
     }
 
     companion object {

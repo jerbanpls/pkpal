@@ -24,6 +24,7 @@
 namespace nxrt::games::pkp::options_detail {
 namespace {
 
+constexpr int kDayStartHour = 5;               // the game's day, and with it an event, starts at this hour
 constexpr int kEventHour = 12;                 // the hour of the day the clock is set to
 
 struct Shown { int v[6]; };                    // year, month, day, hour, minute, second of the game's clock now
@@ -75,9 +76,10 @@ const Row kEventRows[] = {
 
 // clang-format on
 
-int real_today() {
+int real_today(int* hour = nullptr) {
     int v[6] = {kFirstYear, 1, 1, 0, 0, 0};
     services::timetravel::local_calendar(services::timetravel::real_now(), v);
+    if (hour) *hour = v[3];
     return v[0] * 10000 + v[1] * 100 + v[2];
 }
 
@@ -130,7 +132,8 @@ void go_to_event(int row, int (&time_cur)[kSlots], int (&time_orig)[kSlots]) {
     if (row < 0 || row >= static_cast<int>(g_events.size())) return;
     const int start = g_events[row].start, year = start / 10000, month = start / 100 % 100, day = start % 100;
     // An event that is running today needs the real date and Time Travel off: the row clears the offset instead of moving the clock.
-    if (const int today = real_today(); today >= start && today <= g_events[row].end) {
+    int hour = 0;
+    if (const int today = real_today(&hour); today <= g_events[row].end && (today > start || (today == start && hour >= kDayStartHour))) {
         tt::set_offset(0);
         const Shown now = shown_clock();
         const int real_rows[6] = {0, clamp_pos(now.v[0] - kFirstYear, kYearCount), now.v[1] - 1, now.v[2] - 1, now.v[3], now.v[4]};

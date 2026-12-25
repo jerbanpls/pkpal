@@ -680,6 +680,10 @@ static bool begin_draw(int mode, bool indexed, int index_type, VkPrimitiveTopolo
         g_cmd.sets_epoch = epoch;
         g_cmd.sets_gen = gen;
         g_sets.bank_base_instance = g_sets.draw_base_instance;
+        if (!bound) {
+            note_no_sets("draw");
+            return false;
+        }
     }
     if (pl->push_bytes && g_gen_tcs) {
         // the pass-through control shader's tessellation levels (NVN's fixed SetInner/OuterTessellationLevels), every draw: cheap, and

@@ -189,6 +189,7 @@ class GameActivity : SDLActivity() {
             if (rates != null) android.system.Os.setenv(RATES_ENV, rates, true) else android.system.Os.unsetenv(RATES_ENV)
         }
         super.onResume()
+        if (sessionStarted && !isFinishing) RunningGame.keep(this)
     }
 
     override fun onPause() {
@@ -215,6 +216,7 @@ class GameActivity : SDLActivity() {
         super.onDestroy()
         runCatching { lanLock?.takeIf { it.isHeld }?.release() }
         if (isFinishing) {
+            RunningGame.release(this)
             if (!homeStarted && sessionStarted) org.recompia.pkp.ui.GameSession.ended(this)
             // ponytail: the ":game" process dies with the activity; SDL cannot re-create itself in a used process.
             Process.killProcess(Process.myPid())

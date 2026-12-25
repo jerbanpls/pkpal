@@ -96,35 +96,15 @@ std::shared_ptr<AudioSink> sink() {
         } else if (want == "auto" || (!platform.empty() && want == platform)) {
 #if defined(_WIN32)
             chosen = make_xaudio2_sink();
-            if (!chosen) {
-                NXLOG_W("audio", "XAudio2 is not available: using the null sink (no sound)");
-            } else if (!chosen->open(48000, 2)) {   // the real open comes with the first frames; this only finds out whether a device is there
-                NXLOG_W("audio", "XAudio2 cannot open an output device: using the null sink (no sound)");
-                chosen.reset();
-            } else {
-                chosen->close();
-            }
 #elif defined(__APPLE__)
             chosen = make_coreaudio_sink();
-            if (!chosen || !chosen->open(48000, 2)) {   // the real open comes with the first frames; this only finds out whether a device is there
-                NXLOG_W("audio", "CoreAudio cannot open an output device: using the null sink (no sound)");
-                chosen.reset();
-            } else {
-                chosen->close();
-            }
 #elif defined(__linux__)
             chosen = make_sdl3_sink();
-            if (!chosen) {
-                NXLOG_W("audio", "SDL3 is not linked in this build: using the null sink (no sound)");
-            } else if (!chosen->open(48000, 2)) {   // the real open comes with the first frames; this only finds out whether a device is there
-                NXLOG_W("audio", "SDL3 cannot open an output device: using the null sink (no sound)");
-                chosen.reset();
-            } else {
-                chosen->close();
-            }
 #else
             NXLOG_W("audio", "no host audio output on this platform: using the null sink (no sound)");
 #endif
+            if (chosen) chosen = make_waiting_sink(chosen);   // the device may come later than the first sound
+            else if (!platform.empty()) NXLOG_W("audio", "%s is not available: using the null sink (no sound)", platform.c_str());
         } else if (want != "null") {
             std::string names = "auto";
             if (!platform.empty()) names += ", " + platform;

@@ -230,6 +230,8 @@ object NupUnpack {
         val dump = Paths.dumpDir.also { it.mkdirs() }
         write(plan, uri, PART)
         Copier.prune(dump, keep(plan.files.map { it.second }, plan.nup, plan.id, uri))
+        // read in place, a .nup may leave no romfs file to unpack: the clearing then took the folder, which the game still needs
+        if (plan.inPlace != null) Paths.romfsDir.mkdirs()
         if (!plan.addOnly) NupInPlace.record(dump, plan.nup, plan.inPlace)
     }
 

@@ -98,6 +98,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavHostController) {
 private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.BuildState, nav: NavHostController, profiles: Profiles.Store) {
     val act = activity()
     val running = rememberGameRunning()   // no copy or unpack goes on under the open game
+    val saves by SaveJob.state.collectAsStateWithLifecycle()   // Play waits for an import, or the game would write into what it replaces
     Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 380.dp).fillMaxWidth())
     val adreno = remember { GpuDriver.isAdreno() }
     var driverRead by remember { mutableStateOf(false) }
@@ -140,7 +141,10 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
         NavRow(Icons.Rounded.Warning, stringResource(R.string.ui_game_crashed), { nav.navigate(Routes.LOGS) }, detail = stringResource(R.string.ui_logs), background = Rc.tintWarn)
     when (ui.status) {
         GameStatus.CHECKING -> PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow, enabled = false) {}
-        GameStatus.READY -> PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow) { play(act, vm) }
+        GameStatus.READY -> {
+            if (saves.busy) SavesBusyNote()
+            PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow, enabled = !saves.busy) { play(act, vm) }
+        }
         GameStatus.READY_FAKE -> {
             PlayButton(stringResource(R.string.ui_play), Icons.Rounded.PlayArrow, enabled = false) {}
             Text(stringResource(R.string.ui_fake_cannot_play), style = MaterialTheme.typography.bodyMedium, color = Rc.warn)
@@ -162,7 +166,7 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
         GameStatus.SHADERS_MISSING -> {
             PlayButton(stringResource(R.string.ui_shaders_title), Icons.Rounded.Palette) { nav.navigate(Routes.BUILD) }
             Text(stringResource(R.string.ui_shaders_needed), style = MaterialTheme.typography.bodyMedium, color = Rc.text2)
-            RcButton(stringResource(R.string.ui_play_anyway), { play(act, vm) }, icon = Icons.Rounded.PlayArrow, kind = Kind.QUIET)
+            RcButton(stringResource(R.string.ui_play_anyway), { play(act, vm) }, icon = Icons.Rounded.PlayArrow, kind = Kind.QUIET, enabled = !saves.busy)
         }
         GameStatus.BUSY -> {
             Meter(job.percent, org.recompia.pkp.build.BuildService.stepLabel(LocalContext.current, job), "")
@@ -174,7 +178,7 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
             // the game as it is until the build finishes: the installed library and a usable cache, when there are both
             val ctx = LocalContext.current
             if (remember(job.run) { org.recompia.pkp.GameLauncher.hasGameLibrary(ctx) && org.recompia.pkp.build.BuildService.shaderCachePresent() })
-                RcButton(stringResource(R.string.ui_play_anyway), { play(act, vm) }, icon = Icons.Rounded.PlayArrow, kind = Kind.QUIET)
+                RcButton(stringResource(R.string.ui_play_anyway), { play(act, vm) }, icon = Icons.Rounded.PlayArrow, kind = Kind.QUIET, enabled = !saves.busy)
         }
     }
     // with game files in use, a stopped job (an add-on unpack, or new game files) is still one press away

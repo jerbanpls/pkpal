@@ -86,7 +86,7 @@ constexpr const char* kSquareQuadFs = "eaa545bbb9251212";
 
 // The target marker's ground tiles (the dashed outline where a move or a placed item lands): drawn before the camera block is bound, from
 // their own projection block (game::Render::jitter_decal_vs / _fs).
-constexpr const char* kMarkerVs = "8ef279a6af886a66";
+constexpr const char* kMarkerVs = "c783b84097a6e161";
 constexpr const char* kMarkerFs = "bd95575680cf77b1";
 
 // Compute variants (game::ComputeVariant). 3a718dcc49952e74: 32x32 groups over a 512x512 grid of 5-word storage cells, each cell from

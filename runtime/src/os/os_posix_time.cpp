@@ -51,7 +51,7 @@ BOOL QueryPerformanceFrequency(LARGE_INTEGER* out) {
     return TRUE;
 }
 
-static uint64_t monotonic_ns() {
+uint64_t nxos::monotonic_ns() {
     LARGE_INTEGER f{}, c{};
     QueryPerformanceFrequency(&f);
     QueryPerformanceCounter(&c);
@@ -187,16 +187,7 @@ void* timer_worker(void* p) {
         }
         const uint64_t now = monotonic_ns();
         if (due > now) {
-            const uint64_t delta = due - now;
-            struct timespec dl{};
-            clock_gettime(CLOCK_REALTIME, &dl);   // see make_deadline: every condvar here is on the realtime clock
-            dl.tv_sec += static_cast<time_t>(delta / 1000000000ull);
-            dl.tv_nsec += static_cast<long>(delta % 1000000000ull);
-            if (dl.tv_nsec >= 1000000000L) {
-                dl.tv_sec += 1;
-                dl.tv_nsec -= 1000000000L;
-            }
-            pthread_cond_timedwait(&t->cv, &t->mu, &dl);
+            wait_until(&t->cv, &t->mu, due);
             continue;   // re-read the generation: a re-arm wins over the deadline
         }
         if (t->generation != gen) continue;
@@ -220,8 +211,8 @@ HANDLE nxos_create_waitable_timer(const char* name, DWORD flags, DWORD) {
     (void)name;
     auto* t = new TimerObj();
     t->manual = (flags & CREATE_WAITABLE_TIMER_MANUAL_RESET) != 0;
-    // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION asks for a timer that is not quantised to the scheduler tick. On macOS
-    // pthread_cond_timedwait on CLOCK_MONOTONIC is already sub-millisecond, so the flag needs no separate path.
+    // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION asks for a timer that is not quantised to the scheduler tick. wait_until is
+    // already sub-millisecond, so the flag needs no separate path.
     // Joinable, not detached: ~TimerObj joins it so the mutex and the condition variable outlive the wait (see
     // nx_os_internal.h). A detached worker would be waiting on destroyed objects the moment CloseHandle ran.
     if (pthread_create(&t->worker, nullptr, timer_worker, t) != 0) {

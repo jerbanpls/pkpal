@@ -10,6 +10,7 @@ use std::path::Path;
 pub use super::unix::free_space;
 
 pub const VULKAN_LOADER: &str = "libvulkan.so.1";
+pub const DRAWS_WITH_VULKAN: bool = true;
 
 pub fn adapters() -> Vec<Adapter> {
     let routes = default_routes(&std::fs::read_to_string("/proc/net/route").unwrap_or_default());

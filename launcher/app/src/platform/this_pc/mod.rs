@@ -22,7 +22,8 @@ pub use system::free_space;
 /// `program_running(name: &str) -> bool`: a process whose program file has this name runs now.
 pub use system::program_running;
 /// `vulkan_loader() -> Result<VulkanLoader, String>`: loads the loader, or says why the system could not. `VULKAN_LOADER`: its file name.
-pub use system::{vulkan_loader, VULKAN_LOADER};
+/// `DRAWS_WITH_VULKAN`: false where the game brings its own way to the graphics (Metal), so there is no loader to look for.
+pub use system::{vulkan_loader, DRAWS_WITH_VULKAN, VULKAN_LOADER};
 
 /// Adapter types with a meaning of their own (IANA ifType).
 pub const IF_PPP: u32 = 23;

@@ -114,7 +114,6 @@ struct State {
     int client = -1;                               // the key guide client
     std::atomic<uint64_t> widget{0};               // the key guide widget that took set 26 last
     uint64_t row = 0;                              // key guide 158's table row
-    uint64_t set_ids = 0;                          // set 26's six u16 ids
     std::atomic<bool> online{false};
     std::atomic<bool> click{false};
 };
@@ -351,25 +350,23 @@ void set_taken(::Ctx* c, uint64_t w, uint32_t set) {
         return;
     }
     g.widget = w;
-    if (!g.set_ids) {
-        const uint64_t ids = key_guide::set_ids(c, kCraftSet);
-        g.row = key_guide::guide_row(c, kSearchGuide);
-        if (!ids || !g.row) return;
-        g.set_ids = ids;
-    }
+    // Looked up each time: a scene change can move the game's tables, and this writes to them.
+    const uint64_t ids = key_guide::set_ids(c, kCraftSet);
+    g.row = key_guide::guide_row(c, kSearchGuide);
+    if (!ids || !g.row) return;
     // Search in the first free slot, or out of the set while online
     const bool online = call(c, g.base + kOnline, 0) & 1;
     g.online = online;
     int at = -1, free_slot = -1;
     for (int i = 0; i < key_guide::kSetSlots; ++i) {
-        const uint16_t v = rd<uint16_t>(g.set_ids + 2 * i);
+        const uint16_t v = rd<uint16_t>(ids + 2 * i);
         if (v == kSearchGuide) at = i;
         if (v == 0 && free_slot < 0) free_slot = i;
     }
-    if (!online && at < 0 && free_slot >= 0) wr<uint16_t>(g.set_ids + 2 * free_slot, kSearchGuide);
+    if (!online && at < 0 && free_slot >= 0) wr<uint16_t>(ids + 2 * free_slot, kSearchGuide);
     if (online && at >= 0) {   // close the gap: the ids after it move up
-        for (int i = at; i + 1 < key_guide::kSetSlots; ++i) wr<uint16_t>(g.set_ids + 2 * i, rd<uint16_t>(g.set_ids + 2 * (i + 1)));
-        wr<uint16_t>(g.set_ids + 2 * (key_guide::kSetSlots - 1), 0);
+        for (int i = at; i + 1 < key_guide::kSetSlots; ++i) wr<uint16_t>(ids + 2 * i, rd<uint16_t>(ids + 2 * (i + 1)));
+        wr<uint16_t>(ids + 2 * (key_guide::kSetSlots - 1), 0);
     }
 }
 

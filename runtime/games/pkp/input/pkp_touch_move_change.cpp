@@ -19,7 +19,8 @@
 //           kCloseNs and let go. The wheel's open highlights nothing: the current slot is the one whose icon sprite (its UV record) equals
 //           the HUD's, read when the change starts; when none matches, the slot tracked from the last change (g_cur, the top slot at the
 //           start) is used and logged as unknown.
-// Guards: a single learned move (cached mask with one slot) changes nothing and opens nothing; the wheel still on the stack kStuckNs after
+// Guards: a single learned move (cached mask with one slot) changes nothing and opens nothing for kSingleNs, then the wheel is looked at
+// again (a second move may have been learned, or another save loaded); the wheel still on the stack kStuckNs after
 // L was let go (the game's wheel option set to toggle, where letting go of L does not close it) gets one B. A
 // change asked while one runs is queued (one; a further one is logged and dropped) and starts when the running one settled: the next
 // change reads the HUD's move, which must show the last change first. Any screen on top that is not the wheel (the player opened the
@@ -59,6 +60,7 @@ constexpr uint64_t kPouchGoneNs = 500 * kMs;   // the pouch not drawn this long 
 constexpr uint64_t kSettleNs = 1000 * kMs;     // after the last bit: the HUD shows the new move within this
 constexpr uint64_t kStuckNs = 600 * kMs, kBackNs = 100 * kMs;   // the wheel still up this long after L was let go: B held this long
 constexpr uint16_t kActionPrevMove = 142, kActionNextMove = 143;   // D-left / D-right "switch moves" (CONTROLS-map, 5150/109)
+constexpr uint64_t kSingleNs = 10'000 * kMs;   // a wheel seen with one move is taken as that for this long
 constexpr int kSlots = 8;
 constexpr float kWheelReach = 300.f;   // canvas px: a skill icon this near the ring's centre is a wheel slot's (the HUD's is far off)
 constexpr float kHudIconReach = 200.f; // canvas px: the HUD icon is the one this near the move HUD's centre
@@ -75,7 +77,7 @@ struct Wheel {
     bool have_hud = false, back_sent = false, retried = false;   // retried: the one retry by the slow wheel was used
     float hud_uv[8] = {};                  // the HUD's move icon when the change started
 };
-struct Cache { bool ok = false; unsigned mask = 0; float uv[kSlots][8] = {}; };   // the wheel at its last open
+struct Cache { bool ok = false; uint64_t seen = 0; unsigned mask = 0; float uv[kSlots][8] = {}; };   // the wheel at its last open
 Wheel g_wheel;
 Cache g_cache;
 int g_cur = 0;                           // the tracked current slot of the wheel (ring position, 0 top)
@@ -166,6 +168,7 @@ void begin(int dir, uint64_t now) {
     w.dir = dir, w.t = w.t0 = now;
     w.have_hud = hud_icon_uv(w.hud_uv);
     const char* way = dir < 0 ? "previous" : "next";
+    if (g_cache.ok && __builtin_popcount(g_cache.mask) < 2 && now - g_cache.seen > kSingleNs) g_cache.ok = false;
     if (g_cache.ok && __builtin_popcount(g_cache.mask) < 2) {
         NXLOG_I("touch", "own: move -> %s: one move learned (mask 0x%02x): nothing", way, g_cache.mask);
         return;
@@ -257,7 +260,7 @@ uint64_t step(uint64_t now) {
                 }
                 return l;
             }
-            g_cache.ok = true, g_cache.mask = mask;
+            g_cache.ok = true, g_cache.seen = now, g_cache.mask = mask;
             std::memcpy(g_cache.uv, uvs, sizeof uvs);
             int cur = match >= 0 ? match : g_cur;
             if (match < 0) NXLOG_I("touch", "own: move -> wheel: current slot unknown, tracked (%d)", cur);

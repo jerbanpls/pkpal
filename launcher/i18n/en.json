@@ -306,6 +306,7 @@
   "players.no_controls": "Start the game once first, so that it creates its controls file.",
   "players.no_save": "There is no save yet.",
   "players.backup_busy": "The game was writing the save. Try again in a moment.",
+  "players.save_unfinished": "The last save was cut off. Start the game once so that it can finish it, then try again.",
   "players.backup_failed": "The save could not be copied. Nothing was changed.",
   "players.backup_gone": "That copy no longer exists.",
   "players.backup_incomplete": "That copy is incomplete or damaged. Your save was not changed.",

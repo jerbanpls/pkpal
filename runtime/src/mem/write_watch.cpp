@@ -312,6 +312,18 @@ bool guarded_at(uint64_t addr) {
 
 void drop_guard(uint64_t addr, uint64_t size);   // below
 
+// A write no region claims to a heap page that takes writes by now: its region went away between the fault and this handler, and the write
+// is simply done again. A page that says so and faults on is not retried for ever.
+bool writable_by_now(uint64_t addr) {
+    static std::atomic<uint64_t> last{0};
+    static std::atomic<int> again{0};
+    if (!heap_exists() || addr < kHeapBase || addr >= kHeapBase + heap_reserved()) return false;
+    const DWORD pr = page_protect(addr) & 0xff;
+    if (pr != PAGE_READWRITE && pr != PAGE_EXECUTE_READWRITE) return false;
+    if (last.exchange(addr, std::memory_order_relaxed) != addr) again.store(0, std::memory_order_relaxed);
+    return again.fetch_add(1, std::memory_order_relaxed) < 64;
+}
+
 LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
     if (!ep || !ep->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
     const EXCEPTION_RECORD* rec = ep->ExceptionRecord;
@@ -321,8 +333,8 @@ LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
         return EXCEPTION_CONTINUE_SEARCH;
     const ULONG_PTR kind = rec->ExceptionInformation[0];     // 0 read, 1 write, 8 execute
     if (kind != 0 && kind != 1) return EXCEPTION_CONTINUE_SEARCH;
-    if (g_live.load(std::memory_order_acquire) == 0) return EXCEPTION_CONTINUE_SEARCH;
     const uint64_t addr = static_cast<uint64_t>(rec->ExceptionInformation[1]);
+    if (g_live.load(std::memory_order_acquire) == 0) return kind == 1 && writable_by_now(addr) ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
     nxrt::HitchTimer ht(nxrt::kHpFaults);      // the hitch line: time in this handler (a wait for arm's exclusive lock included)
     if (giveback::settle(addr, rec->ExceptionInformation[2])) return EXCEPTION_CONTINUE_EXECUTION;   // a heap block that was away: the tracker's own fault comes after it
     // A guarded page (read or write): the owner makes it current first (outside every lock: it may wait for the GPU). A write then faults
@@ -338,11 +350,13 @@ LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
         const DWORD pr = page_protect(addr) & 0xff;
         if (pr == PAGE_READONLY || pr == PAGE_READWRITE || pr == PAGE_EXECUTE_READ || pr == PAGE_EXECUTE_READWRITE) {
             bool in_region = false;
+            g_busy.fetch_add(1, std::memory_order_seq_cst);
             const int hi0 = g_hi.load(std::memory_order_seq_cst);
             for (int i = 0; i < hi0 && !in_region; ++i) {
                 Region* r = g_slots[i].load(std::memory_order_seq_cst);
                 in_region = r && addr >= r->base && addr < r->base + r->npages * kPage;
             }
+            g_busy.fetch_sub(1, std::memory_order_seq_cst);
             if (in_region) return EXCEPTION_CONTINUE_EXECUTION;
         }
         return EXCEPTION_CONTINUE_SEARCH;
@@ -381,7 +395,7 @@ LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
         ours |= mine;
     }
     g_busy.fetch_sub(1, std::memory_order_seq_cst);
-    if (abort || !ours) return EXCEPTION_CONTINUE_SEARCH;
+    if (abort || (!ours && !writable_by_now(addr))) return EXCEPTION_CONTINUE_SEARCH;
     g_faults.fetch_add(1, std::memory_order_relaxed);
     return EXCEPTION_CONTINUE_EXECUTION;
 }
@@ -492,10 +506,10 @@ void region_destroy(Region* r) {
         if (!test(r->prot.get(), p)) { ++p; continue; }
         uint64_t q = p;
         while (q < r->npages && test(r->prot.get(), q)) ++q;
-        set_bits(r->prot.get(), p, q - p, false);
-        set_bits(r->guard.get(), p, q - p, false);
         DWORD was = 0;
         VirtualProtect(reinterpret_cast<void*>(r->base + p * kPage), static_cast<SIZE_T>((q - p) * kPage), PAGE_READWRITE, &was);
+        set_bits(r->prot.get(), p, q - p, false);
+        set_bits(r->guard.get(), p, q - p, false);
         p = q;
     }
     }

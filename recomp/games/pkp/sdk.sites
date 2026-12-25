@@ -1,0 +1,3 @@
+# hook sites of sdk, for macOS only (SITES in game-build/release_b/pkp_build.py)
+# nn::os::detail::DispatchFiberContext: the runtime switches its host fibers there (runtime/src/services/network_cloud.cpp)
+entryhook 0x750014f648

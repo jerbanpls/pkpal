@@ -58,15 +58,13 @@ legally obtained copy of the game. No game files, keys, dumps, or piracy request
 | [Save backups](docs/save-backups.md) | Automatic copies of your save, and putting one back |
 | [Playing on more than one device](docs/syncing-saves.md) | Keeping one save in step between your devices |
 
-## What's new in 1.0.0-pre4
+## What's new in 1.0.0-pre5
 
-- **Movies:** the game's movies are now shown on Linux, Mac and Android too.
-- **Touch screens:** the full touch mode has a steadier walking stick, a camera that follows your finger, and buttons you can move and
-  resize.
-- **Android:** frame generation for smoother movement, off by default. It needs the **Lossless.dll** file from your own copy of Lossless
-  Scaling.
-- **Windows:** the first click on **Play** after a game counts.
-- **All systems:** **Hold to Sort** works with a finger, the camera no longer gets stuck after a message, and error messages from the game appear on the screen.
+- **Saves and settings:** a power failure or a file held by another program no longer damages them.
+- **Buttons:** a very quick press counts, even when the game runs slowly.
+- **Sound:** it comes back when your headphones or speakers are plugged in late or again.
+- **Picture:** less flicker with FSR 3 and DLSS, and no picture that stays frozen when graphics memory runs short.
+- **Android:** you can switch to another app and come back to the running game.
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 

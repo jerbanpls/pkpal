@@ -1601,6 +1601,7 @@ bool Device::submit_once(const std::function<void(VkCommandBuffer)>& fn) {
 
 void Device::wait_idle() {
     if (device_lost()) return;
+    if (auto fn = before_idle_.load()) fn();
     std::lock_guard<std::mutex> ql(queue_mutex_);
     const VkResult result = vkDeviceWaitIdle(device_);
     note_result(result, "vkDeviceWaitIdle");

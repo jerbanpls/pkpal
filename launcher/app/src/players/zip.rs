@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::path::{Component, Path};
 
 /// Far above any save: a zip that claims more is not read.
-const LIMIT: u64 = 512 * 1024 * 1024;
+pub(super) const LIMIT: u64 = 512 * 1024 * 1024;
 const UTF8: u16 = 0x0800;
 /// 1980-01-01.
 const DOS_DATE: u16 = (1 << 5) | 1;

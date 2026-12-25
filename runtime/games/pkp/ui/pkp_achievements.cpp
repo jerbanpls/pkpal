@@ -156,17 +156,6 @@ uint64_t own_save() {
 
 // ---- the file ----
 
-// The file's text; an empty one when there is no file. False when it is there and cannot be read.
-bool read_file(const std::string& path, std::string* text) {
-    const std::filesystem::path p = save_files::from_u8(path);
-    std::error_code ec;
-    if (!std::filesystem::exists(p, ec)) return !ec;
-    std::ifstream in{p, std::ios::binary};
-    if (!in) return false;
-    text->assign(std::istreambuf_iterator<char>(in), {});
-    return true;
-}
-
 // This save's lines: <account>.<id> = <time>. The account is in the key, so the section needs no look; a value that is no time is no line.
 void load(const std::string& file) {
     const std::string_view text = file;
@@ -189,7 +178,7 @@ using Lines = std::vector<std::pair<std::string, int64_t>>;
 
 void write_lines(const std::string& path, const Lines& lines) {
     std::string text, err = "it cannot be read";
-    if (read_file(path, &text)) {
+    if (read_file_for_edit(path, &text, &err)) {
         for (const auto& [key, when] : lines) text = ini_set_value(text, kSection, key, std::to_string(when));
         if (write_file_atomic(path, text, &err)) return;
     }
@@ -239,7 +228,7 @@ void install(const FeatureInstall& in) {
     g.path = save_files::u8(save_files::save_dir() / kFileName);
     g.account = save_files::account_key();
     std::string text;
-    g.file_ok = read_file(g.path, &text);
+    g.file_ok = read_file_for_edit(g.path, &text, nullptr);
     if (g.file_ok) load(text);   // with the switch off too: the tab still shows what was earned
     else NXLOG_W(kTag, "achievements: %s cannot be read, nothing is kept in this run", kFileName);
     g.on = settings::get_bool(settings::Key::Achievements) && settings::get_str(settings::Key::WorldMode) == "off";

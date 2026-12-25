@@ -4,6 +4,7 @@ package org.recompia.pkp.build
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
@@ -28,12 +29,24 @@ class FileNode(val file: File) : Node {
     override fun open(): InputStream = file.inputStream()
 }
 
-class DocNode(private val ctx: Context, val doc: DocumentFile) : Node {
-    override val name: String get() = doc.name.orEmpty()
-    override val isDir: Boolean get() = doc.isDirectory
-    override val length: Long get() = doc.length()
-    override fun children() = doc.listFiles().map { DocNode(ctx, it) }
-    override fun open(): InputStream = ctx.contentResolver.openInputStream(doc.uri) ?: throw IOException("cannot open ${doc.uri}")
+/** A document of a picked tree. A listing that fails or stops short is an error, never an empty folder: what is copied here can take a save's place. */
+class DocNode private constructor(private val ctx: Context, private val uri: Uri, override val name: String, override val isDir: Boolean, override val length: Long) : Node {
+    constructor(ctx: Context, root: DocumentFile) : this(ctx, root.uri, root.name.orEmpty(), root.isDirectory, root.length())
+
+    override fun children(): List<Node> {
+        val list = DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getDocumentId(uri))
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
+        return (ctx.contentResolver.query(list, columns, null, null, null) ?: throw IOException("cannot list $name")).use { c ->
+            c.extras?.getString(DocumentsContract.EXTRA_ERROR)?.let { throw IOException("cannot list $name: $it") }
+            if (c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true) throw IOException("cannot list $name: it is still loading, try again")
+            buildList {
+                while (c.moveToNext()) add(DocNode(ctx, DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0)), c.getString(1).orEmpty(),
+                    c.getString(2) == Document.MIME_TYPE_DIR, if (c.isNull(3)) 0 else c.getLong(3)))
+            }
+        }
+    }
+
+    override fun open(): InputStream = ctx.contentResolver.openInputStream(uri) ?: throw IOException("cannot open $name")
 }
 
 object Copier {
@@ -134,6 +147,8 @@ object Copier {
                 }
             }
         }
+        // (0: a provider that does not say the size)
+        if (src.length > 0 && part.length() != src.length) { val got = part.length(); part.delete(); throw IOException("${src.name}: $got of ${src.length} bytes came through") }
         dst.delete()
         if (!part.renameTo(dst)) throw IOException("cannot rename $part")
     }

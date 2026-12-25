@@ -22,6 +22,7 @@
 #include "miniz.h"
 #include "nxrt/log.h"
 #include "nxrt/entropy.h"
+#include "nxrt/file_write.h"
 
 namespace nxrt::games::pkp {
 namespace {
@@ -55,7 +56,7 @@ bool read_all(const stdfs::path& p, Bytes* out) {
     return f.good() || f.eof();
 }
 
-// Writes next to the file, then replaces it with one rename.
+// Writes next to the file, then replaces it with one rename, once the data is on the disk.
 bool write_replace(const stdfs::path& p, const Bytes& b) {
     stdfs::path tmp = p;
     tmp += ".uuidtmp";   // not wstring(): libstdc++ converts it with the "C" locale and throws on a non-ASCII save path
@@ -66,7 +67,7 @@ bool write_replace(const stdfs::path& p, const Bytes& b) {
         f.flush();
         if (!f) return false;
     }
-    if (MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+    if (!flush_file(tmp) && MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
     std::error_code ec;
     stdfs::remove(tmp, ec);
     return false;
@@ -194,14 +195,15 @@ void repair() {
         const stdfs::path p = root / stdfs::path(pt.rel);
         if (write_replace(p, pt.data)) continue;
         const DWORD err = GetLastError();
-        // put back what was already written, from the backup
+        // put back what was already written, from the backup; the parts from this one on are still the player's own
+        bool whole = true;
         for (const Part& q : parts) {
-            if (q.count == 0) continue;
-            std::error_code e2;
-            stdfs::copy_file(backup / stdfs::path(q.rel), root / stdfs::path(q.rel), stdfs::copy_options::overwrite_existing, e2);
+            if (&q == &pt) break;
+            Bytes old;
+            if (q.count) whole &= read_all(backup / stdfs::path(q.rel), &old) && write_replace(root / stdfs::path(q.rel), old);
         }
-        NXLOG_E(kTag, "player UUID: writing %s failed (Win32 error %lu); the save was put back from %s", u8(p).c_str(),
-                static_cast<unsigned long>(err), u8(backup).c_str());
+        NXLOG_E(kTag, "player UUID: writing %s failed (Win32 error %lu); the save %s %s", u8(p).c_str(), static_cast<unsigned long>(err),
+                whole ? "is as it was. A copy:" : "could not be put back whole. Its copy from before:", u8(backup).c_str());
         return;
     }
     NXLOG_W(kTag, "player UUID: this save had %s, the UUID every save made with older builds shares (Link Play refused visits with error "

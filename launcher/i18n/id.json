@@ -306,6 +306,7 @@
   "players.no_controls": "Jalankan game sekali dulu agar berkas kontrolnya dibuat.",
   "players.no_save": "Belum ada simpanan.",
   "players.backup_busy": "Game sedang menyimpan. Coba lagi sebentar.",
+  "players.save_unfinished": "Penyimpanan terakhir terputus. Jalankan game sekali agar bisa menyelesaikannya, lalu coba lagi.",
   "players.backup_failed": "Simpanan tidak dapat disalin. Tidak ada yang diubah.",
   "players.backup_gone": "Salinan itu sudah tidak ada.",
   "players.backup_incomplete": "Salinan itu tidak lengkap atau rusak. Simpanan Anda tidak diubah.",

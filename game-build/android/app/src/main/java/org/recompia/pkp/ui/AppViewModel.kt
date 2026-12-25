@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.recompia.pkp.ui
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -207,8 +208,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val app = BuildService.appStamp(ctx)
         val link = !File(Paths.shaderCacheDir, "linkdata.done").exists() && prefs.getString("linkdata_tried", null) != app
         if (!dumped && !link) return
-        prefs.edit().putLong("dumped_shaders", stamp).putString("linkdata_tried", app).apply()
-        startShaders(false)
+        // Android starts no such job for an app that is not in front (the player left while this was worked out): the next return does
+        val me = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        if (me.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return
+        runCatching { startShaders(false) }
+            .onSuccess { prefs.edit().putLong("dumped_shaders", stamp).putString("linkdata_tried", app).apply() }
+            .onFailure { Log.w(Paths.TAG, "the short shader job did not start, tried again at the next return: $it") }
     }
 
     private fun statusOf(s: UiState): GameStatus {
@@ -486,9 +491,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun deleteSaves() = viewModelScope.launch {
-        withContext(Dispatchers.IO) { Paths.saveDir.deleteRecursively(); Paths.saveDir.mkdirs() }
-        refresh()
+    fun deleteSaves() {
+        SaveJob.start(::refresh) { Paths.saveDir.deleteRecursively(); Paths.saveDir.mkdirs(); null }
     }
 
     /** Deletes <dataRoot>/dump, add-ons too: a copied or unpacked dump, or what a stopped unpack left there. A dump read in place is

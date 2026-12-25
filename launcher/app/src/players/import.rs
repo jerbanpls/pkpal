@@ -97,6 +97,9 @@ fn resolve(picked: &Path, key: &str) -> Result<PathBuf> {
 }
 
 fn unpack(zip_file: &Path, into: &Path) -> Result<()> {
+    if fs::metadata(zip_file).or_error("players.import_failed")?.len() > zip::LIMIT {
+        return Err(Error::new("players.zip_bad"));
+    }
     let data = fs::read(zip_file).or_error("players.import_failed")?;
     let files = zip::read(&data).ok_or_else(|| Error::new("players.zip_bad"))?;
     for (name, contents) in files {
@@ -123,7 +126,8 @@ pub fn import(job: &Job, game_dir: &Path, source: &Path) -> Result<String> {
 fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Result<String> {
     let from = resolve(source, key)?;
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    if real(&from).starts_with(real(save)) {
+    // another folder in there is fine: a player who was removed from the list, whose save stayed
+    if real(&from).starts_with(real(&save.join("account").join(key))) {
         return Err(Error::new("players.import_inside"));
     }
     let accounts = save.join("account");

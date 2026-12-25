@@ -24,7 +24,9 @@ import org.json.JSONObject
 import org.recompia.pkp.BuildConfig
 import org.recompia.pkp.Paths
 import org.recompia.pkp.R
+import org.recompia.pkp.build.BuildService
 import org.recompia.pkp.ui.GameSession
+import org.recompia.pkp.ui.SaveJob
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -142,9 +144,9 @@ object Updater {
         set { it.copy(needsPermission = false, error = null, phase = Phase.DOWNLOADING, done = 0, total = r.size) }
         job = scope.launch {
             try {
-                checkGameClosed(app)
+                checkNothingRuns(app)
                 val apk = fetchVerified(app, r)
-                checkGameClosed(app)   // it may have been started during the download, which is kept
+                checkNothingRuns(app)   // it may have been started during the download, which is kept
                 set { it.copy(phase = Phase.VERIFYING) }
                 checkPackage(app, apk)
                 // asked only now, so the download runs while the player is in Android's settings; coming back runs update() again,
@@ -168,9 +170,10 @@ object Updater {
     /** A message for the player (the rest are network or disk errors, shown with their own text). */
     private class Problem(message: String) : Exception(message)
 
-    /** Android ends every process of the app it replaces, an open game with it: what was not saved would be lost. */
-    private fun checkGameClosed(ctx: Context) {
+    /** Android ends every process of the app it replaces, an open game or a running job with it: what was not saved would be lost. */
+    private fun checkNothingRuns(ctx: Context) {
         if (GameSession.gameRunning(ctx)) throw Problem(ctx.getString(R.string.ui_upd_err_game))
+        if (BuildService.flow.value.active || SaveJob.busy) throw Problem(ctx.getString(R.string.ui_upd_err_job))
     }
 
     /** The APK in `<cacheDir>/update`, its SHA-256 equal to the release's SHA256SUMS.txt line; a partial download is resumed. */

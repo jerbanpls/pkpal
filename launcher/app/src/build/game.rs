@@ -7,7 +7,7 @@ use super::run::Run;
 use super::{guard, tools};
 use crate::jobs::Job;
 use crate::platform::{Priority, Tool};
-use crate::{paths, Error, Result};
+use crate::{log, paths, Error, Result};
 use std::io::Read;
 use std::ops::Range;
 use std::path::Path;
@@ -23,6 +23,7 @@ pub enum Built {
     Never,
 }
 
+/// Why a build is not current goes to the log.
 pub fn state(game_dir: &Path) -> Result<Built> {
     let done = game_dir.join("build").join("done.json").is_file() && paths::game_exe(game_dir).is_file();
     if !done {
@@ -30,18 +31,23 @@ pub fn state(game_dir: &Path) -> Result<Built> {
     }
     let failed = |detail: String| Error::new("build.tool_failed").with("tool", "pkp_build.py").detail(detail);
     let mut command = tools::script(&tools::build_script());
-    command.arg("--check").arg("--game").arg(game_dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    command.arg("--check").arg("--game").arg(game_dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut tool = Tool::spawn(&mut command, Priority::Normal).map_err(|e| failed(e.to_string()))?;
-    let mut said = Vec::new();
+    let (mut said, mut answer) = (Vec::new(), Vec::new());
     if let Some(mut errors) = tool.child().stderr.take() {
         errors.read_to_end(&mut said).map_err(|e| failed(e.to_string()))?;
     }
-    match tool.child().wait().map_err(|e| failed(e.to_string()))?.code() {
-        Some(0) => Ok(Built::Current),
-        Some(4) => Ok(Built::Relink),
-        Some(3) => Ok(Built::Outdated),
-        _ => Err(failed(String::from_utf8_lossy(&said).trim().into())),
+    if let Some(mut out) = tool.child().stdout.take() {
+        out.read_to_end(&mut answer).map_err(|e| failed(e.to_string()))?;
     }
+    let built = match tool.child().wait().map_err(|e| failed(e.to_string()))?.code() {
+        Some(0) => return Ok(Built::Current),
+        Some(4) => Built::Relink,
+        Some(3) => Built::Outdated,
+        _ => return Err(failed(String::from_utf8_lossy(&said).trim().into())),
+    };
+    log::line("build", &format!("the build is not current: {}", String::from_utf8_lossy(&answer).trim()));
+    Ok(built)
 }
 
 /// A line of the script: `@progress <phase> <done> <total> <text>`.

@@ -211,53 +211,108 @@ private:
     HANDLE m_ = nullptr;
 };
 
-// Applies a decided commit. Marker lines: "W <work folder>", "R <committed folder>", then "D rel" (delete), "M rel" (make folder),
-// "F rel" (move file work -> committed). Every step can be repeated, so a commit interrupted here is finished by running it again.
-// Returns the number of steps, -1 when the marker cannot be read. `stop_after` (> 0) stops after that many steps (crash simulation).
-int apply_marker(const stdfs::path& marker, int stop_after = 0) {
-    std::ifstream in(marker, std::ios::binary);
-    if (!in) return -1;
-    std::string line;
-    stdfs::path work, root;
-    int n = 0;
+// The Win32 number of a std::filesystem error (outside Windows those are errno values).
+DWORD host_error(const std::error_code& ec) {
+    if (!ec.value()) return ERROR_GEN_FAILURE;
+#if defined(_WIN32)
+    return static_cast<DWORD>(ec.value());
+#else
+    nxos_set_error_from_errno(ec.value());
+    return GetLastError();
+#endif
+}
+
+// An antivirus scan or a sync client (OneDrive) may hold a file for a moment: a few short retries. The error of the last one.
+template <typename Fn>
+std::error_code with_retries(Fn&& step) {
     std::error_code ec;
-    while (std::getline(in, line)) {
-        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
-        if (line.size() < 3) continue;
-        const std::string arg = line.substr(2);
-        if (line[0] == 'W') work = u8(arg);
-        else if (line[0] == 'R') root = u8(arg);
-        else if (work.empty() || root.empty()) continue;
-        else if (line[0] == 'D') {
-            stdfs::remove_all(root / u8(arg), ec);
-            n++;
-        } else if (line[0] == 'M') {
-            stdfs::create_directories(root / u8(arg), ec);
-            n++;
-        } else if (line[0] == 'F') {
-            const stdfs::path a = work / u8(arg), b = root / u8(arg);
-            if (stdfs::exists(a, ec)) {
-                stdfs::create_directories(b.parent_path(), ec);
-                // An antivirus scan or a sync client (OneDrive) may hold the committed file for a moment: a few short retries.
-                for (int tries = 0; tries < 6; ++tries) {
-                    if (tries) Sleep(50 * tries);
-                    stdfs::rename(a, b, ec);
-                    if (!ec) break;
-                }
-                if (ec) {
-                    NXLOG_E("fs", "commit: moving %s failed: %s", arg.c_str(), ec.message().c_str());
-                    return -1;
-                }
-            }
-            n++;
-        } else {
-            continue;
-        }
-        if (stop_after > 0 && n >= stop_after) return n;
+    for (int tries = 0; tries < 6; ++tries) {
+        if (tries) Sleep(50 * tries);
+        ec.clear();
+        step(ec);
+        if (!ec) break;
     }
-    in.close();
+    return ec;
+}
+
+// Applies a decided commit. Marker lines: "W <work folder>", "R <committed folder>", then "D rel" (delete), "M rel" (make folder),
+// "F rel" (move file work -> committed), in that order. Every step can be repeated, so a commit interrupted here is finished by running
+// it again: a path that is deleted and written in the same commit may already be the new one, so a deletion leaves the F paths alone
+// (their move replaces the old file). `stop_after` (> 0) stops after that many steps (crash simulation).
+struct Applied {
+    int steps = 0;
+    DWORD err = 0;                // a step failed (Win32 error) or the marker cannot be read: the marker stays
+    bool deletions_done = false;  // every "D" step went through
+};
+Applied apply_marker(const stdfs::path& marker, int stop_after = 0) {
+    Applied r;
+    std::vector<std::pair<char, std::string>> steps;
+    std::set<std::string> moved;
+    stdfs::path work, root;
+    {
+        std::ifstream in(marker, std::ios::binary);
+        if (!in) {
+            r.err = ERROR_ACCESS_DENIED;
+            return r;
+        }
+        std::string line;
+        while (std::getline(in, line)) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+            if (line.size() < 3) continue;
+            const std::string arg = line.substr(2);
+            if (line[0] == 'W') work = u8(arg);
+            else if (line[0] == 'R') root = u8(arg);
+            else if (line[0] == 'D' || line[0] == 'M' || line[0] == 'F') steps.emplace_back(line[0], arg);
+            if (line[0] == 'F') moved.insert(arg);
+        }
+    }
+    if (work.empty() || root.empty()) steps.clear();   // nothing was decided
+    auto failed = [&](const char* what, const std::string& rel, const std::error_code& ec) {
+        NXLOG_E("fs", "commit: %s %s failed: %s", what, rel.c_str(), ec.message().c_str());
+        r.err = host_error(ec);
+        return r;
+    };
+    std::error_code ec;
+    for (const auto& [kind, rel] : steps) {
+        r.deletions_done = kind != 'D';
+        const stdfs::path to = root / u8(rel);
+        if (kind == 'D') {
+            const auto below = moved.lower_bound(rel + "/");
+            const bool rewritten = moved.count(rel) || (below != moved.end() && below->compare(0, rel.size() + 1, rel + "/") == 0);
+            std::vector<stdfs::path> gone;
+            if (!rewritten) {
+                gone.push_back(to);
+            } else if (stdfs::is_directory(to, ec)) {
+                for (stdfs::recursive_directory_iterator it(to, ec), end; !ec && it != end; it.increment(ec)) {
+                    std::error_code e2;
+                    std::string g = to_u8(stdfs::relative(it->path(), root, e2));
+                    std::replace(g.begin(), g.end(), '\\', '/');
+                    if (!e2 && !it->is_directory(e2) && !moved.count(g)) gone.push_back(it->path());
+                }
+                if (ec) return failed("listing", rel, ec);
+            } else if (!moved.count(rel)) {
+                gone.push_back(to);   // a file that became a folder
+            }
+            for (const stdfs::path& g : gone)
+                if (const std::error_code e = with_retries([&](std::error_code& x) { stdfs::remove_all(g, x); })) return failed("deleting", rel, e);
+        } else if (kind == 'M') {
+            stdfs::create_directories(to, ec);
+        } else {
+            const stdfs::path from = work / u8(rel);
+            if (stdfs::exists(from, ec)) {
+                stdfs::create_directories(to.parent_path(), ec);
+                if (stdfs::is_directory(to, ec)) stdfs::remove_all(to, ec);   // a folder that became a file
+                if (const std::error_code e = with_retries([&](std::error_code& x) { stdfs::rename(from, to, x); })) return failed("moving", rel, e);
+            } else if (!stdfs::exists(to, ec)) {
+                NXLOG_E("fs", "commit: %s is neither in the work folder nor in the save: it is lost", rel.c_str());
+            }
+        }
+        r.steps++;
+        if (stop_after > 0 && r.steps >= stop_after) return r;
+    }
+    r.deletions_done = true;
     stdfs::remove(marker, ec);
-    return n;
+    return r;
 }
 
 }  // namespace
@@ -326,7 +381,7 @@ struct Volume::Impl {
         }
         return host_rc(e);
     }
-    uint32_t host_fail(const std::error_code& ec) { return host_fail(ec.value() ? static_cast<DWORD>(ec.value()) : ERROR_GEN_FAILURE); }
+    uint32_t host_fail(const std::error_code& ec) { return host_fail(host_error(ec)); }
 
     // Drops the uncommitted changes: the visible tree is the committed one again. False when files are left in the work folder (a handle
     // without FILE_SHARE_DELETE, e.g. an antivirus scan, holds them).
@@ -467,7 +522,7 @@ Volume::Volume(const std::string& root, bool journal, bool read_only, uint64_t c
     std::error_code ec;
     if (journal) {
         stdfs::create_directories(s.root, ec);
-        recover(root);
+        if (!recover(root)) return;   // not ok(): the game must not play, or save over, a save that is half old and half new
         s.marker = stdfs::path(s.root.string() + ".commit");
         // Per instance, not per process: a second Volume over the same save (a read-only open is not cached) used to wipe the
         // first one's work folder while its files were open, and every later write failed with ENOENT (2026-11-10).
@@ -507,14 +562,27 @@ void Volume::set_io_failure_for_tests(IoPoint point, int nth, uint32_t win32_err
     g_fail_point = static_cast<int>(point);
 }
 
-void Volume::recover(const std::string& root_s) {
+bool Volume::recover(const std::string& root_s) {
     const stdfs::path root = u8(root_s);
     RootLock lock(root_s);
     std::error_code ec;
     const stdfs::path marker(root.string() + ".commit");
     if (stdfs::exists(marker, ec)) {
-        const int n = apply_marker(marker);
-        NXLOG_W("fs", "a commit of %s was interrupted after it was decided: finished now (%d changes)", root_s.c_str(), n);
+        Applied a;
+        for (int tries = 0; tries < 5; ++tries) {
+            if (tries) Sleep(1000);
+            a = apply_marker(marker);
+            if (!a.err) break;
+        }
+        if (a.err) {
+            // the work folder holds the only copy of the files that were not moved yet: nothing is cleaned up
+            NXLOG_E("fs", "a commit of %s was interrupted after it was decided and cannot be finished (host error %lu, after %d changes): the save is"
+                          " not opened and nothing is deleted. Close the program that holds the save folder and start the game again", root_s.c_str(),
+                    static_cast<unsigned long>(a.err), a.steps);
+            report_save_failure(a.err);
+            return false;
+        }
+        NXLOG_W("fs", "a commit of %s was interrupted after it was decided: finished now (%d changes)", root_s.c_str(), a.steps);
     }
     // Work folders and journals of processes that no longer run.
     const stdfs::path dir = root.parent_path();
@@ -531,6 +599,7 @@ void Volume::recover(const std::string& root_s) {
         stdfs::remove_all(it->path(), e2);
         NXLOG_I("fs", "uncommitted %s of process %lu discarded (%s)", is_work ? "work folder" : "journal", static_cast<unsigned long>(pid), name.c_str());
     }
+    return true;
 }
 
 uint32_t Volume::create_file(const std::string& path, int64_t size) {
@@ -676,7 +745,13 @@ uint32_t Volume::open_file(const std::string& path, uint32_t mode, std::shared_p
         host = p_->wpath(path);
     }
     HANDLE h = open_host(host, write, OPEN_EXISTING);
-    if (h == INVALID_HANDLE_VALUE) return rc::kPathNotFound;
+    // A scanner may hold the fresh copy for a moment. The game does not check this result and commits its other files, so a file that stays
+    // held refuses the whole commit.
+    for (int tries = 1; write && h == INVALID_HANDLE_VALUE && tries < 6; ++tries) {
+        Sleep(50 * tries);
+        h = open_host(host, write, OPEN_EXISTING);
+    }
+    if (h == INVALID_HANDLE_VALUE) return write ? p_->host_fail(GetLastError()) : rc::kPathNotFound;
     *out = std::make_shared<HostFile>(h, mode, write && p_->journal ? p_->taint : nullptr);
     return 0;
 }
@@ -797,7 +872,7 @@ uint32_t Volume::commit() {
         std::string g = to_u8(stdfs::relative(it->path(), s.work, e2));
         std::replace(g.begin(), g.end(), '\\', '/');
         const bool is_dir = !e2 && it->is_directory(e2);
-        if (e2) return refuse(static_cast<DWORD>(e2.value()), "the changed files could not be listed", false);
+        if (e2) return refuse(host_error(e2), "the changed files could not be listed", false);
         if (is_dir) {
             dirs.push_back(g);
             continue;
@@ -814,7 +889,7 @@ uint32_t Volume::commit() {
             return refuse(fe, opened ? "flushing a changed file failed" : "a changed file is held by another program", opened);
         }
     }
-    if (walk) return refuse(static_cast<DWORD>(walk.value()), "the changed files could not be listed", false);
+    if (walk) return refuse(host_error(walk), "the changed files could not be listed", false);
     for (const std::string& d : dirs) body += "M " + d + "\n";
     for (const std::string& f : files) body += "F " + f + "\n";
     changes += static_cast<int>(dirs.size() + files.size());
@@ -838,11 +913,13 @@ uint32_t Volume::commit() {
 
     // Phase 2: apply. The commit is decided: a failure in here leaves the marker, which the next commit replaces with a superset (the
     // files still in the work folder plus the same deletions) and the next open of the save finishes (recover()).
-    const int applied = apply_marker(s.marker, g_crash_point == 2 ? 1 : 0);
+    const Applied applied = apply_marker(s.marker, g_crash_point == 2 ? 1 : 0);
     if (g_crash_point == 2) return rc::kGenericFailure;
-    if (applied < 0) {
+    if (applied.err) {
+        // the committed folder no longer has what was deleted, and may already have the new files at those paths
+        if (applied.deletions_done) s.tomb.clear();
         NXLOG_E("fs", "save commit of %s: applying it failed; it is finished by the next commit or the next start", root_u8.c_str());
-        report_save_failure(ERROR_SHARING_VIOLATION);
+        report_save_failure(applied.err);
         return rc::kGenericFailure;
     }
     s.tomb.clear();

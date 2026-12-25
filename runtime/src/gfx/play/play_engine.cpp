@@ -108,9 +108,11 @@ Ctx Engine::context() const {
 
 void Engine::press(const InputId& id, uint64_t now) {
     InState& s = in_[id];
-    if (s.held) return;
+    if (s.held && !s.lifted) return;
+    if (s.held) lift(id, s.lift_ns, now);   // pressed again before the game saw the first press
     s.held = true;
     s.consumed = false;
+    s.seen = false;
     const bool quick_again = s.had_release;
     const uint64_t last_release = s.release_ns;
     s.press_ns = now;
@@ -131,10 +133,19 @@ void Engine::press(const InputId& id, uint64_t now) {
 
 void Engine::release(const InputId& id, uint64_t now) {
     auto it = in_.find(id);
-    if (it == in_.end() || !it->second.held) return;
-    InState& s = it->second;
-    s.held = false;
-    s.release_ns = now;
+    if (it == in_.end() || !it->second.held || it->second.lifted) return;
+    if (frames_used_ && !was_read(it->second)) {
+        it->second.lifted = true;
+        it->second.lift_ns = now;
+        return;
+    }
+    lift(id, now, now);
+}
+
+void Engine::lift(const InputId& id, uint64_t at, uint64_t now) {
+    InState& s = in_[id];
+    s.held = s.lifted = false;
+    s.release_ns = at;
     s.had_release = true;
     if (!s.consumed) {
         for (int b : effective(ctx_, id)) {
@@ -142,7 +153,7 @@ void Engine::release(const InputId& id, uint64_t now) {
             BindRt& r = rt_[b];
             if (bind.trig == Trig::Tap) {
                 const uint64_t window = static_cast<uint64_t>(bind.ms > 0 ? bind.ms : st_.timing.tap_ms) * kMs;
-                if (now - s.press_ns <= window) r.pulse_until = now + static_cast<uint64_t>(st_.timing.pulse_ms) * kMs;
+                if (at - s.press_ns <= window) r.pulse_until = now + static_cast<uint64_t>(st_.timing.pulse_ms) * kMs;
             }
             if (bind.trig == Trig::DoubleTap) r.dt_on = false;
         }
@@ -186,7 +197,7 @@ void Engine::release_all(uint64_t now) {
     for (auto& kv : in_) {
         InState& s = kv.second;
         if (!s.held) continue;
-        s.held = false;
+        s.held = s.lifted = false;
         s.release_ns = now;
         s.had_release = true;
         s.consumed = false;
@@ -254,6 +265,8 @@ EngineOut Engine::output(uint64_t now) {
     EngineOut o;
     float lx = 0, ly = 0, rx = 0, ry = 0;
     auto add = [&](const Output& x) { o.buttons |= x.buttons; lx += x.lx; ly += x.ly; rx += x.rx; ry += x.ry; };
+    for (auto& [id, s] : in_)
+        if (s.held && !s.seen) s.seen = true, s.seen_frame = frame_;
     bool on[kActCount] = {};
     for (int b : cur_)
         if (binding_active(b, now)) on[static_cast<int>(st_.bindings[b].act)] = true;
@@ -277,10 +290,14 @@ EngineOut Engine::output(uint64_t now) {
     return o;
 }
 
-void Engine::frame_tick() {
+void Engine::frame_tick(uint64_t now) {
     std::lock_guard<std::mutex> lk(mu_);
     frames_used_ = true;
     ++frame_;
+    step(now);
+    for (auto& [id, s] : in_)
+        if (s.lifted && was_read(s)) lift(id, s.lift_ns, now);
+    step(now);
 }
 
 bool Engine::input_held(const InputId& id) const {

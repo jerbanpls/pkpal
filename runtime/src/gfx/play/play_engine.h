@@ -49,8 +49,9 @@ public:
     void set_touch(float lx, float ly, float rx, float ry, uint64_t held);   // the game's touch gestures: added to the sticks, and one bit per held action (1 << Act)
     // One call per game frame (the frame-boundary hook). Once it has been called, a pulse also stays on for at least `kPulseFrames` frame
     // boundaries after the first poll that reported it: the game samples its input once per tick and other readers poll the pad in between, so
-    // a pulse that is only a few milliseconds of one frame can be eaten before the tick sees it.
-    void frame_tick();
+    // a pulse that is only a few milliseconds of one frame can be eaten before the tick sees it. A key or button released sooner than that
+    // stays held as long, for the same reason.
+    void frame_tick(uint64_t now_ns);
 
     // The Switch-side result at time now. Thread safe.
     EngineOut output(uint64_t now_ns);
@@ -65,6 +66,10 @@ private:
     struct InState {
         bool held = false, consumed = false, had_release = false;
         uint64_t press_ns = 0, release_ns = 0;
+        bool seen = false;                                // output() has reported the press, first in frame seen_frame
+        uint64_t seen_frame = 0;
+        bool lifted = false;                              // released already, but the game may not have read the press: held until frame_tick
+        uint64_t lift_ns = 0;                             // when that was
     };
     struct BindRt {
         bool toggled = false, dt_on = false, prev = false;
@@ -75,6 +80,8 @@ private:
     std::vector<std::array<int, 3>> effective_sig(Ctx c, const InputId& id) const;   // (act, trigger, ms) per effective binding
     void press(const InputId& id, uint64_t now);
     void release(const InputId& id, uint64_t now);
+    bool was_read(const InState& s) const { return s.seen && frame_ - s.seen_frame >= kPulseFrames; }
+    void lift(const InputId& id, uint64_t at, uint64_t now);   // the release itself, of a press that ended at `at`
     bool binding_active(int b, uint64_t now) const;
     void step(uint64_t now);
     void on_activate(int b, uint64_t now);

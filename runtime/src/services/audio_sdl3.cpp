@@ -95,16 +95,8 @@ public:
         if (driver && SDL_strcmp(driver, "pipewire") == 0) {
             SDL_SetHintWithPriority(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512", SDL_HINT_DEFAULT);
         }
-        const std::string want = config_get_str("audio", "device", "");
-        if (!want.empty()) {
-            const SDL_AudioDeviceID named = device_by_name(want);
-            if (named && start_stream(named)) return true;
-            if (named) NXLOG_W(kTag, "SDL3: device '%s' does not open, using the default device", want.c_str());
-            else NXLOG_W(kTag, "SDL3: no output device is named '%s', using the default device", want.c_str());
-        }
-        if (start_stream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK)) return true;
-        NXLOG_W(kTag, "SDL3: no output device could be opened: %s", SDL_GetError());
-        return false;
+        want_ = config_get_str("audio", "device", "");
+        return start_wanted_or_default();
     }
 
     void close() override {
@@ -116,6 +108,7 @@ public:
         if (!pcm || !frames) return 0;
         std::lock_guard<std::mutex> lk(mu_);
         stats_.frames_written += frames;
+        follow_device();
         if (!stream_ || !started_) {
             stats_.frames_dropped += frames;
             return 0;
@@ -167,6 +160,41 @@ public:
     }
 
 private:
+    // The device of the settings, else the default one. SDL moves a stream on the default device along when that changes; a stream on a
+    // named device stays with it, even when it is gone, so follow_device looks after that one.
+    bool start_wanted_or_default() {
+        const std::string& want = want_;
+        if (!want.empty()) {
+            const SDL_AudioDeviceID named = device_by_name(want);
+            if (named && start_stream(named)) return true;
+            if (named) NXLOG_W(kTag, "SDL3: device '%s' does not open, using the default device", want.c_str());
+            else NXLOG_W(kTag, "SDL3: no output device is named '%s', using the default device", want.c_str());
+        }
+        if (start_stream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK)) return true;
+        NXLOG_W(kTag, "SDL3: no output device could be opened: %s", SDL_GetError());
+        return false;
+    }
+
+    // Once a second, with a device named in the settings: when it was unplugged the sound moves to the default device, and back to it when
+    // it returns (SDL then has it under a new id).
+    void follow_device() {
+        if (want_.empty()) return;
+        const uint64_t now = SDL_GetTicks();
+        if (now < next_look_) return;
+        next_look_ = now + 1000;
+        const SDL_AudioDeviceID named = device_by_name(want_);
+        if (stream_) {
+            if (named == dev_ || (named && named == refused_)) return;   // refused_: there, but it does not open, not tried every second
+            NXLOG_I(kTag, "SDL3: output device '%s' is %s", want_.c_str(), named ? "there again" : "gone");
+            SDL_DestroyAudioStream(stream_);
+            stream_ = nullptr;
+            started_ = false;
+        }
+        dev_ = 0;
+        start_wanted_or_default();
+        refused_ = named && dev_ != named ? named : 0;
+    }
+
     // Bytes still queued, in frames. SDL counts the bytes put in (the input format, int16 at channels_), not the device format.
     uint32_t queued_locked() const {
         if (!stream_) return 0;
@@ -188,6 +216,7 @@ private:
         }
         started_ = true;
         empty_ = true;
+        dev_ = dev == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK ? 0 : dev;
         const char* dev_name = dev == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK ? nullptr : SDL_GetAudioDeviceName(dev);
         NXLOG_I(kTag, "SDL3: %u Hz, %u channels, %s%s", rate_, channels_, dev_name ? "device " : "default device",
                 dev_name ? dev_name : "");
@@ -206,6 +235,10 @@ private:
 
     std::mutex mu_;
     SDL_AudioStream* stream_ = nullptr;
+    std::string want_;               // [audio] device
+    SDL_AudioDeviceID dev_ = 0;      // the named device the stream is on, 0: the default one
+    SDL_AudioDeviceID refused_ = 0;  // the named device under the id it did not open with
+    uint64_t next_look_ = 0;         // follow_device (SDL_GetTicks)
     uint32_t rate_ = 0;
     uint32_t channels_ = 0;
     float gain_ = 1.0f;

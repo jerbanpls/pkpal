@@ -306,6 +306,7 @@
   "players.no_controls": "請先啟動一次遊戲，讓它建立操作設定檔。",
   "players.no_save": "還沒有存檔。",
   "players.backup_busy": "遊戲正在儲存，請稍後再試。",
+  "players.save_unfinished": "上次存檔被中斷。請先啟動一次遊戲讓它完成存檔，然後再試。",
   "players.backup_failed": "無法複製存檔，未做任何變更。",
   "players.backup_gone": "該備份已不存在。",
   "players.backup_incomplete": "該備份不完整或已損壞，存檔未被變更。",

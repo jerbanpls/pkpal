@@ -275,6 +275,8 @@
     <string name="ui_notify_copy_dump">Copying game files</string>
     <string name="ui_notify_done">PKPal: done</string>
     <string name="ui_notify_failed">PKPal: stopped</string>
+    <string name="ui_notify_game">The game is running</string>
+    <string name="ui_notify_game_back">Tap to go back to it.</string>
     <string name="ui_status_ready">Ready to play</string>
     <string name="ui_status_needs_build">Game not built yet</string>
     <string name="ui_status_dump_changed">Needs setting up again for these game files</string>
@@ -588,6 +590,8 @@
     <string name="ui_upd_err_not_newer">The downloaded app (%1$s) is not newer than this one.</string>
     <string name="ui_upd_err_aborted">The install was cancelled. Press Try again to install it: the download is kept.</string>
     <string name="ui_upd_err_game">Close the game first, so nothing you played is lost. Then press Try again.</string>
+    <string name="ui_upd_err_job">PKPal is still busy with your game. Wait until that is done, then press Try again.</string>
+    <string name="ui_saves_busy">PKPal is working on your saves. Please wait.</string>
     <string name="ui_upd_err_conflict">Android refused the update because it conflicts with the installed app, usually because the two are signed with different keys (%1$s).</string>
     <string name="ui_upd_err_storage">Not enough free storage to install the update. Free some space and try again.</string>
     <string name="ui_upd_err_install">Android could not install the update (%1$s).</string>

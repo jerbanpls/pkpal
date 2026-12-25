@@ -128,7 +128,7 @@ int hook_screen_frame(::Ctx* c, uint64_t, void*) {
 
 // A part is filled: "Hold to Sort" gives its layout to the menu pointer, any other prompt in the same part takes it away again.
 void part_filled(::Ctx* c, const key_guide::Part& p) {
-    if (!g.row) g.row = key_guide::guide_row(c, kHoldToSortGuide);
+    g.row = key_guide::guide_row(c, kHoldToSortGuide);   // each time: a scene change can move the table
     const bool ours = g.row && p.row == g.row;
     if (!ours && !g.part_layout) return;
     const uint64_t layout = key_guide::layout_of(c, p);

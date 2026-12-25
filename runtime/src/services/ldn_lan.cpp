@@ -45,6 +45,7 @@ constexpr int kConnectWaitMs = 4000;   // Connect: the first SyncNetwork must co
 constexpr int kScanWaitMs = 1000;      // Scan: the first answer
 constexpr int kScanLateMs = 33;        // Scan: more answers after the first
 constexpr int kSendTimeoutMs = 2000;
+constexpr size_t kMaxStations = 32;    // open connections to a host, the seven players and whoever is trying
 
 void fake_mac(uint32_t ip, uint8_t (&mac)[6]) {
     mac[0] = 0x02;
@@ -82,11 +83,21 @@ bool read_packet(tcp::Handle h, lan::Packet* out) {
     return true;
 }
 
+// What another device says about its network goes to the game and into copies here: the counts stay within their arrays, names end.
+void sanitize(NetworkInfo* ni) {
+    auto& l = ni->ldn;
+    l.advertise_data_size = static_cast<uint16_t>(std::min<size_t>(l.advertise_data_size, sizeof l.advertise_data));
+    l.node_count_max = std::min<uint8_t>(l.node_count_max, 8);
+    l.node_count = std::min<uint8_t>(l.node_count, 8);
+    for (NodeInfo& n : l.nodes) n.user_name[sizeof n.user_name - 1] = 0;
+}
+
 // A station on this host: its connection and the thread that reads it.
 struct Station {
     tcp::Handle h = tcp::kBad;
     uint32_t ip = 0;
     int node = -1;   // its slot in the node table once its Connect came (-1 before)
+    bool ended = false;   // its reader is on its way out: accept_loop clears it away
     std::thread reader;
 };
 
@@ -292,6 +303,7 @@ public:
             std::lock_guard<std::mutex> lk(mu_);
             if (state_ != kStation) return kInvalidState;
         }
+        stop_station(kReasonNone, false);   // what a network that closed by itself left: its thread and its connection
         if (target.ldn.node_count == 0) return kConnectNotFound;
         const uint32_t host_ip = target.ldn.nodes[0].ipv4;
         if (!net::dest_allowed(host_ip)) {
@@ -391,6 +403,7 @@ private:
             } else if (p.type == lan::Type::ScanResponse && p.payload.size() == sizeof(NetworkInfo)) {
                 NetworkInfo ni;
                 std::memcpy(&ni, p.payload.data(), sizeof ni);
+                sanitize(&ni);
                 found_[ip] = ni;
                 scan_cv_.notify_all();
             }
@@ -407,6 +420,7 @@ private:
             }
             uint32_t peer = 0;
             const tcp::Handle h = lan_sock::tcp_accept(l, 200, kSendTimeoutMs, &peer);
+            reap_stations();
             if (h == tcp::kBad) continue;
             auto st = std::make_shared<Station>();
             st->h = h;
@@ -416,9 +430,40 @@ private:
                 tcp::close(h);
                 return;
             }
+            if (stations_.size() >= kMaxStations) {
+                if (refused_++ % 100 == 0) NXLOG_W("net", "ldn lan: %zu connections are open, %s is refused (%llu refused so far)", stations_.size(), net::format_v4(peer).c_str(), static_cast<unsigned long long>(refused_));
+                tcp::close(h);
+                continue;
+            }
             stations_.push_back(st);
             st->reader = std::thread([this, st] { station_reader(st); });
         }
+    }
+
+    // Stations whose reader has ended: joined and closed, so that a night of visits and retries does not pile them up.
+    void reap_stations() {
+        std::vector<std::shared_ptr<Station>> gone;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            const auto from = std::stable_partition(stations_.begin(), stations_.end(), [](const auto& s) { return !s->ended; });
+            gone.assign(from, stations_.end());
+            stations_.erase(from, stations_.end());
+        }
+        for (auto& s : gone) {
+            if (s->reader.joinable()) s->reader.join();
+            tcp::close(s->h);
+        }
+    }
+
+    // Its place in the table is free again. Under mu_.
+    void leave_locked(Station& st) {
+        if (st.node < 0) return;
+        NodeInfo empty{};
+        empty.node_id = static_cast<int8_t>(st.node);
+        ni_.ldn.nodes[st.node] = empty;
+        if (ni_.ldn.node_count) ni_.ldn.node_count--;
+        st.node = -1;
+        NXLOG_I("net", "ldn lan: %s left (%u players)", net::format_v4(st.ip).c_str(), ni_.ldn.node_count);
     }
 
     // Host side of one station: its Connect, then nothing but the close (stations send nothing else).
@@ -428,6 +473,11 @@ private:
             if (p.type != lan::Type::Connect || p.payload.size() != sizeof(NodeInfo)) continue;
             std::lock_guard<std::mutex> lk(mu_);
             if (st->node >= 0) continue;
+            for (auto& old : stations_) {   // back after a connection that never closed: the old place goes first, or it counts twice
+                if (old == st || old->ip != st->ip || old->node < 0) continue;
+                leave_locked(*old);
+                tcp::shutdown(old->h);
+            }
             int slot = -1;
             for (int i = 1; i < 8 && slot < 0; ++i)
                 if (!ni_.ldn.nodes[i].is_connected) slot = i;
@@ -456,14 +506,11 @@ private:
             sync_locked();
             ev.signal();
         }
+        tcp::shutdown(st->h);   // after a malformed packet the other side still thinks it is connected
         std::lock_guard<std::mutex> lk(mu_);
+        st->ended = true;
         if (st->node >= 0) {
-            NodeInfo empty{};
-            empty.node_id = static_cast<int8_t>(st->node);
-            ni_.ldn.nodes[st->node] = empty;
-            if (ni_.ldn.node_count) ni_.ldn.node_count--;
-            NXLOG_I("net", "ldn lan: %s left (%u players)", net::format_v4(st->ip).c_str(), ni_.ldn.node_count);
-            st->node = -1;
+            leave_locked(*st);
             if (state_ == kAccessPointCreated) sync_locked();
             ev.signal();
         }
@@ -477,6 +524,7 @@ private:
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 std::memcpy(&ni_, p.payload.data(), sizeof ni_);
+                sanitize(&ni_);
                 synced_ = true;
             }
             sync_cv_.notify_all();
@@ -563,6 +611,7 @@ private:
     bool host_run_ = false;
     std::thread accept_thread_;
     std::vector<std::shared_ptr<Station>> stations_;
+    uint64_t refused_ = 0;   // connections over kMaxStations; accept thread only
     // station
     tcp::Handle link_ = tcp::kBad;
     bool link_run_ = false;

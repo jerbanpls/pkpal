@@ -59,15 +59,29 @@ void pre_frame(void*) {
 // set while update_hook runs: keyboard_service stays out of it
 thread_local bool t_in_update = false;
 
+// The graphics device is gone. The process ends after the message, and at the deadline also without an answer to it: a message behind a
+// full-screen window, or a graphics driver that hangs while the process closes, left a frozen game running. The message has no owner: the
+// game's window no longer answers.
+[[noreturn]] void end_after_device_loss(bool window) {
+    constexpr DWORD kDeadlineMs = 60000;
+    std::thread([] {
+        Sleep(kDeadlineMs);
+        NXLOG_E(kTag, "graphics device lost: still running after %lu s, ended now", static_cast<unsigned long>(kDeadlineMs / 1000));
+        nxrt::log_flush();
+        TerminateProcess(GetCurrentProcess(), 2);
+    }).detach();
+    const game::Info& gi = game::info();
+    const std::string name = *gi.short_title ? gi.short_title : gi.title;     // "PKPal"
+    const std::string message = "The graphics device was lost, so " + name + " must close. Restart the game and attach " + gi.id + ".log if the problem repeats.";
+    NXLOG_E(kTag, "%s", message.c_str());
+    nxrt::log_flush();
+    if (window) MessageBoxA(nullptr, message.c_str(), (name + " - graphics device lost").c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    exit_process_impl(2, "fail", message, false);
+}
+
 int update_hook(::Ctx*, uint64_t, void*) {
     G& st = g();
-    if (st.device && st.device->device_lost()) {
-        const game::Info& gi = game::info();
-        const std::string name = *gi.short_title ? gi.short_title : gi.title;     // "PKPal"
-        const std::string message = "The graphics device was lost, so " + name + " must close. Restart the game and attach " + gi.id + ".log if the problem repeats.";
-        if (st.window) MessageBoxA(static_cast<HWND>(platform::native_hwnd()), message.c_str(), (name + " - graphics device lost").c_str(), MB_OK | MB_ICONERROR);
-        exit_process_impl(2, "fail", message, false);
-    }
+    if (st.device && st.device->device_lost()) end_after_device_loss(st.window);
     ft::mark("main.update");
     struct InUpdate {
         InUpdate() { t_in_update = true; }
@@ -176,7 +190,7 @@ int update_hook(::Ctx*, uint64_t, void*) {
     if (st.overlay && st.overlay->take_settings_wanted()) st.overlay->set_visible(true);
     const GamePlay* gp = game_play();
     if (gp && gp->frame_begin) gp->frame_begin();
-    if (st.engine) st.engine->frame_tick();
+    if (st.engine) st.engine->frame_tick(now);
 
     // what the game is doing: the context, the pointer
     const uint64_t pi = st.last_pi_ns.load();
@@ -227,12 +241,12 @@ int update_hook(::Ctx*, uint64_t, void*) {
     // prepare() checks for a fresh DLSS evaluation and rejects repeated frames.
     extras::framegen::gameplay((playing || gf.world) && !overlay_visible && !platform::minimized());
     if (extras::dlssg::ready()) extras::dlssg::gameplay(pi != 0 && !overlay_visible && !platform::minimized());
-    if (overlay_visible && !st.overlay_was_visible) st.engine->release_all(now);
+    if (overlay_visible && !st.overlay_was_visible) release_held(now);   // the overlay gets the releases from here on
     st.overlay_was_visible = overlay_visible;
 
     if (st.window) {
         const bool typing = st.overlay && st.overlay->keyboard_open();
-        platform::set_text_input(typing);   // typed text for the on-screen keyboard only
+        platform::set_text_input(typing || (st.overlay && st.overlay->wants_text()));   // typed text: the on-screen keyboard, a field of the F1 page
         if (st.overlay) st.overlay->set_system_keyboard(typing && platform::screen_keyboard_shown());
         const bool want = st.capture_mouse && platform::focused() && !platform::minimized() && !overlay_visible && playing &&
                           st.capture_state.load() == 0 && !hid::jc2_mouse_wants_pointer();

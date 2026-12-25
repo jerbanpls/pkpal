@@ -306,7 +306,7 @@ bool config_layer_store(const char* section, const char* key, const char* value,
     bump_gen();
     // A missing file is the empty text: the layer's file is made by its first value (ini_file_set_value refuses a missing file).
     std::string text;
-    read_text(path.c_str(), &text);
+    if (!read_file_for_edit(path, &text, err)) return false;
     const std::string edited = ini_set_value(text, S(section), S(key), S(value));
     if (edited == text) return true;
     return write_file_atomic(path, edited, err);

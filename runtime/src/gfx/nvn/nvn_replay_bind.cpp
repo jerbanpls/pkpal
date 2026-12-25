@@ -858,6 +858,11 @@ Texture* csr_image(const ProgLayout& pl) {
     return n == 1 ? image : nullptr;
 }
 
+void note_no_sets(const char* what) {
+    static uint64_t n = 0;
+    if (n++ % 1000 == 0) NXLOG_W(kTag, "a %s was left out: no descriptor set could be made for it (%llu so far)", what, static_cast<unsigned long long>(n));
+}
+
 bool bind_sets(const ProgLayout& pl, VkPipelineBindPoint bp, bool uniforms_only) {
     bool all = true;
     if (!bind_coalesce_on()) {

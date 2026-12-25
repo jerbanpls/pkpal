@@ -103,6 +103,8 @@ struct TexGpu {
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;   // tracked layout (the same for every level and layer)
     bool failed = false;                                // no image: the texture is not usable on the GPU (logged once)
+    uint32_t no_memory = 0;                             // failed only for want of memory, so many times: tried again (retry_texture_gpu)
+    uint64_t retry_present = 0;                         // ... from this present on
     bool transcoded = false;                            // ASTC stored as BC7
     bool mutable_fmt = false;                           // sRGB and UNORM views of the image are allowed
     bool cube = false;                                  // created with CUBE_COMPATIBLE
@@ -337,11 +339,12 @@ inline VkImageCreateFlags base_flags(const Shape& s, VkFormat fmt) {
 }
 bool create_sparse_texture(Texture* t, TexGpu* g, const Shape& s, std::string* why);
 TexGpu* create_texture_gpu(Texture* t, float want_scale);
+TexGpu* retry_texture_gpu(Texture* t, float want_scale);   // a failed texture: made again when it only lacked memory and its wait is over
 
 // The texture's image, created on first use. Null when the texture has no usable image (the failure is counted and logged once).
 inline TexGpu* tex_or_null(Texture* t, float want_scale = 1.0f) {
     if (!t || !active()) return nullptr;
-    if (t->gpu) return t->gpu->failed ? nullptr : t->gpu;
+    if (t->gpu) return t->gpu->failed ? retry_texture_gpu(t, want_scale) : t->gpu;
     if (Ref<Texture> alias = texture_registry_find_alias(t)) {
         TexGpu* ag = alias->gpu;
         if (ag && !ag->failed) {

@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.recompia.pkp.ui.AppViewModel
 import org.recompia.pkp.ui.Ini
+import org.recompia.pkp.ui.PhoneDefaults
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -210,10 +211,15 @@ object Profiles {
             }
         }
 
-        /** Seeds a new player `toId`: empty `player.ini` (so gameplay extras start at defaults) and `fromId`'s controls (or shared controls.ini). */
+        /** Seeds a new player `toId`: a `player.ini` with only what this phone needs (so gameplay extras start at defaults) and `fromId`'s controls (or shared controls.ini). */
         fun seedNewPlayer(dir: File, fromId: String, toId: String) {
             val playerIni = File(dir, rel(toId, PLAYER_INI))
-            if (!playerIni.exists()) Ini.empty().save(playerIni)
+            if (!playerIni.exists()) {
+                val shared = Ini.load(File(dir, PKP_INI))
+                val ini = Ini.empty()
+                for ((s, k) in PhoneDefaults.PLAYER_KEYS) shared.get(s, k)?.let { ini.set(s, k, it) }
+                ini.save(playerIni)
+            }
             val destControls = File(dir, rel(toId, CONTROLS))
             if (destControls.exists()) return
             val fromControls = File(dir, rel(fromId, CONTROLS))
@@ -691,7 +697,12 @@ object Profiles {
             throw ProfileException(ErrorCode.DUPLICATE_NAME, "A player named \"$name\" already exists.")
         }
         val updated = current.profiles.map { p ->
-            if (p.id == id) p.copy(name = name, nickname = nicknameOf(name)) else p
+            when {
+                p.id != id -> p
+                // the nickname follows the name unless the player set one of their own (as on the PC)
+                p.nickname.isEmpty() || p.nickname == nicknameOf(p.name) -> p.copy(name = name, nickname = nicknameOf(name))
+                else -> p.copy(name = name)
+            }
         }
         val saved = save(dir, Store(active = current.active, profiles = updated))
         applyActive(dir, ps)

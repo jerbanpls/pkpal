@@ -27,7 +27,7 @@
 // against the open snapshot: held items live in temp copies until placed, so the store has settled by then).
 // A container's slice, as 0x2ee4bc computes it (read this pass, main 2.0.1a 0x2ee50c..0x2ee538): count = u16 main+0x280baf0[type],
 // first = u16 main+0x280bb2e[type] + count * id, without the id term for types 27 and 28 (the portal pods share one slice); 1 <= type
-// <= 30, type 4 is the bag's kind 4. The store (0x5b1c84, CHEST-RE.md 1): u32 main+0x2808bcc + type * 12, 0 the common store
+// <= 35 (3.0.0; 30 before), type 4 is the bag's kind 4. The store (0x5b1c84, CHEST-RE.md 1): u32 main+0x2808bcc + type * 12, 0 the common store
 // R+0x13d5970 (1509 slots), else the stage store R+0x13ea9a8 (30633), 0xffffffff none (types 0 and 4).
 // Where it stands: the placed container's cabinet record (m_gimmickSaveData R+0xa0ee28, 16 bytes each: u16 cell x/y/z +8/+a/+c, u8
 // flags +0xe bit 0 occupied, u8 type +0xf; record = u16 main+0x280bbaa[type] + id), which the open path matches by the entity's cell to
@@ -310,7 +310,7 @@ constexpr uint64_t kStoreKinds = M(0x294ff00), kStoreKindStride = 12;
 constexpr uint32_t kNoStore = 0xffffffffu;
 constexpr uint64_t kCommonStore = layout::kSaveCommon + 0x1050;   // R+0x13d5970
 constexpr uint32_t kCommonSlots = 1509, kStageSlots = 31465u;
-constexpr uint8_t kMaxType = 30, kBagKind4 = 4, kPodTown = 27, kPodCloud = 28;
+constexpr uint8_t kMaxType = 35, kBagKind4 = 4, kPodTown = 27, kPodCloud = 28;
 
 constexpr double kPollEvery = 2.0;
 constexpr int kSettlePolls = 2;   // polls copied silently after a trip sign (stage or root change, play mode not in game)

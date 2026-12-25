@@ -5,7 +5,7 @@
 // (0xffff none); on the host q[slot] counts the requests taken from that member. HELD-EVENTS-RE: one dropped answer leaves
 // q[0] != q[1] for the session, and 0x313418 then holds every queued event with flag bit 22 (the #792 class).
 //   entry 0x2148a0(q, msg, &sender) the receive-side sequence check; a mismatch is dropped silently, no answer (recomputed here)
-//   entry 0x214974(q, rec)          the send; refused on a visitor while strict and q[0] != q[1] or q[4] < 0x23 (recomputed here)
+//   entry 0x214974(q, rec)          the send; refused on a visitor while strict and q[0] != q[1] or q[4] < 0x28 (recomputed here)
 //   entry 0x2159c0(q, rec, entries) the talk-end record's send gate (types 10 / 11), called by the talk-end walk 0x480b60 at 0x48190c
 //   entry 0x2197a0(q, sender, rec)  the host's apply of a member's talk-end record (cases 0xa / 0xb of 0x216860, which has already
 //                                   counted the request: q[sender] + 1 and the answer's sequence number into rec +0x3ba)
@@ -19,10 +19,10 @@ namespace nxrt::games::pkp::journal::services {
 namespace {
 
 constexpr uint64_t kRecType = 0x3b8, kRecSeq = 0x3ba, kRecPipelined = 0x274;   // record: u16 type, u16 sequence, u32 flags (bit 6 pipelined)
-constexpr uint16_t kMaxType = 0x22;                                             // 0x214974 refuses a type above it
+constexpr uint16_t kMaxType = 0x27;                                             // 0x214974 refuses a type above it
 constexpr uint32_t kStrictTypes = 0xa0000c00;                                   // pipelined records of these types (10, 11, 29, 31) are strict too
 constexpr uint16_t kTalkEndPlain = 10, kTalkEndItems = 11;                      // talk-end record types; 10 is never strict
-constexpr uint16_t kStrictAnswers = 0x23;                                       // q[4] must reach this before a strict record goes
+constexpr uint16_t kStrictAnswers = 0x28;                                       // q[4] must reach this before a strict record goes
 // A talk-end entry, as the talk-end walk 0x480b60 fills it from the creature's component (comp; main 2.0.1a 0x481438..0x4816d4):
 // +0x8 u32 flags, +0xe u16 actor id, +0x18 / +0x1a u16 from comp +0x1a4 / +0x1a8 (not the gift; their meaning is not read), and the
 // gift a talk's give callback 0x49101c writes on a visitor (its visitor arm 0x491204..0x49149c): u16 item at +0x1c (comp +0x1e6), u8
@@ -66,7 +66,7 @@ const char* strict_refusal(uint64_t q, uint16_t type, bool pipelined, char* buf,
             return buf;
         }
         if (v[4] < kStrictAnswers) {
-            std::snprintf(buf, n, "strict kind %u while q[4]=%u < 0x23", type, v[4]);
+            std::snprintf(buf, n, "strict kind %u while q[4]=%u < 0x28", type, v[4]);
             return buf;
         }
     } else if (type != kTalkEndPlain && !window_open(v[0], v[1])) {
@@ -122,7 +122,7 @@ void on_queue_send(::Ctx* c) {
     r.expect("sent");
     char buf[160];
     if (!is_visitor(sess)) r.refused("not a visitor: nothing is sent");
-    else if (type > kMaxType) r.refused("type %u above 0x22", type);
+    else if (type > kMaxType) r.refused("type %u above 0x27", type);
     else if (!has_player()) r.refused("no local player");
     else if (const char* why = strict_refusal(q, type, pipelined, buf, sizeof buf)) r.refused("%s", why);
     else r.out("sent");
@@ -151,14 +151,14 @@ void on_record_send(::Ctx* c) {
     journal::Rec r(journal::Area::Service, "talk-end-send");
     r.in("type=%u entries=[%s] q=%s sess=%s from=%s", type, list.c_str(), queue_text(q).c_str(), session_text(sess).c_str(), lr_text(c).c_str());
     r.expect("sent");
-    // 0x2159c0: visitor, type 10 / 11, a local player; type 11 also needs q[0] == q[1] and q[4] >= 0x23.
+    // 0x2159c0: visitor, type 10 / 11, a local player; type 11 also needs q[0] == q[1] and q[4] >= 0x28.
     uint16_t v[5] = {};
     const bool have_q = q && guest::read(q, v, sizeof v);
     if (!is_visitor(sess)) r.refused("not a visitor");
     else if ((type & 0xfffe) != kTalkEndPlain) r.refused("type %u is not 10 / 11", type);
     else if (!has_player()) r.refused("no local player");
     else if (type == kTalkEndItems && (!have_q || v[0] != v[1] || v[4] < kStrictAnswers))
-        r.refused("type 11 while q[0]=%u q[1]=%u q[4]=%u (needs q[0]==q[1] and q[4]>=0x23): queue busy", v[0], v[1], v[4]);
+        r.refused("type 11 while q[0]=%u q[1]=%u q[4]=%u (needs q[0]==q[1] and q[4]>=0x28): queue busy", v[0], v[1], v[4]);
     else r.out("passed to the send 0x214974");
 }
 

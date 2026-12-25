@@ -10,6 +10,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 pub use super::unix::free_space;
 
 pub const VULKAN_LOADER: &str = "libvulkan.1.dylib";
+pub const DRAWS_WITH_VULKAN: bool = false;
 
 pub fn adapters() -> Vec<Adapter> {
     let outward = outward_address();

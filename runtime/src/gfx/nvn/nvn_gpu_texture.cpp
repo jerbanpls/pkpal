@@ -312,12 +312,32 @@ TexGpu* create_texture_gpu(Texture* t, float want_scale) {
     std::string why2;
     const gfx::MemoryKind kind = is_shadow_map(*t) ? gfx::MemoryKind::ShadowMap
                                  : g->transcoded && !is_block_format(chosen) ? gfx::MemoryKind::TextureUnpacked : gfx::MemoryKind::Texture;
-    if (device().create_image(make_desc(is, chosen, usage, flags, kind), &g->img, &why2) != VK_SUCCESS)
+    if (const VkResult r = device().create_image(make_desc(is, chosen, usage, flags, kind), &g->img, &why2); r != VK_SUCCESS) {
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY || r == VK_ERROR_OUT_OF_HOST_MEMORY || r == VK_ERROR_TOO_MANY_OBJECTS) g->no_memory = 1;
         return fail("create_image: " + why2);
+    }
     texture_used(*g);
     g_live_images.fetch_add(1);
     counters().textures_created.fetch_add(1);
     return g;
+}
+
+TexGpu* retry_texture_gpu(Texture* t, float want_scale) {
+    TexGpu* was = t->gpu;
+    if (!was->no_memory) return nullptr;
+    const uint64_t now = counters().presents.load(std::memory_order_relaxed);
+    if (!was->retry_present) was->retry_present = now + (30ull << std::min(was->no_memory - 1, 6u));   // half a second at first, then up to half a minute
+    if (now < was->retry_present) return nullptr;
+    const uint32_t tries = was->no_memory;
+    t->gpu = nullptr;
+    tex_destroy(was);   // it has no image: nothing the GPU could still use
+    TexGpu* g = create_texture_gpu(t, want_scale);
+    if (!g->failed) {
+        NXLOG_I(kTag, "texture %u: made at try %u, there is memory again", t->id, tries + 1);
+        return g;
+    }
+    if (g->no_memory) g->no_memory = tries + 1;
+    return nullptr;
 }
 
 // The resolution scale: the game's play settings ([display] render_scale, turned into a factor by the game module and handed over in
@@ -406,18 +426,20 @@ static float ui_native_scale_impl(const Texture& t) {
         const float sc = ui_native_desktop_scale(t);
         return sc > 0.0f && ui_native_desktop_on(sc) ? sc : 0.0f;
     }
-    // a phone: always on (its one-step upscale to the screen depends on it), at the screen's width once (clamped to [render scale, 1]
-    // of the targets)
+    // a phone: always on (its one-step upscale to the screen depends on it), at the screen's size; measured again when the swapchain
+    // changes size (a foldable opened or closed during play)
     if (t.b.width <= 0 || (!t.is_display && !g_ui_depth.count(t.id))) return 0.0f;
     static float sc = 0.0f;
-    if (sc == 0.0f) {
-        gfx::Renderer* r = renderer();
-        const VkExtent2D e = r ? r->extent() : VkExtent2D{};
-        if (e.width == 0) return 0.0f;
+    static VkExtent2D measured{};
+    gfx::Renderer* r = renderer();
+    const VkExtent2D e = r ? r->extent() : VkExtent2D{};
+    if (e.width == 0 || e.height == 0) return sc;
+    if (e.width != measured.width || e.height != measured.height) {
         // Upright (the app's Portrait screen): a wider than tall swapchain is the activity still turning at start (the first one is
         // often made before the turn). Fixing the scale from it left the 2D at the render scale for the whole run (blurry HUD); until
         // the upright swapchain comes the textures take the render scale, then the next pass remakes them at this scale.
-        if (nxrt::platform::portrait() && e.width > e.height) return 0.0f;
+        if (nxrt::platform::portrait() && e.width > e.height) return sc;
+        measured = e;
         const float rs = render_scale_now();
         // A phone: the swapchain's size exactly, above the game's size too (wider than the 1920-wide targets on a foldable's near-square inner screen): the
         // scene upscaler then enlarges the 3D picture in one step to the screen, the 2D is drawn at the screen's resolution and the present
@@ -907,6 +929,8 @@ void tex_mark_gpu_written(Texture* t, int level) {
         texture_use_end(*g);
     }
     g->gpu_written = true;
+    g->streamed = false;                         // no longer a picture the CPU rewrites: its next use must not copy the old bytes over this
+    g->cpu_streak = 0;
     t->cpu_dirty.store(false);                   // the GPU data is the newer one until the CPU writes again
 }
 

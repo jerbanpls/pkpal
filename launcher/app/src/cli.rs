@@ -89,6 +89,7 @@ fn options<'a>(mut args: impl Iterator<Item = &'a str>, allowed: &[&str], lenien
 
 /// Every mode but the window, to its end; returns the exit code. `trouble`: the settings file did not read.
 pub fn run(mode: std::result::Result<Mode, String>, cfg: Config, trouble: Option<Error>) -> i32 {
+    crate::care::update::finish_interrupted();
     let needs_settings = matches!(mode, Ok(Mode::Play(_) | Mode::SetUp(_)));
     if let Some(e) = trouble.filter(|_| needs_settings) {
         return failed(&e); // the defaults would name another game folder

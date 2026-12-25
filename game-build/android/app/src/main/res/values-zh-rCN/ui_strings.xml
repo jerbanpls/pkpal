@@ -207,6 +207,8 @@
     <string name="ui_notify_copy_dump">正在复制游戏文件</string>
     <string name="ui_notify_done">PKPal：已完成</string>
     <string name="ui_notify_failed">PKPal：已停止</string>
+    <string name="ui_notify_game">游戏正在运行</string>
+    <string name="ui_notify_game_back">点按即可返回游戏。</string>
     <string name="ui_status_ready">可以开始游戏</string>
     <string name="ui_status_needs_build">游戏尚未构建</string>
     <string name="ui_status_dump_changed">需要针对这些游戏文件重新设置</string>
@@ -501,6 +503,8 @@
     <string name="ui_upd_err_not_newer">已下载的应用（%1$s）并不比此应用新。</string>
     <string name="ui_upd_err_aborted">安装已取消。按“重试”即可安装：下载内容会保留。</string>
     <string name="ui_upd_err_game">请先关闭游戏，以免丢失游玩进度。然后按“重试”。</string>
+    <string name="ui_upd_err_job">PKPal 仍在处理你的游戏。请等待完成，然后按“重试”。</string>
+    <string name="ui_saves_busy">PKPal 正在处理你的存档，请稍候。</string>
     <string name="ui_upd_err_conflict">Android 拒绝了此更新，因为它与已安装的应用冲突，通常是因为两者签名密钥不同（%1$s）。</string>
     <string name="ui_upd_err_storage">可用存储空间不足，无法安装更新。请释放一些空间后重试。</string>
     <string name="ui_upd_err_install">Android 无法安装更新（%1$s）。</string>

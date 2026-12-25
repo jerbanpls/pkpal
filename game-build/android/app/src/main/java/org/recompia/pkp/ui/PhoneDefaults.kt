@@ -68,6 +68,9 @@ object PhoneDefaults {
         return Math.round(pct).toInt().coerceIn(15, 100).toString()
     }
 
+    /** The keys [apply] sets in pkp.ini that belong to a player: each new player starts with the phone's value (Profiles.seedNewPlayer). */
+    val PLAYER_KEYS = listOf("pkp" to "menu_in_game")
+
     /** The overlay prefs' touch camera values (OverlayPrefs), seeded into pkp.ini once. */
     data class TouchCamera(val speed: Int = 200, val invertX: Boolean = false, val invertY: Boolean = false)
 

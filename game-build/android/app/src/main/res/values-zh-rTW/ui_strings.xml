@@ -207,6 +207,8 @@
     <string name="ui_notify_copy_dump">正在複製遊戲檔案</string>
     <string name="ui_notify_done">PKPal：已完成</string>
     <string name="ui_notify_failed">PKPal：已停止</string>
+    <string name="ui_notify_game">遊戲正在執行</string>
+    <string name="ui_notify_game_back">輕觸即可返回遊戲。</string>
     <string name="ui_status_ready">可以開始遊戲</string>
     <string name="ui_status_needs_build">遊戲尚未建置</string>
     <string name="ui_status_dump_changed">需要為這些遊戲檔案重新設定</string>
@@ -500,6 +502,8 @@
     <string name="ui_upd_err_not_newer">下載的 App（%1$s）並不比目前的版本新。</string>
     <string name="ui_upd_err_aborted">安裝已取消。按「重試」即可安裝：下載的檔案已保留。</string>
     <string name="ui_upd_err_game">請先關閉遊戲，以免遺失遊玩進度。然後按「重試」。</string>
+    <string name="ui_upd_err_job">PKPal 仍在處理你的遊戲。請等待完成，然後按「重試」。</string>
+    <string name="ui_saves_busy">PKPal 正在處理你的存檔，請稍候。</string>
     <string name="ui_upd_err_conflict">Android 拒絕了此更新，因為它與已安裝的 App 衝突，通常是因為兩者以不同的金鑰簽署（%1$s）。</string>
     <string name="ui_upd_err_storage">可用儲存空間不足，無法安裝更新。請釋放一些空間後重試。</string>
     <string name="ui_upd_err_install">Android 無法安裝更新（%1$s）。</string>

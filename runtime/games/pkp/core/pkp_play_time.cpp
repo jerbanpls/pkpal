@@ -9,8 +9,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <thread>
 
@@ -53,9 +51,8 @@ double read_play_time() {
 void write_line(const std::string& path, const std::string& key, int64_t seconds) {
     static std::atomic<bool> warned{false};
     std::string text;
-    if (std::ifstream in{save_files::from_u8(path), std::ios::binary}) text.assign(std::istreambuf_iterator<char>(in), {});
     std::string err;
-    if (!write_file_atomic(path, ini_set_value(text, kSection, key, std::to_string(seconds)), &err) && !warned.exchange(true))
+    if (!(read_file_for_edit(path, &text, &err) && write_file_atomic(path, ini_set_value(text, kSection, key, std::to_string(seconds)), &err)) && !warned.exchange(true))
         NXLOG_W(kTag, "play time: not written: %s", err.c_str());
 }
 

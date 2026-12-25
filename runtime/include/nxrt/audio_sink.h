@@ -72,8 +72,8 @@ public:
 };
 
 void set_sink(std::shared_ptr<AudioSink> s);          // replaces the active sink (closing the old one)
-// Never null. [audio] sink: auto (default: XAudio2 when it can open the default output device, else the null sink), xaudio2 (the same,
-// but a failure is a warning), paced (a simulated device), null (discard). With [audio] wav_dump set, the chosen sink is wrapped in
+// Never null. [audio] sink: auto (default: the platform's own, silent until a device opens: make_waiting_sink), the platform sink's name
+// (the same), paced (a simulated device), null (discard). With [audio] wav_dump set, the chosen sink is wrapped in
 // a WAV tee (make_wav_tee).
 std::shared_ptr<AudioSink> sink();
 std::shared_ptr<AudioSink> make_xaudio2_sink();       // src/services/audio_xaudio2.cpp; nullptr when XAudio2 is unavailable
@@ -87,6 +87,10 @@ std::shared_ptr<AudioSink> make_sdl3_sink();
 // ran dry and the lowest and highest queue level. No output. [audio] sink = paced ([audio] paced_ppm sets the skew); what the tests and
 // the underrun checks run on when no audio device is present. src/services/audio_paced.cpp.
 std::shared_ptr<AudioSink> make_paced_sink(double skew_ppm = 0.0);
+
+// `inner`, which may have no device to open yet: its frames are taken in silence and the open is tried again every few seconds until it
+// works. src/services/audio_wait.cpp.
+std::shared_ptr<AudioSink> make_waiting_sink(std::shared_ptr<AudioSink> inner);
 
 // A sink that forwards everything to `inner` and also writes every frame passed to write() into a 16-bit PCM WAV file at `path`.
 // The file is opened at the rate and channel count of each open(); a later open() with different parameters starts a new file

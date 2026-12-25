@@ -21,6 +21,7 @@ use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
 pub const VULKAN_LOADER: &str = "vulkan-1.dll";
+pub const DRAWS_WITH_VULKAN: bool = true;
 
 pub fn adapters() -> Vec<Adapter> {
     let networks = networks().unwrap_or_default();

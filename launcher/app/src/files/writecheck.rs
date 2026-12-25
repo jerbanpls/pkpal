@@ -26,7 +26,7 @@ fn try_in(folder: &Path) -> Result<()> {
     written.and(removed).map_err(|e| why(folder, e))
 }
 
-fn why(folder: &Path, error: std::io::Error) -> Error {
+pub(super) fn why(folder: &Path, error: std::io::Error) -> Error {
     let key = match error.kind() {
         ErrorKind::PermissionDenied => "files.no_permission",
         ErrorKind::ReadOnlyFilesystem => "files.write_protected",

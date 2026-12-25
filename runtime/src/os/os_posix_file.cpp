@@ -203,7 +203,7 @@ BOOL FlushFileBuffers(HANDLE h) {
         SetLastError(ERROR_INVALID_HANDLE);
         return FALSE;
     }
-    // fsync works on a directory fd on Darwin too, which is how a rename is made durable (fs_volume.cpp:697).
+    // fsync works on a directory fd on Darwin too.
     if (::fsync(f->fd) != 0) {
         nxos_set_error_from_errno(errno);
         return FALSE;
@@ -325,7 +325,18 @@ BOOL nxos_move_file(const char* from, const char* to, DWORD flags) {
             return FALSE;
         }
     }
-    if (::rename(a.c_str(), b.c_str()) == 0) return TRUE;
+    if (::rename(a.c_str(), b.c_str()) == 0) {
+        if (flags & MOVEFILE_WRITE_THROUGH) {   // the new name is on the disk too: a save's commit is decided by it (fs_volume.cpp)
+            std::string dir, leaf;
+            split_pattern(b, &dir, &leaf);
+            const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            if (fd >= 0) {
+                ::fsync(fd);   // a folder that cannot be flushed (some network drives) is no failed move: the file has its new name
+                ::close(fd);
+            }
+        }
+        return TRUE;
+    }
     const int err = errno;
     if (flags & MOVEFILE_COPY_ALLOWED) {
         if (nxos_copy_file(from, to, FALSE)) {

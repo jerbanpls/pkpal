@@ -352,6 +352,7 @@ int dynres_pct(int cap, bool on) {
             d.told_none = true;
             NXLOG_W(kTag, "dynamic resolution: no GPU timestamps on this device: the resolution follows only the thermal cap (%d %%)", d.pct);
         }
+        if (d.told_none && thermal && d.pct < d.lim) change(d, d.lim, "the thermal cap is higher again", 0.9 * budget_ms());
         return d.pct;
     }
     d.seen = n;

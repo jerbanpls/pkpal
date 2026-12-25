@@ -207,6 +207,8 @@
     <string name="ui_notify_copy_dump">Spieldateien werden kopiert</string>
     <string name="ui_notify_done">PKPal: fertig</string>
     <string name="ui_notify_failed">PKPal: angehalten</string>
+    <string name="ui_notify_game">Das Spiel läuft</string>
+    <string name="ui_notify_game_back">Tippe, um zurückzukehren.</string>
     <string name="ui_status_ready">Bereit zum Spielen</string>
     <string name="ui_status_needs_build">Spiel noch nicht gebaut</string>
     <string name="ui_status_dump_changed">Muss für diese Spieldateien erneut eingerichtet werden</string>
@@ -500,6 +502,8 @@
     <string name="ui_upd_err_not_newer">Die heruntergeladene App (%1$s) ist nicht neuer als diese.</string>
     <string name="ui_upd_err_aborted">Die Installation wurde abgebrochen. Drück auf Erneut versuchen, um sie zu installieren: Der Download bleibt erhalten.</string>
     <string name="ui_upd_err_game">Schließe zuerst das Spiel, damit nichts verloren geht. Drück dann auf Erneut versuchen.</string>
+    <string name="ui_upd_err_job">PKPal ist noch mit deinem Spiel beschäftigt. Warte, bis das fertig ist, und drück dann auf Erneut versuchen.</string>
+    <string name="ui_saves_busy">PKPal arbeitet an deinen Spielständen. Bitte warte kurz.</string>
     <string name="ui_upd_err_conflict">Android hat das Update abgelehnt, weil es mit der installierten App in Konflikt steht, meist weil die beiden mit verschiedenen Schlüsseln signiert sind (%1$s).</string>
     <string name="ui_upd_err_storage">Nicht genug freier Speicher, um das Update zu installieren. Gib etwas Speicher frei und versuche es erneut.</string>
     <string name="ui_upd_err_install">Android konnte das Update nicht installieren (%1$s).</string>

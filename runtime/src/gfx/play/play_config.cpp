@@ -118,19 +118,21 @@ bool parse_onto(const std::string& text, Settings* s, std::string* err, std::vec
             continue;
         }
 
+        // A binding this version does not know (a typo, a newer version's action) costs that line, not the file, as with the keys below.
+        static const std::string kDropped = " (this binding is left out)";
         if (sec == Sec::Bindings) {
             InputId id;
             if (!parse_input(key, &id)) {
-                bail(i, "unknown input '" + key + "'");
-                return false;
+                warn(i, "unknown input '" + key + "'" + kDropped);
+                continue;
             }
             // value: action [trigger [ms]]
             std::vector<std::string> tok;
             std::istringstream words(val);
             for (std::string w; words >> w;) tok.push_back(w);
             if (tok.empty() || tok.size() > 3) {
-                bail(i, "expected '<action> [trigger [ms]]', got '" + val + "'");
-                return false;
+                warn(i, "expected '<action> [trigger [ms]]', got '" + val + "'" + kDropped);
+                continue;
             }
             Binding b;
             b.in = id;
@@ -138,18 +140,18 @@ bool parse_onto(const std::string& text, Settings* s, std::string* err, std::vec
             if (const char* now = replaced_act(tok[0])) tok[0] = now;   // confirm / back of an older file: the button they pressed
             if (retired_act(tok[0])) continue;   // an action that no longer exists and pressed nothing: the binding is dropped
             if (!parse_act(tok[0], &b.act)) {
-                bail(i, "unknown action '" + tok[0] + "'");
-                return false;
+                warn(i, "unknown action '" + tok[0] + "'" + kDropped);
+                continue;
             }
             if (tok.size() >= 2 && !parse_trig(tok[1], &b.trig)) {
-                bail(i, "unknown trigger '" + tok[1] + "'");
-                return false;
+                warn(i, "unknown trigger '" + tok[1] + "'" + kDropped);
+                continue;
             }
             if (tok.size() == 3) {
                 long long ms = 0;
                 if (!to_int(tok[2], &ms) || ms < 1 || ms > 5000) {
-                    bail(i, "ms must be 1..5000, got '" + tok[2] + "'");
-                    return false;
+                    warn(i, "ms must be 1..5000, got '" + tok[2] + "'" + kDropped);
+                    continue;
                 }
                 b.ms = static_cast<int>(ms);
             }

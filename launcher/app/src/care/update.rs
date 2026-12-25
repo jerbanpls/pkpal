@@ -73,6 +73,16 @@ pub fn install(job: &Job, release: &Release) -> Result<()> {
     done
 }
 
+/// At the launcher's start, before anything else uses its files. What fails is only logged: the launcher is what repairs the rest.
+pub fn finish_interrupted() {
+    let program = paths::program();
+    if let Some(name) = program.file_name().filter(|_| !paths::managed() && platform::CAN_REPLACE_ITSELF) {
+        if let Err(e) = update_apply::recover(&paths::program_dir(), name) {
+            crate::log::line("update", &e.log_line());
+        }
+    }
+}
+
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(20))

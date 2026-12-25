@@ -3,6 +3,8 @@
 #include "play_state.h"
 
 #include <cmath>
+#include <utility>
+#include <SDL3/SDL_gamepad.h>
 #include "../../os/os_android_vibrator.h"
 #include "nxrt/perf_report.h"
 
@@ -62,6 +64,14 @@ void note_finger_dropped(const input::Event& e, const char* why) {
     if (e.type != input::EventType::FingerDown || !st.fingers_wanted || st.fingers_dropped) return;
     st.fingers_dropped = true;
     NXLOG_W(kTag, "fingers dropped: %s (logged once until a finger gets through)", why);
+}
+
+void release_held(uint64_t now) {
+    G& st = g();
+    st.engine->release_all(now);
+    st.mouse1 = false;
+    st.jc2_buttons = 0;
+    mm::pointer().on_focus_lost();
 }
 
 void handle_event(const input::Event& e, uint64_t now) {
@@ -225,10 +235,7 @@ void handle_event(const input::Event& e, uint64_t now) {
             for (G::FingerRaw& f : st.fingers)
                 if (f.down) f.down = false, f.canceled = true;
             apply_window_mute();
-            st.engine->release_all(now);
-            st.mouse1 = false;
-            st.jc2_buttons = 0;
-            mm::pointer().on_focus_lost();
+            release_held(now);
             perf::note_focus(false);
             break;
         case EventType::WindowFocusGained:
@@ -253,8 +260,19 @@ void handle_event(const input::Event& e, uint64_t now) {
             // a pad that replaces the one in use: the prompts follow its kind at once (without it they change at the first press)
             if (st.last_dev == LastDevice::Pad) st.last_pad_kind = static_cast<int>(input::gamepad_kind_of(e.u.gamepad.id));
             break;
+        case EventType::GamepadButtonDown:
+            if (e.u.gpbutton.button < 32) st.pad_presses[e.u.gpbutton.id].buttons |= uint32_t{1} << e.u.gpbutton.button;
+            break;
+        case EventType::GamepadAxis:
+            if (const int t = e.u.gpaxis.axis - SDL_GAMEPAD_AXIS_LEFT_TRIGGER; t == 0 || t == 1) {
+                G::PadPresses& p = st.pad_presses[e.u.gpaxis.id];
+                if (e.u.gpaxis.value > p.trigger[t]) p.pulled[t] = std::max(p.pulled[t], e.u.gpaxis.value);
+                p.trigger[t] = e.u.gpaxis.value;
+            }
+            break;
         case EventType::GamepadRemoved:
             st.device_epoch++;
+            st.pad_presses.erase(e.u.gamepad.id);
             NXLOG_I(kTag, "controller %u disconnected", static_cast<unsigned>(e.u.gamepad.id));
             break;
         default: break;
@@ -339,6 +357,15 @@ void poll_pads(uint64_t now) {
         if (!split_active() && st.settings.pad.controller > 0 && infos[i].player + 1 != st.settings.pad.controller) continue;
         platform::GamepadRaw raw;
         if (!platform::gamepad_poll(infos[i].id, &raw)) continue;
+        // a press that began and ended since the last poll still counts for this one (PlaySource then keeps it until the game has read it)
+        if (const auto it = st.pad_presses.find(infos[i].id); it != st.pad_presses.end()) {
+            G::PadPresses& p = it->second;
+            raw.buttons |= std::exchange(p.buttons, 0);
+            for (int t = 0; t < 2; ++t) {
+                int16_t& axis = raw.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER + t];
+                axis = std::max(axis, std::exchange(p.pulled[t], int16_t{0}));
+            }
+        }
         // the quit combination: every button of it held on this one pad (physical buttons, before [padmap])
         if (quit_combo && (pad_src_held(raw, st.settings.pad) & quit_combo) == quit_combo) quit_held = true;
         if (overlay_combo && (pad_src_held(raw, st.settings.pad) & overlay_combo) == overlay_combo) overlay_held = true;

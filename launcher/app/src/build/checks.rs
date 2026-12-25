@@ -7,7 +7,7 @@ use super::{archive, guard, shaders, tools};
 use crate::config::Config;
 use crate::files::writecheck;
 use crate::platform::this_pc;
-use crate::{i18n, paths, Result};
+use crate::{fsutil, i18n, paths, Result};
 use std::path::Path;
 
 const GB: u64 = 1 << 30;
@@ -57,10 +57,26 @@ impl Report {
     }
 }
 
+/// What an unfinished Set up has put on the drive already.
+#[derive(Default)]
+struct Held {
+    corpus: u64,
+    shaders: u64,
+}
+
+impl Held {
+    fn of(game_dir: &Path) -> Held {
+        let loose: u64 = archive::loose_files(game_dir).iter().map(|(_, size)| size).sum();
+        Held { corpus: fsutil::folder_size(&game_dir.join(shaders::CORPUS)), shaders: fsutil::folder_size(&archive::archive_dir(game_dir)) + loose }
+    }
+}
+
 /// What Set up still needs: the build is over before the shaders start, so the larger of the two counts.
-fn needed(built: bool, shaders_done: bool, loose: bool) -> u64 {
+fn needed(built: bool, shaders_done: bool, loose: bool, held: &Held) -> u64 {
     let build = if built { 0 } else { BUILD_BYTES };
-    let shaders = if shaders_done { 0 } else { CORPUS_BYTES + if loose { LOOSE_BYTES } else { PACKED_BYTES } };
+    let packed = if loose { LOOSE_BYTES } else { PACKED_BYTES };
+    // a little stays asked for: the sizes are round numbers, and the last blocks need room to work in
+    let shaders = if shaders_done { 0 } else { CORPUS_BYTES.saturating_sub(held.corpus) + packed.saturating_sub(held.shaders).max(GB) };
     build.max(shaders)
 }
 
@@ -91,7 +107,7 @@ pub fn run(game_dir: &Path, cfg: &Config) -> Result<Report> {
     let mut report = Report::default();
     let built = paths::game_exe(game_dir).is_file() && game_dir.join("build").join("done.json").is_file();
     let loose = !archive::exists(game_dir) && !archive::loose_files(game_dir).is_empty();
-    report.needed_bytes = needed(built, shaders::complete(game_dir), loose);
+    report.needed_bytes = needed(built, shaders::complete(game_dir), loose, &Held::of(game_dir));
     let gigabytes = |bytes: u64| bytes.div_ceil(GB);
 
     match this_pc::free_space(game_dir) {
@@ -114,18 +130,20 @@ pub fn run(game_dir: &Path, cfg: &Config) -> Result<Report> {
         true => report.add(Level::Fine, "build.check_tools", String::new()),
         false => report.add(Level::Blocked, "build.check_tools", i18n::tf("build.tools_missing", &[("what", &missing.join(", "))])),
     }
-    let (level, advice) = match vulkan::probe() {
-        Vulkan::Gpus(gpus) if gpus.iter().any(|g| !g.software && g.api >= (1, 3)) => (Level::Fine, ""),
-        Vulkan::Gpus(gpus) => {
-            crate::log::line("checks", &gpus.iter().map(|g| format!("{} {:?}", g.name, g.api)).collect::<Vec<_>>().join(", "));
-            (Level::Warning, "build.vulkan_old")
-        }
-        Vulkan::NoLoader(why) | Vulkan::Failed(why) => {
-            crate::log::line("checks", &why);
-            (Level::Warning, "build.vulkan_none")
-        }
-    };
-    report.add(level, "build.check_vulkan", if advice.is_empty() { String::new() } else { i18n::t(advice).into() });
+    if this_pc::DRAWS_WITH_VULKAN {
+        let (level, advice) = match vulkan::probe() {
+            Vulkan::Gpus(gpus) if gpus.iter().any(|g| !g.software && g.api >= (1, 3)) => (Level::Fine, ""),
+            Vulkan::Gpus(gpus) => {
+                crate::log::line("checks", &gpus.iter().map(|g| format!("{} {:?}", g.name, g.api)).collect::<Vec<_>>().join(", "));
+                (Level::Warning, "build.vulkan_old")
+            }
+            Vulkan::NoLoader(why) | Vulkan::Failed(why) => {
+                crate::log::line("checks", &why);
+                (Level::Warning, "build.vulkan_none")
+            }
+        };
+        report.add(level, "build.check_vulkan", if advice.is_empty() { String::new() } else { i18n::t(advice).into() });
+    }
 
     let memory = this_pc::memory().map(|m| m.total);
     match memory.filter(|&m| m < MEMORY_WANTED) {
@@ -152,9 +170,12 @@ mod tests {
 
     #[test]
     fn disk_and_jobs() {
-        assert_eq!(needed(false, false, false), 14 * GB);
-        assert_eq!(needed(false, true, false), 6 * GB);
-        assert_eq!(needed(true, true, false), 0);
+        assert_eq!(needed(false, false, false, &Held::default()), 14 * GB);
+        assert_eq!(needed(false, true, false, &Held::default()), 6 * GB);
+        assert_eq!(needed(true, true, false, &Held::default()), 0);
+        // a paused Set up does not ask again for what it has written
+        assert_eq!(needed(true, false, false, &Held { corpus: 5 * GB, shaders: 7 * GB }), 2 * GB);
+        assert_eq!(needed(true, false, false, &Held { corpus: 6 * GB, shaders: 12 * GB }), GB);
         assert_eq!([1, 2, 3, 4, 5, 8, 16].map(|cpus| jobs_for(cpus, None, false).0), [1, 1, 1, 2, 3, 6, 14]);
         assert!((1..64).all(|cpus| jobs_for(cpus, None, true) <= jobs_for(cpus, None, false)));
         assert_eq!(jobs_for(8, Some(9 * GB), true), (4, 4));

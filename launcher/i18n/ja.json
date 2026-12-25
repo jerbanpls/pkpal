@@ -306,6 +306,7 @@
   "players.no_controls": "操作設定ファイルが作られるように、先に一度ゲームを起動してください。",
   "players.no_save": "セーブデータはまだありません。",
   "players.backup_busy": "ゲームがセーブ中でした。少し待ってからもう一度試してください。",
+  "players.save_unfinished": "前回のセーブが途中で止まりました。ゲームを一度起動してセーブを完了させてから、もう一度試してください。",
   "players.backup_failed": "セーブデータをコピーできませんでした。何も変更していません。",
   "players.backup_gone": "そのコピーはもうありません。",
   "players.backup_incomplete": "そのコピーは不完全か壊れています。セーブデータは変更していません。",

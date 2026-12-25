@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -101,6 +102,10 @@ struct G {
     bool capture_mouse = true, quit_on_close = true, log_status = false;
     bool pointer_draw = false;         // [play] pointer_draw: the menu pointer is also drawn into the frame (screenshots show it); a test aid
     bool late_sample = true;           // pump the window's events again right before the mouse counts are taken (S11: the counts are as new as ProcessInput)
+    // What went down on each pad since the last poll_pads, lifted again or not (id -> buttons as GamepadRaw's, how far each trigger was
+    // pulled, and where it is: a trigger on its way back is no press)
+    struct PadPresses { uint32_t buttons = 0; int16_t pulled[2] = {}, trigger[2] = {}; };
+    std::map<uint32_t, PadPresses> pad_presses;
     bool overlay_combo_held = false;   // poll_pads: the [overlay] pad combination was held at the last poll (the menu toggles on the rising edge)
     bool quit_combo_held = false;      // poll_pads: the [quit] pad combination was held on a pad at the last poll (the prompt opens on the rising edge)
 
@@ -109,6 +114,7 @@ struct G {
     std::atomic<uint64_t> last_pi_ns{0};
     std::atomic<uint64_t> last_pi_frame{0};       // value of `frames` at the last ProcessInput (the game is playing while it keeps being called)
     bool overlay_was_visible = false;
+    std::string last_full_screen = "borderless";   // what Alt+Enter goes back to
     float mouse_x = 0, mouse_y = 0;
     // window pixels (x0, y0: where it landed); up_ns 0 until it lifts
     struct FingerRaw { uint64_t id; float x, y, x0, y0; uint64_t down_ns, up_ns; bool down; bool canceled = false; };
@@ -194,6 +200,7 @@ void split_keep(uint64_t now);   // the frame boundary: puts the window back whe
 // play_events.cpp
 void vib_sink(uint32_t slot, int hand, const hid::VibrationValue& v, void*);
 void handle_event(const input::Event& e, uint64_t now);
+void release_held(uint64_t now);   // whatever is pressed is let go: the focus went, or the overlay takes the input from here on
 bool jc2_owns_clicks();    // the Joy-Con 2 mouse is in use in play: the left and right buttons are its own, not the bindings'
 void poll_pads(uint64_t now);
 

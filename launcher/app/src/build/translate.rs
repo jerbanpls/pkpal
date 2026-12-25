@@ -76,7 +76,7 @@ pub(super) fn cache(job: &Job, game_dir: &Path, source: &Source, jobs: usize, pr
         return Ok(());
     }
     let cache = game_dir.join("shader_cache");
-    let (corpus, spirv) = (cache.join("corpus"), game_dir.join(SPIRV));
+    let (corpus, spirv) = (game_dir.join(shaders::CORPUS), game_dir.join(SPIRV));
     std::fs::create_dir_all(&spirv).map_err(failed)?;
     archive::clean(game_dir);
     let _ = std::fs::remove_dir_all(cache.join("stage")); // of a Set up that was killed

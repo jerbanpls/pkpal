@@ -829,7 +829,8 @@ bool tsr_other_wanted(int stage, int slot, uint64_t addr, uint64_t size);
 void tsr_other_patch(uint8_t* words, size_t bytes);
 void support_for_draw(const ProgLayout& pl, bool compute);
 // uniforms_only: the sets without uniform buffers are still bound and stay. False when a set could not be made.
-bool bind_sets(const ProgLayout& pl, VkPipelineBindPoint bp, bool uniforms_only = false);
+bool bind_sets(const ProgLayout& pl, VkPipelineBindPoint bp, bool uniforms_only = false);   // false: a set could not be made, do not draw
+void note_no_sets(const char* what);   // counts and logs a draw or dispatch left out for that
 void temporal_gbuffer_note();
 void tonemap_for_draw(const ProgLayout& pl);
 void scene_stretch_for_draw(const ProgLayout& pl);

@@ -306,6 +306,7 @@
   "players.no_controls": "Inicia antes el juego una vez para que cree su archivo de controles.",
   "players.no_save": "Todavía no hay ninguna partida.",
   "players.backup_busy": "El juego estaba guardando. Inténtalo de nuevo en un momento.",
+  "players.save_unfinished": "El último guardado se interrumpió. Inicia el juego una vez para que lo termine y vuelve a intentarlo.",
   "players.backup_failed": "No se pudo copiar la partida. No se cambió nada.",
   "players.backup_gone": "Esa copia ya no existe.",
   "players.backup_incomplete": "Esa copia está incompleta o dañada. Tu partida no se ha cambiado.",

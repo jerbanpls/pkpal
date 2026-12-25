@@ -102,6 +102,11 @@ pub fn run(job: &Job, request: &Request) -> Result<String> {
     }
     let base = (!chosen.romfs_base.is_empty()).then(|| PathBuf::from(&chosen.romfs_base));
     write_paths(game_dir, request.source.is_some(), &exefs, &romfs, base.as_deref(), &scanned.aoc_dir)?;
+    // Play asks the same: a build it would refuse is Set up's failure, not a finished Set up that comes back
+    let built = game::state(game_dir)?;
+    if built != Built::Current {
+        return Err(Error::new("build.game_failed").detail(format!("built, but {built:?} for Play")));
+    }
     let main = exefs.join("main");
     let source = translate::Source {
         romfs: &romfs,
@@ -129,9 +134,12 @@ fn portable(game_dir: &Path, path: &Path) -> String {
 }
 
 /// Points pkp.ini at the game files and the shader cache. `new_files`: the player just chose them; else a value that names something
-/// that is there stays.
+/// that is there stays, as long as it is the game version that was built: a folder that got a newer update has both.
 fn write_paths(game_dir: &Path, new_files: bool, exefs: &Path, romfs: &Path, base: Option<&Path>, aoc: &str) -> Result<()> {
     let key = |section, name| Key(File::Game, section, name);
+    let version = |exefs: &Path| dump::main_build_id(&exefs.join("main"));
+    let played = settings::get(game_dir, key("fs", "exefs"))?.filter(|v| !v.trim().is_empty());
+    let new_files = new_files || played.is_some_and(|v| version(&game_dir.join(v.trim())) != version(exefs));
     let mut values: Vec<(Key, Option<String>)> = Vec::new();
     for (name, path) in [("exefs", exefs), ("romfs", romfs)] {
         let kept = settings::get(game_dir, key("fs", name))?.filter(|v| !v.trim().is_empty() && game_dir.join(v.trim()).exists());
@@ -164,5 +172,28 @@ mod tests {
         assert_eq!(stage_of(Built::Never, true, false), Stage::Unfinished);
         assert_eq!(stage_of(Built::Never, false, false), Stage::Fresh);
         assert_eq!(stage_of(Built::Relink, true, true), Stage::Update { long: false });
+    }
+
+    #[test]
+    fn the_game_is_played_from_the_version_that_was_built() {
+        let dir = crate::fsutil::TestDir::new("setup-paths");
+        let files = |name: &str, version: u8| {
+            let (exefs, romfs) = (dir.join(name).join("exefs"), dir.join(name).join("romfs"));
+            std::fs::create_dir_all(&romfs).unwrap();
+            let mut main = vec![version; 0x60];
+            main[..4].copy_from_slice(b"NSO0");
+            crate::fsutil::write_atomic(&exefs.join("main"), &main).unwrap();
+            (exefs, romfs)
+        };
+        let set = |(exefs, romfs): &(PathBuf, PathBuf)| write_paths(&dir, false, exefs, romfs, None, "").unwrap();
+        let played = || settings::get(&dir, Key(File::Game, "fs", "exefs")).unwrap().unwrap();
+        let (old, new, copy) = (files("old", 1), files("new", 2), files("copy", 2));
+        set(&old);
+        assert_eq!(played(), "old/exefs");
+        set(&new);
+        assert_eq!(played(), "new/exefs");
+        set(&copy); // the same version: the player's own path stays
+        assert_eq!(played(), "new/exefs");
+        assert_eq!(settings::get(&dir, Key(File::Game, "fs", "romfs")).unwrap().unwrap(), "new/romfs");
     }
 }

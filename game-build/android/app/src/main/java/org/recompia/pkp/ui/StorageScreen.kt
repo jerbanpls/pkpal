@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +83,8 @@ fun StorageScreen(vm: AppViewModel, onBack: () -> Unit) {
     val s = ui.sizes
     var ask by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val running = rememberGameRunning()
-    val locked = running || job.active   // the open game or a job reads and writes these
+    val saves by SaveJob.state.collectAsStateWithLifecycle()
+    val locked = running || job.active || saves.busy   // the open game or a job reads and writes these
     LaunchedEffect(Unit) { vm.refreshSizes() }
     Page(stringResource(R.string.ui_storage), onBack, side = {
         if (running) GameRunningNote()
@@ -146,47 +148,40 @@ fun StorageScreen(vm: AppViewModel, onBack: () -> Unit) {
 
 @Composable
 fun SavesScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val ctx = LocalContext.current
+    val app = LocalContext.current.applicationContext   // the work outlives the page
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val saves by SaveJob.state.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) { onDispose { SaveJob.forget() } }   // a result was seen; one still to come waits for the next visit
     var pendingImport by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }   // the picked zip or folder (true)
     val stamp = remember { SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date()) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            result = withContext(Dispatchers.IO) {
-                runCatching { exportSaves(ctx, uri) }.fold({ true to ctx.getString(R.string.ui_saves_exported, it) }, { false to (it.message ?: "") })
-            }
-        }
+        SaveJob.start(vm::refreshSizes) { app.getString(R.string.ui_saves_exported, exportSaves(app, uri)) }
     }
     val import = rememberLauncherForActivityResult(OpenDocumentInData()) { pendingImport = it?.let { u -> u to false } }
     val importFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { pendingImport = it?.let { u -> u to true } }
     val running = rememberGameRunning()
+    val locked = running || saves.busy
     LaunchedEffect(Unit) { vm.refreshSizes() }
     Page(stringResource(R.string.ui_saves), onBack) {
         if (running) GameRunningNote()
         GlassCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.ui_saves_body), style = MaterialTheme.typography.bodyLarge, color = Rc.text2)
-            Mono(Paths.saveDir.path + "  " + ctx.size(ui.sizes.saves))
+            Mono(Paths.saveDir.path + "  " + app.size(ui.sizes.saves))
             RcButton(stringResource(R.string.ui_saves_export), { export.launch("pkpal-saves-$stamp.zip") }, Modifier.fillMaxWidth().initialFocus(),
-                icon = Icons.Rounded.Upload, kind = Kind.PRIMARY, big = true, enabled = !running && ui.sizes.saves > 0)
+                icon = Icons.Rounded.Upload, kind = Kind.PRIMARY, big = true, enabled = !locked && ui.sizes.saves > 0)
             RcButton(stringResource(R.string.ui_saves_import), { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-                Modifier.fillMaxWidth(), icon = Icons.Rounded.Download, big = true, enabled = !running)
+                Modifier.fillMaxWidth(), icon = Icons.Rounded.Download, big = true, enabled = !locked)
             RcButton(stringResource(R.string.ui_saves_import_folder), { importFolder.launch(DATA_ROOT_DOC) }, Modifier.fillMaxWidth(),
-                icon = Icons.Rounded.FolderOpen, big = true, enabled = !running)
+                icon = Icons.Rounded.FolderOpen, big = true, enabled = !locked)
             Text(stringResource(R.string.ui_saves_import_facts), style = MaterialTheme.typography.bodySmall, color = Rc.text3)
-            result?.let { (ok, msg) -> Banner(msg, if (ok) Rc.accent else Rc.danger, if (ok) Rc.tintAccent else Rc.tintDanger, if (ok) Icons.Rounded.Download else Icons.Rounded.Error) }
+            if (saves.busy) SavesBusyNote()
+            saves.result?.let { (ok, msg) -> Banner(msg, if (ok) Rc.accent else Rc.danger, if (ok) Rc.tintAccent else Rc.tintDanger, if (ok) Icons.Rounded.Download else Icons.Rounded.Error) }
         }
     }
-    pendingImport?.takeUnless { running }?.let { (uri, folder) ->
+    pendingImport?.takeUnless { locked }?.let { (uri, folder) ->
         Confirm(stringResource(R.string.ui_saves_import), stringResource(R.string.ui_saves_import_facts), stringResource(R.string.ui_saves_import_yes), {
-            scope.launch {
-                result = withContext(Dispatchers.IO) {
-                    runCatching { importSaves(ctx, uri, folder) }.fold({ true to ctx.getString(R.string.ui_saves_imported, it) }, { false to (it.message ?: "") })
-                }
-                vm.refreshSizes()
-            }
+            SaveJob.start(vm::refreshSizes) { app.getString(R.string.ui_saves_imported, importSaves(app, uri, folder)) }
         }, { pendingImport = null })
     }
 }
@@ -228,6 +223,7 @@ private fun importSaves(ctx: Context, uri: Uri, folder: Boolean): String {
                 else -> R.string.ui_saves_bad_zip
             }))
         }
+        if (GameSession.gameRunning(ctx)) error(ctx.getString(R.string.ui_storage_running))   // opened since the import began
         val backup = File(Paths.dataRoot, "save-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
         if (Paths.saveDir.exists() && !Paths.saveDir.renameTo(backup)) error("cannot move ${Paths.saveDir} to $backup")
         if (!content.renameTo(Paths.saveDir)) { backup.renameTo(Paths.saveDir); error("cannot move the imported save into place") }

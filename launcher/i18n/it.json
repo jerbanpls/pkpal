@@ -306,6 +306,7 @@
   "players.no_controls": "Prima avvia il gioco una volta, così crea il file dei comandi.",
   "players.no_save": "Non c'è ancora un salvataggio.",
   "players.backup_busy": "Il gioco stava salvando. Riprova tra un momento.",
+  "players.save_unfinished": "L'ultimo salvataggio è stato interrotto. Avvia il gioco una volta perché lo completi, poi riprova.",
   "players.backup_failed": "Impossibile copiare il salvataggio. Non è stato cambiato nulla.",
   "players.backup_gone": "Quella copia non esiste più.",
   "players.backup_incomplete": "Quella copia è incompleta o danneggiata. Il salvataggio non è stato cambiato.",

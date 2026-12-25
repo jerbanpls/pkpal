@@ -139,10 +139,7 @@ tcp::Handle tcp_accept(Handle listener, int timeout_ms, int send_timeout_ms, uin
         closesocket(s);
         return tcp::kBad;
     }
-    const BOOL one = TRUE;
-    ::setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof one);
-    const DWORD sto = static_cast<DWORD>(send_timeout_ms);
-    ::setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sto), sizeof sto);
+    vnet::tune_connection(s, send_timeout_ms);
     *peer_ip = ntohl(peer.sin_addr.s_addr);
     return static_cast<tcp::Handle>(s);
 }
