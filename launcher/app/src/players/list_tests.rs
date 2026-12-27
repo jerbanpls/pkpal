@@ -97,7 +97,7 @@ fn a_version_1_list_moves_over_and_a_damaged_one_is_copied_aside() {
     assert!(players.profiles.iter().all(|p| is_id(&p.id) && p.net_uid.len() == 32));
     assert_eq!(load(&d).unwrap(), players);
     put(&d, "profiles.json", "broken");
-    assert_eq!(load(&d).unwrap().profiles.len(), 1);
+    assert_eq!(load(&d).unwrap(), players, "the records are the truth");
     assert_eq!(fs::read_to_string(d.join("profiles.json")).unwrap(), "broken");
     add(&d, "Sam").unwrap();
     assert!(all(&d).iter().any(|(n, v)| n.starts_with("profiles.json.damaged-") && v == b"broken"));

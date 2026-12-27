@@ -2,6 +2,41 @@
 
 Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/recompia-changelog.md](https://github.com/jerbanpls/pkpal/blob/main/docs/recompia-changelog.md).
 
+## PKPal 1.0.0-pre6
+
+This update repairs three bugs of the game itself, makes Set up faster, and lets you play sooner.
+
+**You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
+
+**Update:** Press **Update** in PKPal, then **Finish update**. PKPal translates the game's code once more for the repairs, so this takes longer than after the last updates. Your saves, your settings and the finished shaders are kept. On Android, the game is built once more.
+
+### Bugs of the game itself
+These repairs are always on and write nothing to your save.
+- Fixed: You could not cook at the snowflake party cooking pot before the request for the ordinary party cooking pot was done.
+- Fixed: An accessory on Professor Tangrowth could stay on for good. You can now always take it off again.
+- Fixed: The English text of the 100,000-point photo challenge said 10,000.
+
+### All systems
+- Fixed: An object or effect that could not be loaded when memory ran short stayed missing until you started the game again.
+- Fixed: With **Storage box tabs**, items on a box's further pages were hidden after you picked the box up and placed it again. Place a box to see them again.
+
+### Windows, macOS and Linux
+- **Set up** is faster, most of all on small PCs. It also uses one more processor thread on PCs with four; **Gentle build** is as before.
+- You can play before all shaders are ready. PKPal prepares the rest while it is open and you are not playing.
+- Updates join the game's parts faster, and the last step of Set up shows how long it has been running.
+- Copies of a save that you make yourself are never removed to make room for automatic ones.
+- Fixed: If the list of players was damaged, PKPal showed only one player. It now finds the others again.
+- Fixed: PKPal could try to add the same few shaders again after every game.
+- Fixed: The bar stood still for minutes while an update was being installed.
+- Fixed: On Windows, the game stuttered from its start until the world was loaded.
+- Fixed: On Windows, the time in the game could be an hour off in some countries.
+- Fixed: The window could stay black, with sound, after the graphics driver dropped it.
+- Fixed: On Linux and Mac, the game closed without a message when the graphics card stopped answering.
+
+### Android
+- Fixed: Import, export and delete of saves used the wrong folder if you had chosen a save folder of your own.
+- Fixed: The game could crash, very rarely, while it moved its memory.
+
 ## PKPal 1.0.0-pre5
 
 This update is about bugs: safer saves and settings, fewer freezes, and sound and buttons that keep working.

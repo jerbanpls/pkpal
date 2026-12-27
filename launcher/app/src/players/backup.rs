@@ -192,17 +192,18 @@ fn now_iso() -> String {
     format!("{}-{}-{}T{}:{}:{}Z", &s[..4], &s[4..6], &s[6..8], &s[9..11], &s[11..13], &s[13..15])
 }
 
-/// Removes what is beyond the limits, and half-made copies older than a quarter of an hour. Kinds this launcher does not know stay.
+/// Removes what is beyond the limits, and half-made copies older than a quarter of an hour. Copies made by hand and kinds this launcher
+/// does not know stay: `keep` counts the automatic ones only.
 /// Of the copies before a change those go first whose save another copy holds too: trying one copy after the other must not push out
 /// the player's newest progress.
 fn prune(game_dir: &Path, key: &str, keep: u32) {
     let folder = root(game_dir, key);
     let all = manifests(game_dir, key).unwrap_or_default();
     let of = |kinds: &'static [&'static str]| all.iter().filter(move |m| kinds.contains(&m.kind.as_str()));
-    let (kept, mut gone): (Vec<_>, Vec<_>) = of(&[AUTO, EXIT, MANUAL]).enumerate().partition(|(i, _)| *i < keep as usize);
+    let (kept, mut gone): (Vec<_>, Vec<_>) = of(&[AUTO, EXIT]).enumerate().partition(|(i, _)| *i < keep as usize);
     let mut before: Vec<_> = of(&[BEFORE, BEFORE_EDIT]).collect();
     while before.len() > KEEP_BEFORE {
-        let held = |m: &Manifest| before.iter().filter(|b| b.hash == m.hash).count() > 1 || kept.iter().any(|(_, k)| k.hash == m.hash);
+        let held = |m: &Manifest| before.iter().filter(|b| b.hash == m.hash).count() > 1 || kept.iter().map(|(_, k)| *k).chain(of(&[MANUAL])).any(|k| k.hash == m.hash);
         let least = before.iter().rposition(|m| held(m)).unwrap_or(before.len() - 1);
         gone.push((0, before.remove(least)));
     }
@@ -223,7 +224,8 @@ pub fn has_save(game_dir: &Path) -> bool {
     save.join("account").join(key).is_dir()
 }
 
-/// None: the save has not changed since the newest copy, or there is none yet.
+/// None: the save has not changed since the newest copy, or there is none yet. A copy by hand is made too when only an automatic one
+/// holds the save: that one goes when its turn comes.
 pub fn make(game_dir: &Path, kind: Kind) -> Result<Option<Copy>> {
     let (save, key) = account::locate(game_dir);
     let live = save.join("account").join(&key);
@@ -277,7 +279,8 @@ pub fn make(game_dir: &Path, kind: Kind) -> Result<Option<Copy>> {
 
 fn finish(game_dir: &Path, key: &str, kind: Kind, folder: &Path, temp: &Path, name: String) -> Result<Option<Copy>> {
     let (hash, files, bytes) = digest(&temp.join(DATA), &temp.join(META)).or_error("players.backup_failed")?;
-    if kind != Kind::Before && manifests(game_dir, key)?.first().is_some_and(|m| m.hash == hash) {
+    let newest = manifests(game_dir, key)?.into_iter().find(|m| kind != Kind::ByHand || m.kind == MANUAL);
+    if kind != Kind::Before && newest.is_some_and(|m| m.hash == hash) {
         return Ok(None);
     }
     let manifest = Manifest {
@@ -347,7 +350,7 @@ pub struct Plan {
     /// Minutes between copies while playing; 0: none.
     pub every: u32,
     pub after_play: bool,
-    /// How many are kept, besides those made before a change.
+    /// How many automatic ones are kept.
     pub keep: u32,
 }
 

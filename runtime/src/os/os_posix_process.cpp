@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -114,17 +115,20 @@ BOOL GetConsoleMode(HANDLE, PDWORD mode) {
 
 BOOL SetConsoleMode(HANDLE, DWORD) { return FALSE; }
 
-int MessageBoxW(HWND, LPCWSTR text, LPCWSTR caption, UINT) {
-    const std::string t = nxos_utf8(text), c = nxos_utf8(caption);
-    std::fprintf(stderr, "[%s] %s\n", c.c_str(), t.c_str());
+static std::atomic<void (*)(const char*, const char*)> g_message_box{nullptr};
+void nxos_set_message_box(void (*show)(const char* caption, const char* text)) { g_message_box.store(show); }
+
+int MessageBoxA(HWND, LPCSTR text, LPCSTR caption, UINT) {
+    text = text ? text : "";
+    caption = caption ? caption : "";
+    std::fprintf(stderr, "[%s] %s\n", caption, text);
     std::fflush(stderr);
+    if (const auto show = g_message_box.load()) show(caption, text);
     return 1;   // IDOK
 }
 
-int MessageBoxA(HWND, LPCSTR text, LPCSTR caption, UINT) {
-    std::fprintf(stderr, "[%s] %s\n", caption ? caption : "", text ? text : "");
-    std::fflush(stderr);
-    return 1;   // IDOK
+int MessageBoxW(HWND owner, LPCWSTR text, LPCWSTR caption, UINT type) {
+    return MessageBoxA(owner, nxos_utf8(text).c_str(), nxos_utf8(caption).c_str(), type);
 }
 
 // ==================================================================================================================

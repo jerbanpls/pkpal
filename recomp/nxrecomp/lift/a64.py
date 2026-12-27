@@ -397,8 +397,9 @@ class Fn:
                 if load:                                 # each host needs is decided there: an acquire load is too weak)
                     return SET(rt, 1, f'ldar{nb}({XS(rn)})')
                 return f'stlr{nb}({XS(rn)}, (uint{nb}_t){R(rt, size == 3)});'
-            if load:                                     # ldxr / ldaxr: remember address and value
-                return f'{{ uint64_t a = {XS(rn)}; c->ex_addr = a; c->ex_val = rd{nb}(a); {SET(rt, 1, "c->ex_val")} }}'
+            if load:                                     # ldxr / ldaxr (bit 15: ordered as ldar): remember address and value
+                rd = 'ldar' if bits(w, 15, 15) else 'rd'
+                return f'{{ uint64_t a = {XS(rn)}; c->ex_addr = a; c->ex_val = {rd}{nb}(a); {SET(rt, 1, "c->ex_val")} }}'
             # stxr / stlxr: succeeds only if the value is still the one loaded (compare-and-swap)
             return SET(rs, 0, f'stx{nb}(c, {XS(rn)}, {R(rt, size == 3)})')
         if bits(w, 31, 31) == 0 and bits(w, 29, 24) in (0x0c, 0x0d):   # AdvSIMD structure load/store

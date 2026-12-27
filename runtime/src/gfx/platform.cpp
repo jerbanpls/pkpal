@@ -31,6 +31,9 @@
 #include "nxrt/log.h"
 #include "../os/os_android_display.h"
 #include "../os/os_android_vkdriver.h"
+#ifndef _WIN32
+#include "../os/nx_os.h"   // nxos_set_message_box
+#endif
 
 #if defined(__ANDROID__)
 #include <android/native_window.h>
@@ -578,6 +581,16 @@ void translate(const SDL_Event& ev) {
     }
 }
 
+#ifndef _WIN32
+// Any thread but, on a Mac, only the main one: macOS ends a program that opens a window from another.
+void show_message(const char* caption, const char* text) {
+#ifdef __APPLE__
+    if (!SDL_IsMainThread()) return;
+#endif
+    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, caption, text, nullptr)) NXLOG_W(kTag, "message box: %s", SDL_GetError());
+}
+#endif
+
 // Phones (SDL's Android and iOS back ends; desktop SDL never sends these events). A watch runs while SDL queues the event, which matters:
 // on Android the pump that queues WILL_ENTER_BACKGROUND then blocks the thread that pumps (the game's main thread) until the app is back
 // (SDL_HINT_ANDROID_BLOCK_ON_PAUSE, default on), so the game is paused while hidden, as Android expects, and SDL pauses the audio. Nothing
@@ -679,11 +692,19 @@ bool init(const InitOptions& opt) {
     const char* video = SDL_GetCurrentVideoDriver();   // wayland or x11 decides what the window system can say about HDR
     NXLOG_I(kTag, "SDL %d.%d.%d initialised (video %s, gamepads %s)", SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v),
             SDL_VERSIONNUM_MICRO(v), video ? video : "none", opt.gamepads ? "on" : "off");
+#ifndef _WIN32
+    // the runtime's message boxes (a lost graphics device); a run without a screen has nobody to close one
+    const std::string driver = video ? video : "";
+    if (!driver.empty() && driver != "dummy" && driver != "offscreen") nxos_set_message_box(show_message);
+#endif
     return true;
 }
 
 void shutdown() {
     if (!g_inited) return;
+#ifndef _WIN32
+    nxos_set_message_box(nullptr);
+#endif
     destroy_window();
     for (const OpenPad& p : g_pads) {
         SDL_CloseGamepad(p.pad);

@@ -97,6 +97,8 @@ struct GfxEntry {
     VkPipeline second = VK_NULL_HANDLE;
     VkPipeline alt = VK_NULL_HANDLE;                 // measurement only ([nvn] gpl_ab): the optimised pipeline, kept next to the linked one
     std::shared_ptr<PipeUpgrade> up;
+    uint32_t round = pipeline_retry_round();         // when it was made, or its build ended without a pipeline
+    bool retry() const { return !second && !up && round != pipeline_retry_round(); }
 };
 std::unordered_map<uint64_t, std::vector<GfxEntry>> g_gfx;
 // Compute pipelines, by the shader's content (its cache hash, so the key file's stand-in shader and the game's own find the same entry; the
@@ -105,6 +107,8 @@ std::unordered_map<uint64_t, std::vector<GfxEntry>> g_gfx;
 struct ComputeEntry {
     int state = 0;                                   // 0 queued for an async thread, 1 being built, 2 done (pipe null: the build failed)
     VkPipeline pipe = VK_NULL_HANDLE;
+    uint32_t round = 0;                              // pipeline_retry_round() when it was done
+    void done(VkPipeline p) { pipe = p; round = pipeline_retry_round(); state = 2; }
 };
 using ComputeKey = std::pair<uint64_t, VkPipelineLayout>;
 std::mutex g_compute_mu;
@@ -1179,7 +1183,10 @@ struct LastGfx {
 
 static VkPipeline take_entry(GfxEntry& e) {
     counters().pipeline_cache_hits.fetch_add(1, std::memory_order_relaxed);
-    if (e.up && e.up->state.load(std::memory_order_acquire) != 0) gpl_take_upgrade(e.second, e.alt, e.up);
+    if (e.up && e.up->state.load(std::memory_order_acquire) != 0) {
+        gpl_take_upgrade(e.second, e.alt, e.up);
+        e.round = pipeline_retry_round();
+    }
     if (e.alt && gpl_ab_whole()) return e.alt;
     if (!e.second && e.up) g_aw_skipped.fetch_add(1, std::memory_order_relaxed);   // still being built in the background: skipped
     return e.second;
@@ -1189,12 +1196,18 @@ VkPipeline graphics_pipeline(const GraphicsKey& key, const ProgLayout& layout) {
     ensure_cache();
     static const bool use_last = nxrt::config_get_bool("nvn", "pipe_last", true);
     static thread_local LastGfx last;
-    if (use_last && last.gen == g_gfx_gen && last.bucket && last.idx < last.bucket->size() && last.key == key)
+    if (use_last && last.gen == g_gfx_gen && last.bucket && last.idx < last.bucket->size() && last.key == key &&
+        !(*last.bucket)[last.idx].retry())
         return take_entry((*last.bucket)[last.idx]);
     const uint64_t h = key.hash();
     auto& bucket = g_gfx[h];
     for (size_t i = 0; i < bucket.size(); ++i)
         if (bucket[i].first == key) {
+            if (bucket[i].retry()) {                 // it failed for lack of memory, or beside one that did: built again below
+                bucket.erase(bucket.begin() + static_cast<std::ptrdiff_t>(i));
+                ++g_gfx_gen;                         // `last` counts places in the bucket
+                break;
+            }
             if (use_last) { last.key = key; last.bucket = &bucket; last.idx = i; last.gen = g_gfx_gen; }
             return take_entry(bucket[i]);
         }
@@ -1278,8 +1291,9 @@ VkPipeline create_compute(const TranslatedShader* cs, const ProgLayout& layout) 
     const uint64_t tp0 = nxrt::hitch_ticks();
     const VkResult cr = vkCreateComputePipelines(vkdev(), g_cache, 1, &ci, nullptr, &pipe);
     if (nxrt::hitch_on_render_thread()) nxrt::hitch_phase_add(nxrt::kHpRenderPipeline, nxrt::hitch_ticks() - tp0);
+    pipeline_result(cr);
     if (cr != VK_SUCCESS) {
-        NXLOG_E(kTag, "compute pipeline failed for %s", cs->hash.c_str());
+        NXLOG_E(kTag, "compute pipeline failed (%d) for %s", static_cast<int>(cr), cs->hash.c_str());
         return VK_NULL_HANDLE;
     }
     counters().pipelines_created.fetch_add(1);
@@ -1313,8 +1327,7 @@ bool compute_build_bg(const TranslatedShader* cs, const ProgLayout& layout, bool
     }
     {
         std::lock_guard<std::mutex> lk(g_compute_mu);
-        e->pipe = p;
-        e->state = 2;
+        e->done(p);
     }
     g_compute_cv.notify_all();
     (prewarm ? g_cs_prewarmed : g_cs_background).fetch_add(1, std::memory_order_relaxed);
@@ -1342,7 +1355,7 @@ uint64_t compute_layout_key(const ProgLayout& layout) {
 VkPipeline compute_pipeline(const TranslatedShader* cs, const ProgLayout& layout) {
     std::unique_lock<std::mutex> lk(g_compute_mu);
     ComputeEntry& e = compute_entry_locked(cs, layout);
-    if (e.state == 2) return e.pipe;
+    if (e.state == 2 && (e.pipe || e.round == pipeline_retry_round())) return e.pipe;
     if (e.state == 1) {
         NXFT("cs.wait");
         const auto t0 = std::chrono::steady_clock::now();
@@ -1359,8 +1372,7 @@ VkPipeline compute_pipeline(const TranslatedShader* cs, const ProgLayout& layout
     VkPipeline p = create_compute(cs, layout);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     lk.lock();
-    e.pipe = p;
-    e.state = 2;
+    e.done(p);
     lk.unlock();
     g_compute_cv.notify_all();
     g_cs_at_dispatch.fetch_add(1, std::memory_order_relaxed);

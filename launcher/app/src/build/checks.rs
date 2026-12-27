@@ -176,7 +176,7 @@ mod tests {
         // a paused Set up does not ask again for what it has written
         assert_eq!(needed(true, false, false, &Held { corpus: 5 * GB, shaders: 7 * GB }), 2 * GB);
         assert_eq!(needed(true, false, false, &Held { corpus: 6 * GB, shaders: 12 * GB }), GB);
-        assert_eq!([1, 2, 3, 4, 5, 8, 16].map(|cpus| jobs_for(cpus, None, false).0), [1, 1, 1, 2, 3, 6, 14]);
+        assert_eq!([1, 2, 3, 4, 5, 8, 16].map(|cpus| jobs_for(cpus, None, false).0), [1, 1, 2, 3, 3, 6, 14]);
         assert!((1..64).all(|cpus| jobs_for(cpus, None, true) <= jobs_for(cpus, None, false)));
         assert_eq!(jobs_for(8, Some(9 * GB), true), (4, 4));
         assert_eq!(jobs_for(1, Some(GB), true), (1, 1));

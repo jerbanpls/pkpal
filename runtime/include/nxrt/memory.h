@@ -91,6 +91,11 @@ bool heap_section_planned();                    // the same, or before the heap 
 bool zero_reclaim_on();
 uint64_t heap_reserved();                       // section size
 uint64_t heap_planned();                        // section size, or before the heap exists the size heap_create(0) makes
+// True when every page of [addr, +size) is in the heap, committed and read-write as far as the guest is concerned (pages the write tracker
+// made read-only count as read-write). False also means "not known here": ask the host. Takes the heap lock, so never with a region lock of
+// the write tracker held; heap_protects() counts the changes that can turn a yes into a no, and is free of locks.
+bool heap_is_rw(uint64_t addr, uint64_t size);
+uint64_t heap_protects();
 bool heap_commit(uint64_t offset, uint64_t size);     // commit [kHeapBase+offset, +size) (page granularity)
 uint32_t heap_commit_error();                   // GetLastError of the last heap_commit that failed (0: none failed)
 bool heap_decommit(uint64_t offset, uint64_t size);

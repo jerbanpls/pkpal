@@ -1556,10 +1556,14 @@ void Device::invalidate_buffer(const Buffer& b) {
 // The window's native surface was replaced (Android: back from the background, the old ANativeWindow is abandoned). The new surface is
 // made first, so a failure keeps the old handle valid.
 bool Device::replace_surface() {
-    if (!surface_ || !owns_platform_surface_) return false;
+    if (!owns_platform_surface_) return false;
+    if (surface_ && !platform::surface_replaceable()) {   // a desktop window takes no second surface beside the lost one
+        destroy_window_surface(instance_, reinterpret_cast<uint64_t>(surface_));
+        surface_ = VK_NULL_HANDLE;
+    }
     uint64_t s = 0;
     if (!create_window_surface(instance_, &s)) return false;
-    destroy_window_surface(instance_, reinterpret_cast<uint64_t>(surface_));
+    if (surface_) destroy_window_surface(instance_, reinterpret_cast<uint64_t>(surface_));
     surface_ = reinterpret_cast<VkSurfaceKHR>(s);
     return true;
 }

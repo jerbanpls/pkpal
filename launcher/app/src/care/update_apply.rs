@@ -125,7 +125,7 @@ fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 /// `program`: the file name of the running launcher, which the package must hold. `mover`: the rename, so that a test can fail it.
-pub fn swap(folder: &Path, staged: &Path, work: &Path, program: &OsStr, mover: &Mover) -> Result<()> {
+pub fn swap(folder: &Path, staged: &Path, work: &Path, program: &OsStr, mover: &Mover, progress: &dyn Fn(usize, usize)) -> Result<()> {
     if !staged.join(program).is_file() {
         return Err(Error::new("care.update.damaged").detail(format!("no {} in the package", program.to_string_lossy())));
     }
@@ -148,7 +148,8 @@ pub fn swap(folder: &Path, staged: &Path, work: &Path, program: &OsStr, mover: &
         moved.push((to, from));
         Ok(())
     };
-    let done = new.iter().try_for_each(|rel| {
+    let done = new.iter().enumerate().try_for_each(|(i, rel)| {
+        progress(i, new.len());
         let target = folder.join(rel);
         if target.symlink_metadata().is_ok() {
             step(target.clone(), backup.join(rel))?;
@@ -197,7 +198,7 @@ mod tests {
         write(&dir, &OLD);
         let work = begin(&dir).unwrap();
         write(&work.join("staged/p"), &NEW);
-        swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &|a, b| fs::rename(a, b)).unwrap();
+        swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &|a, b| fs::rename(a, b), &|_, _| ()).unwrap();
         end(&dir);
         let want = [("PKPal", "new"), ("pkp.ini", "mine"), ("save/a", "s"), ("tools/x.py", "new"), ("tools/y.py", "new")];
         assert_eq!(read(&dir), want.map(|(a, b)| (a.to_string(), b.to_string())));
@@ -213,7 +214,7 @@ mod tests {
             write(&work.join("staged/p"), &NEW);
             let n = Cell::new(0);
             let mover = move |a: &Path, b: &Path| if n.replace(n.get() + 1) == fail_at { Err(io::Error::other("no")) } else { fs::rename(a, b) };
-            let failed = swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &mover).unwrap_err();
+            let failed = swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &mover, &|_, _| ()).unwrap_err();
             assert_eq!(failed.key, "care.update.failed");
             end(&dir);
             assert_eq!(read(&dir), OLD.map(|(a, b)| (a.to_string(), b.to_string())), "failed at {fail_at}");
@@ -230,7 +231,7 @@ mod tests {
             let n = Cell::new(0);
             // from there on nothing is moved any more, not back either: what a power cut leaves
             let mover = move |a: &Path, b: &Path| if n.replace(n.get() + 1) >= stop_at { Err(io::Error::other("no")) } else { fs::rename(a, b) };
-            let done = swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &mover);
+            let done = swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &mover, &|_, _| ());
             assert!(done.is_ok() == (stop_at >= 5));
             fs::write(work.join(MARKER), "").unwrap();
             if dir.join("PKPal").is_file() {
@@ -251,7 +252,7 @@ mod tests {
         write(&dir, &OLD);
         let work = begin(&dir).unwrap();
         write(&work.join("staged/p"), &[("tools/x.py", "new")]);
-        assert!(swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &|a, b| fs::rename(a, b)).is_err());
+        assert!(swap(&dir, &work.join("staged/p"), &work, "PKPal".as_ref(), &|a, b| fs::rename(a, b), &|_, _| ()).is_err());
         assert_eq!(read(&dir).len(), 4);
     }
 }

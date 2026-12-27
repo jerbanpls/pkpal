@@ -4,7 +4,7 @@
 
 use super::overlay::{Answer, Overlay, Shown};
 use super::picker::Picker;
-use super::{widgets, Cx, Page, Tab};
+use super::{rest, widgets, Cx, Page, Tab};
 use crate::build::checks::{self, Level, Report};
 use crate::build::setup::{self, Request, Stage};
 use crate::build::shaders::{self, Spare};
@@ -150,13 +150,14 @@ impl SetupPage {
         };
         let blocked = !matches!(report, Some(Ok(r)) if !r.blocked());
         let text = t(match stage {
-            Ok(Stage::Unfinished) => "setup.continue",
+            Ok(Stage::Unfinished | Stage::Playable) => "setup.continue",
             Ok(Stage::Update { .. }) => "setup.finish_update",
             Ok(Stage::Ready) => "setup.again",
             _ => "setup.start",
         });
         match stage {
             Ok(Stage::Ready) => widgets::note(ui, t("setup.ready")),
+            Ok(Stage::Playable) => widgets::note(ui, t("play.rest_note")),
             Ok(Stage::Update { long: true }) => widgets::note(ui, t("setup.update_long")),
             Ok(Stage::Update { long: false }) => widgets::note(ui, t("setup.update_short")),
             Err(e) => widgets::problem(ui, &e.text()),
@@ -168,8 +169,9 @@ impl SetupPage {
                 source: self.chosen.as_ref().map(|(path, _)| path.clone()),
                 add_on: None,
                 cfg: cx.cfg.clone(),
+                early: true,
             };
-            cx.start_job("setup.job", move |job| setup::run(job, &request));
+            cx.start_job(rest::SET_UP, move |job| setup::run(job, &request));
         }
     }
 

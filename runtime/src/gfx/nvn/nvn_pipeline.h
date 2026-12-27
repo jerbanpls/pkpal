@@ -18,6 +18,7 @@
 #include "nxrt/nvn_backend.h"
 
 #include "nvn_core.h"
+#include "nvn_pipeline_retry.h"
 #include "nvn_shaders.h"
 #include "nvn_spirv_patch.h"
 
@@ -271,6 +272,7 @@ inline VkResult create_graphics_pipeline_tracked(VkDevice dev, VkPipelineCache c
     const VkResult r = vkCreateGraphicsPipelines(dev, cache, 1, gi, nullptr, out);
     if (nxrt::hitch_on_render_thread()) nxrt::hitch_phase_add(nxrt::kHpRenderPipeline, nxrt::hitch_ticks() - t0);
     compiles_in_flight().fetch_sub(1, std::memory_order_relaxed);
+    pipeline_result(r);
     return r;
 }
 

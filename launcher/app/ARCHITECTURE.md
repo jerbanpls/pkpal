@@ -65,7 +65,9 @@ in. `net/` and the pages go through it. `play/start.rs` always writes `[fs] save
 **Saves.** Whatever replaces a save copies it first (`players::backup`) and refuses while the game runs. A failure leaves the old save as it
 was. The formats on disk are those of the earlier test builds; fields a file has and we do not know are kept.
 
-**Shaders.** A valid cache is never thrown away. Folders, marker and archive format stay as they are (PROJECT.md 6.5).
+**Shaders.** A valid cache is never thrown away. Folders, marker and archive format stay as they are (PROJECT.md 6.5). Set up in the window
+ends once the shaders of `assets/first_shaders.txt` are there (`Stage::Playable`); `ui/rest.rs` starts the job for the others by itself.
+It is the one job that gives way: `cx.start_job` pauses it for any other, so `cx.busy()` is false while it runs. `--set-up` does all.
 
 **Connections.** Nothing goes online by itself: the update check and Cloud Islands start off (T). A new connection changes `PRIVACY.md` in the
 same change.

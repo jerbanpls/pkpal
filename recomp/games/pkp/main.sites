@@ -1355,3 +1355,11 @@ entryhook 0x7100328880
 midhook 0x710075d994
 # Text speed (ui/pkp_text_speed.cpp): the store of the letters a message shows per frame.
 midhook 0x7100f8b254
+# Game fixes (core/pkp_game_fixes.cpp): the instruction after the game's own question. The snowflake party cooking pot's prompt and A press.
+midhook 0x71009193c4
+midhook 0x71009185e0
+#   The end of the two lookups of a photo challenge's text.
+midhook 0x7100b183b0
+midhook 0x7100b1845c
+#   Whether an accessory may be taken off.
+midhook 0x7100447fa0

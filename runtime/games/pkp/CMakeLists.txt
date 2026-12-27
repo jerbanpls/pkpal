@@ -183,6 +183,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/ui/pkp_options_cheats.cpp"
         "${_pkp}/ui/pkp_options_achievements.cpp"
         "${_pkp}/input/pkp_walk_speed.cpp"
+        "${_pkp}/core/pkp_game_fixes.cpp"
         "${_pkp}/world/pkp_weather.cpp"
         "${_pkp}/ui/pkp_time.cpp")
     if(NXRT_TESTTOOLS)

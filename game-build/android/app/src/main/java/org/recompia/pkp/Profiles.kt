@@ -359,7 +359,7 @@ object Profiles {
     }
 
     fun saveDirOf(dir: File, profile: Profile): File =
-        File(File(File(dir, "save"), "account"), accountKeyOf(profile.uid))
+        File(File(Paths.saveDirOf(dir), "account"), accountKeyOf(profile.uid))
 
     fun saveSizeOf(dir: File, profile: Profile): Long {
         val d = saveDirOf(dir, profile)

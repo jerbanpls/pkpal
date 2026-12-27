@@ -6,7 +6,7 @@ use super::pad::{Action, Pad};
 use super::widgets::{self, PadButton};
 use super::focus::Focus;
 use super::garden::Garden;
-use super::{icons, look, Cx, Input, Page, Tab};
+use super::{icons, look, rest::Rest, Cx, Input, Page, Tab};
 use crate::config::{Config, Look, Window};
 use crate::care::update::{self, Release};
 use crate::jobs::{Job, Loader, Stop};
@@ -42,6 +42,7 @@ pub struct App {
     game_mode: bool,
     /// The look for a new version at the start, when the player switched it on.
     newer: Option<Loader<Result<Option<Release>>>>,
+    rest: Rest,
 }
 
 impl App {
@@ -69,6 +70,7 @@ impl App {
             pointer: None,
             game_mode,
             newer: None,
+            rest: Rest::default(),
         }
     }
 
@@ -88,6 +90,7 @@ impl App {
         if self.cx.cfg.update_check && !paths::managed() {
             self.newer = Some(Loader::start(self.cx.wake(), update::check));
         }
+        self.rest.look(&self.cx);
         let (page, cx) = self.page();
         page.opened(cx);
     }
@@ -169,14 +172,11 @@ impl App {
     }
 
     fn ends(&mut self) {
-        if let Some((title, job)) = self.cx.job.take_if(|(_, job)| job.finished()) {
-            if let Some(outcome) = job.snapshot().outcome {
-                self.cx.read_settings_again();
-                self.cx.tell_outcome(&outcome);
-                for page in &mut self.pages {
-                    page.job_ended(&mut self.cx, title, &outcome);
-                }
-            }
+        if let Some((title, outcome)) = self.cx.take_ended() {
+            self.cx.read_settings_again();
+            self.cx.tell_outcome(&outcome);
+            self.pages.iter_mut().for_each(|page| page.job_ended(&mut self.cx, title, &outcome));
+            self.rest.job_ended(&self.cx, title, &outcome);
         }
         // the job after the game has to wait for one that runs
         if self.cx.busy() {
@@ -190,10 +190,9 @@ impl App {
                 // the Play page says it: a message up here would go with the end of the job above
                 log::line("window", &Error::new("play.crashed").detail(format!("exit code {:?}, {} reports", exit.code, exit.reports.len())).log_line());
             }
-            for page in &mut self.pages {
-                page.game_ended(&mut self.cx, &exit);
-            }
+            self.pages.iter_mut().for_each(|page| page.game_ended(&mut self.cx, &exit));
         }
+        self.rest.begin(&mut self.cx);
     }
 
     fn header(&mut self, ctx: &egui::Context) {

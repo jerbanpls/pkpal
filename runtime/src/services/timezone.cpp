@@ -30,6 +30,7 @@ namespace nxrt::services::tz {
 namespace {
 
 constexpr int64_t kSecondsPerDay = 86400;
+constexpr int kLastRuleYear = 2060;   // the last year a host rule has changes for: the game's clock may run years ahead of the host's
 
 // ---- the rule in memory (the console's form of tzcode's `struct state`; RFC 8536 explains the parts) ----
 
@@ -204,7 +205,6 @@ struct HostType {
 
 struct HostTransition {
     int64_t at;
-    int before;   // type index in effect before `at`
     int after;    // type index from `at` on
 };
 
@@ -216,15 +216,14 @@ int find_or_add(std::vector<HostType>& types, int32_t utoff, bool isdst, const s
     return static_cast<int>(types.size() - 1);
 }
 
-// The rule for a host zone read as types and transitions (any order). `first_ty` is the type in effect when there is no
+// The rule for a host zone read as types and transitions (any order). `first_ty` is the type in effect before the first
 // transition. Transitions that do not change the type are dropped. False when the zone does not fit a rule.
 bool assemble_rule(std::vector<HostType> types, std::vector<HostTransition> trans, int first_ty, RuleImage& img) {
     if (types.empty() || first_ty < 0 || first_ty >= static_cast<int>(types.size())) return false;
     if (types.size() > static_cast<size_t>(kTypeRoom)) return false;
-    std::sort(trans.begin(), trans.end(), [](const HostTransition& a, const HostTransition& b) { return a.at < b.at; });
+    std::stable_sort(trans.begin(), trans.end(), [](const HostTransition& a, const HostTransition& b) { return a.at < b.at; });
 
-    // The type in effect before the first transition is the table's default; it must be type 0.
-    const int default_ty = trans.empty() ? first_ty : trans[0].before;
+    const int default_ty = first_ty;   // the table's default must be type 0
     auto remap = [&](int i) {
         if (i == 0) return default_ty;
         if (i == default_ty) return 0;
@@ -236,10 +235,10 @@ bool assemble_rule(std::vector<HostType> types, std::vector<HostTransition> tran
     std::vector<HostTransition> table;
     int state = remap(default_ty);
     for (const HostTransition& t : trans) {
-        if (!table.empty() && t.at == table.back().at) return false;
         const int after = remap(t.after);
         if (after == state) continue;
-        table.push_back({t.at, state, after});
+        if (!table.empty() && t.at == table.back().at) return false;
+        table.push_back({t.at, after});
         state = after;
     }
     if (static_cast<int>(table.size()) > kChangeRoom) return false;
@@ -370,7 +369,9 @@ int64_t resolve_systemtime(const SYSTEMTIME& st, int year) {
     return (first + day_of_month - 1) * kSecondsPerDay + st.wHour * 3600 + st.wMinute * 60 + st.wSecond;
 }
 
-// Builds the rule from the host's dynamic zone: for each year 1970..2037 the DST transitions of GetTimeZoneInformationForYear.
+// Builds the rule from the host's dynamic zone: for each year 1970..kLastRuleYear the DST transitions of GetTimeZoneInformationForYear.
+// A year that opens with another type than the year before ended with (the zone's base offset moved, with or without DST that year)
+// gets a change at its first second. Windows marks DST that runs on across New Year with a switch date on 1 January.
 // Returns false when anything cannot be read or does not fit a rule.
 bool build_host_rule(RuleImage& img, std::string& name) {
     DYNAMIC_TIME_ZONE_INFORMATION dtzi{};
@@ -387,24 +388,36 @@ bool build_host_rule(RuleImage& img, std::string& name) {
 
     std::vector<HostType> types;
     std::vector<HostTransition> trans;
-    int std_1970 = -1;
-    for (int year = 1970; year <= 2037; ++year) {
+    int first_ty = -1;   // what 1970 opens with
+    int in_force = -1;   // the type at the end of the year before
+    const auto opens_with = [&](int year, int ty) {
+        if (first_ty < 0) first_ty = ty;
+        else if (in_force != ty)
+            trans.push_back({days_from_civil(year, 1, 1) * kSecondsPerDay - types[static_cast<size_t>(in_force)].utoff, ty});
+    };
+    for (int year = 1970; year <= kLastRuleYear; ++year) {
         TIME_ZONE_INFORMATION tzi{};
         if (!GetTimeZoneInformationForYear(static_cast<USHORT>(year), &dtzi, &tzi)) return false;
         const int32_t std_off = -(tzi.Bias + tzi.StandardBias) * 60;
         const int32_t dst_off = -(tzi.Bias + tzi.DaylightBias) * 60;
         const int std_ty = find_or_add(types, std_off, false, abbr_for(false, std_off));
-        if (year == 1970) std_1970 = std_ty;
-        if (tzi.DaylightDate.wMonth == 0 || tzi.StandardDate.wMonth == 0) continue;   // no DST this year
+        if (tzi.DaylightDate.wMonth == 0 || tzi.StandardDate.wMonth == 0) {   // no DST this year
+            opens_with(year, std_ty);
+            in_force = std_ty;
+            continue;
+        }
         const int dst_ty = find_or_add(types, dst_off, true, abbr_for(true, dst_off));
         // DaylightDate is given in standard wall time, StandardDate in daylight wall time.
         const int64_t start = resolve_systemtime(tzi.DaylightDate, year) - std_off;
         const int64_t end = resolve_systemtime(tzi.StandardDate, year) - dst_off;
-        trans.push_back({start, std_ty, dst_ty});
-        trans.push_back({end, dst_ty, std_ty});
+        const auto on_new_year = [](const SYSTEMTIME& st) { return st.wMonth == 1 && st.wDay == 1; };
+        const bool opens_in_dst = on_new_year(tzi.DaylightDate) || (end < start && !on_new_year(tzi.StandardDate));
+        opens_with(year, opens_in_dst ? dst_ty : std_ty);
+        in_force = end < start ? dst_ty : std_ty;
+        trans.push_back({start, dst_ty});
+        trans.push_back({end, std_ty});
     }
-    if (std_1970 < 0) return false;
-    return assemble_rule(std::move(types), std::move(trans), std_1970, img);
+    return assemble_rule(std::move(types), std::move(trans), first_ty, img);
 }
 #else
 // ---- host rule (POSIX: Linux, macOS) ----
@@ -465,19 +478,18 @@ std::string host_zone_name() {
     return "Etc/Unknown";
 }
 
-// Builds the rule from the host zone for 1970..2037, the span the Windows rule covers. The zone is sampled once a day and each
+// Builds the rule from the host zone for 1970..kLastRuleYear, the span the Windows rule covers. The zone is sampled once a day and each
 // change is narrowed to its second; a change and its reversal inside one day would be missed, which tzdata has no zone doing.
 bool build_host_rule(RuleImage& img, std::string& name) {
     tzset();
     name = host_zone_name();
-    const int64_t end = days_from_civil(2038, 1, 1) * kSecondsPerDay;
+    const int64_t end = days_from_civil(kLastRuleYear + 1, 1, 1) * kSecondsPerDay;
 
     std::vector<HostType> types;
     std::vector<HostTransition> trans;
     HostType cur{};
     if (!local_type_at(0, &cur)) return false;
-    int cur_ty = find_or_add(types, cur.utoff, cur.isdst, cur.abbr);
-    const int first_ty = cur_ty;
+    const int first_ty = find_or_add(types, cur.utoff, cur.isdst, cur.abbr);
     for (int64_t t = 0; t < end;) {
         const int64_t next = std::min(t + kSecondsPerDay, end);
         HostType probe{};
@@ -500,9 +512,8 @@ bool build_host_rule(RuleImage& img, std::string& name) {
         }
         if (!local_type_at(hi, &cur)) return false;
         const int ty = find_or_add(types, cur.utoff, cur.isdst, cur.abbr);
-        trans.push_back({hi, cur_ty, ty});
+        trans.push_back({hi, ty});
         if (trans.size() > static_cast<size_t>(kChangeRoom) || types.size() > static_cast<size_t>(kTypeRoom)) return false;
-        cur_ty = ty;
         t = hi;
     }
     return assemble_rule(std::move(types), std::move(trans), first_ty, img);

@@ -198,14 +198,16 @@ struct Renderer::Impl {
     uint64_t surface_gen = 0;      // platform::surface_generation() the surface was made for
     // A surface that cannot be presented to (platform::surface_replaceable: Android): 0 x 0 for a while, SURFACE_LOST, or a swapchain that
     // could not be made. The surface and swapchain are made again from the window's current native surface every kRetryNs until a frame
-    // goes out (a surface lost while the app started left the screen black for the session).
+    // goes out (a surface lost while the app started left the screen black for the session). Desktop windows keep their surface, so there
+    // only one the driver called lost is made again.
     static constexpr uint64_t kRetryNs = 250ull * 1000 * 1000;
     uint64_t unusable_since = 0, last_retry = 0;
     int retries = 0;
-    bool surface_lost = false;
-    // true: nothing can be presented now; retries the surface when it has been so for kRetryNs (Android only)
+    bool surface_lost = false;     // an acquire or present said so since the last frame
+    bool was_lost = false;         // and nothing was presented since
+    // true: nothing can be presented now; retries the surface when it has been so for kRetryNs
     bool unusable(const char* why) {
-        if (!platform::surface_replaceable() || headless || platform::minimized()) return true;
+        if (headless || platform::minimized() || !(platform::surface_replaceable() || was_lost)) return true;
         const uint64_t now = FrameLimiter::now_ns();
         if (!unusable_since) unusable_since = now;
         if (now - unusable_since >= kRetryNs && now - last_retry >= kRetryNs) {
@@ -220,6 +222,7 @@ struct Renderer::Impl {
         if (retries) NXLOG_I(kTag, "swapchain: presenting again after %d surface retr%s", retries, retries == 1 ? "y" : "ies");
         unusable_since = last_retry = 0;
         retries = 0;
+        was_lost = false;
     }
     int last_px_w = -1, last_px_h = -1;
 
@@ -585,6 +588,7 @@ struct Renderer::Impl {
 
         VkPhysicalDevice pd = dev->physical();
         VkSurfaceKHR surf = dev->surface();
+        if (!surf) return false;   // it was lost and no new one could be made yet
         VkSurfaceCapabilitiesKHR caps;
         if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pd, surf, &caps) != VK_SUCCESS) return false;
         uint32_t n = 0;
@@ -849,7 +853,7 @@ struct Renderer::Impl {
         return true;
     }
 
-    // The window got a new native surface (Android, back from the background): the swapchain belongs to the abandoned one, so it goes
+    // The window got a new native surface (Android, back from the background) or the driver lost the one it had: the swapchain belongs to the abandoned one, so it goes
     // first, then the device makes a surface for the new window and the next recreate builds a swapchain there.
     void replace_surface() {
         surface_gen = platform::surface_generation();
@@ -864,7 +868,7 @@ struct Renderer::Impl {
             swapchain = VK_NULL_HANDLE;
         }
         const bool ok = dev->replace_surface();
-        NXLOG_I(kTag, "swapchain: the window has a new surface (back from the background): %s", ok ? "surface and swapchain made again" : "a new surface failed");
+        NXLOG_I(kTag, "swapchain: a new surface for the window (%s): %s", was_lost ? "lost" : "back from the background", ok ? "surface and swapchain made again" : "a new surface failed");
         mark_dirty("the window got a new surface");
     }
 
@@ -949,6 +953,7 @@ bool Renderer::begin_frame(FrameInfo* out) {
     }
     if (s.surface_lost) {
         s.surface_lost = false;
+        s.was_lost = true;
         s.unusable_since = 1;   // retry at once
         s.unusable("the surface was lost");
     }

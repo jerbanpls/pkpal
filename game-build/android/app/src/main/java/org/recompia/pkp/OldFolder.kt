@@ -23,12 +23,6 @@ object OldFolder {
 
     fun pending(old: File, new: File): Boolean = !new.exists() && old.isDirectory
 
-    /** The save folder the old install played from: pkp.ini [fs] save_dir (relative to the install), else save/. */
-    fun saveOf(old: File): File {
-        val set = Ini.load(File(old, "pkp.ini")).get("fs", "save_dir").orEmpty().trim().ifEmpty { "save" }
-        return File(set).let { if (it.isAbsolute) it else File(old, set) }
-    }
-
     /**
      * Copies the save, the player profiles and the played account's identity into a new [new]. Built beside it under another name and
      * renamed at the end, so a copy that stops half way leaves [new] missing and the question is asked again.
@@ -40,7 +34,7 @@ object OldFolder {
             if (!tmp.mkdirs()) throw IOException("cannot create $tmp")
             val from = Ini.load(File(old, "pkp.ini"))
             if (from.unreadable) throw IOException("cannot read ${File(old, "pkp.ini")}")
-            val save = saveOf(old)
+            val save = Paths.saveDirOf(old)
             if (save.isDirectory) copyTree(save, File(tmp, "save"))
             val profiles = File(old, Profiles.DIR)
             if (profiles.isDirectory) copyTree(profiles, File(tmp, Profiles.DIR))

@@ -29,10 +29,10 @@ object SaveImport {
     private fun saves(n: Node?) = n?.takeIf { it.isDir }?.children().orEmpty().filter { '.' !in it.name && isSave(it) }
 
     /**
-     * Fills [into] from [picked] (only read) and [current], the present save folder (only read); [key]: the active player's folder
+     * Fills [into] from [picked] (only read) and [current], the files of the present save folder (only read); [key]: the active player's folder
      * name. One player's save: everything of [current] but that player's, then the save. Throws [Refused] before anything is written.
      */
-    fun stage(picked: Node, current: File, key: String, into: File) {
+    fun stage(picked: Node, current: SaveFolder, key: String, into: File) {
         val roots = listOfNotNull(picked, picked.child("save"))
         roots.firstOrNull(::isSave)?.let { return one(it, null, current, key, into) }
         // a save folder, or its account folder itself
@@ -48,15 +48,15 @@ object SaveImport {
     }
 
     /** [root]: the save folder [save] is in, when there is one: its device save comes along. */
-    private fun one(save: Node, root: Node?, current: File, key: String, into: File) {
+    private fun one(save: Node, root: Node?, current: SaveFolder, key: String, into: File) {
         val device = root?.child("device")?.takeIf { it.isDir && root.child("device.meta") != null }
-        if (current.isDirectory) Copier.copy(FileNode(current), into, { false }, skip = { n ->
+        val account = File(into, "account").apply { mkdirs() }
+        for (e in current.entries()) Copier.copy(FileNode(File(current.dir, e)), File(into, e), { false }, skip = { n ->
             val f = (n as FileNode).file
             // the player's own save goes, and with it what a killed game left of a commit: that must not be applied over the new one
-            (f.parentFile == File(current, "account") && f.name.startsWith(key, ignoreCase = true) && !f.name.endsWith(".meta")) ||
-                (device != null && f.parentFile == current && f.name in listOf("device", "device.meta"))
+            (f.parentFile == File(current.dir, "account") && f.name.startsWith(key, ignoreCase = true) && !f.name.endsWith(".meta")) ||
+                (device != null && f.parentFile == current.dir && f.name in listOf("device", "device.meta"))
         }) {}
-        val account = File(into, "account")
         for (part in PARTS) save.child(part)?.takeIf { it.isDir }?.let { Copier.copy(it, File(account, "$key/$part"), { false }) {} }
         val meta = File(account, "$key.meta")
         if (!meta.isFile) meta.writeText(metaText(key))

@@ -189,12 +189,53 @@ def calls_out(text):
     return tuple(out)
 
 
+def _mask(regs):
+    m = 0
+    for r in regs:
+        m |= 1 << r
+    return m
+
+
+@functools.lru_cache(maxsize=MEMO)
+def _regs(mask):
+    """The registers of a mask (bit r: register r), in order."""
+    return tuple(r for r in range(mask.bit_length()) if mask >> r & 1)
+
+
+@functools.lru_cache(maxsize=MEMO)
+def _accesses(text):
+    """(named, written, read) registers of a statement, as masks. Read: every mention that is not the target of a plain `=` (a
+    compound one reads too)."""
+    named = {int(r) for r in REG.findall(text)}
+    return _mask(named), _mask({int(r) for r in WRITE.findall(text)}), _mask(named - plain_targets(text) if named else named)
+
+
+@functools.lru_cache(maxsize=MEMO)
+def _unfit(text):
+    """Why a function with this statement stays as it is, or None."""
+    if LABEL_DISPATCH in text:
+        return 'unresolved br'
+    return 'register by address or computed index' if ODD_REG.search(text) else None
+
+
+@functools.lru_cache(maxsize=MEMO)
+def _under_control(text):
+    return bool(CONTROL.search(MIDHOOK.sub('', text)))
+
+
+@functools.lru_cache(maxsize=MEMO)
+def _jumps(text):
+    """(goto targets, goes on to the next statement) of one statement."""
+    return tuple(int(t, 16) for t in GOTO.findall(text)), not TERMINAL.match(text.strip())
+
+
 @functools.lru_cache(maxsize=MEMO)
 def escapes(text):
     """Whether the statement hands the Ctx to other code (and so needs a sync)."""
     return bool(calls_out(text)) or 'return;' in text
 
 
+@functools.lru_cache(maxsize=MEMO)
 def conditional_escape(text):
     """Whether an escape that comes back (not a tail exit) may sit under control flow (some comes before it in the
     statement): its sync would run on one path only, which the per-statement data flow does not model. A mid-function
@@ -215,10 +256,11 @@ def _cfg(stmts, pads):
     index = {pc: i for i, (pc, _) in enumerate(stmts) if pc is not None}
     succ, falls = [], []
     for i, t in enumerate(texts):
-        s = [index[int(m.group(1), 16)] for m in GOTO.finditer(t) if int(m.group(1), 16) in index]
+        targets, on = _jumps(t)
+        s = [index[pc] for pc in targets if pc in index]
         if 'goto ' + LABEL_DISPATCH in t:
             s = list(range(n))
-        f = i + 1 < n and not TERMINAL.match(t.strip())
+        f = i + 1 < n and on
         if f:
             s.append(i + 1)
         succ.append(s)
@@ -234,23 +276,26 @@ def plan(stmts, pads=(), flags='exact', entry=None, table=None, flow=None):
     flag_flow() for these statements (None: follow it here)."""
     texts = [t for _, t in stmts]
     for t in texts:
-        if LABEL_DISPATCH in t:
-            raise Odd('unresolved br')
-        if ODD_REG.search(t):
-            raise Odd('register by address or computed index')
+        why = _unfit(t)
+        if why:
+            raise Odd(why)
     texts, index, succ, falls, roots = _cfg(stmts, pads)
     n = len(texts)
 
-    regs = sorted({int(m.group(1)) for t in texts for m in REG.finditer(t)})
-    writes = [{int(m.group(1)) for m in WRITE.finditer(t)} for t in texts]
-    # registers a statement reads: every mention that is not the target of a plain `=` (a compound one reads too)
-    reads = [{int(m.group(1)) for m in REG.finditer(t)} - plain_targets(t) for t in texts]
+    # sets of registers are masks from here on: bit r is register r
+    allr, writes, reads = 0, [], []
+    for t in texts:
+        named, w, rd = _accesses(t)
+        allr |= named
+        writes.append(w)
+        reads.append(rd)
+    regs = _regs(allr)
     esc = [escapes(t) for t in texts]
     fx = [flag_effect(t) for t in texts]
     for t, w in zip(texts, writes):
         # writes are taken as done on every path through their statement; the only control flow the lifter puts in
         # front of a register write is a mid-function hook's `if (...) return;`
-        if w and CONTROL.search(MIDHOOK.sub('', t)):
+        if w and _under_control(t):
             raise Odd('register write under control flow')
     for t, e in zip(texts, esc):
         if e and conditional_escape(t):
@@ -276,23 +321,23 @@ def plan(stmts, pads=(), flags='exact', entry=None, table=None, flow=None):
     probe = [rewrite(t, regs, (), (), P, True, True, flags, lean[i]) if e else ('', None) for i, (t, e) in enumerate(zip(texts, esc))]
     reload_f = [RELOAD_F in p for p, _ in probe]
     def_last = [bool(FX_DEF.search(p[p.rfind(RELOAD_F):])) for p, _ in probe]
-    info = [a for _, a in probe]
+    info = [a and (a[0], _mask(a[1])) for _, a in probe]
 
     # dirty registers on entry to each statement (may: union over predecessors). Not reached in the flow: none.
     dirty = [None] * n
     work = []
     for r in roots:
         if dirty[r] is None:
-            dirty[r] = set()
+            dirty[r] = 0
             work.append(r)
     while work:
         i = work.pop()
-        out = (dirty[i] | writes[i]) if info[i] is None else set(info[i][1])
+        out = (dirty[i] | writes[i]) if info[i] is None else info[i][1]
         for s in succ[i]:
-            if dirty[s] is None or not out <= dirty[s]:
-                dirty[s] = (dirty[s] or set()) | out
+            if dirty[s] is None or out & ~dirty[s]:
+                dirty[s] = (dirty[s] or 0) | out
                 work.append(s)
-    dirty = [d if d is not None else set() for d in dirty]
+    dirty = [d or 0 for d in dirty]
 
     # Registers in locals are loaded lazily: before a statement that reads one whose local is not valid on every path
     # (must: intersection over predecessors), the local is loaded from the Ctx, which is then current because the
@@ -303,44 +348,42 @@ def plan(stmts, pads=(), flags='exact', entry=None, table=None, flow=None):
     for i, s in enumerate(succ):
         for j in s:
             preds[j].append(i)
-    allr = set(regs)
-    eager = set()
+    eager = 0
     rel = lambda j: eager                          # the registers loaded again after the lifted call(s) of statement j
     if flags == LEAN:
         # only those an instruction may read before writing them, or a spill may store, after the call: the others'
         # locals are never looked at before they are written again (liveness, below). A statement with two lifted
         # calls reloads them all (the first call's reload would have to cover the second's spill).
-        live = live_after(succ, reads, writes, [dirty[i] if esc[i] else set() for i in range(n)])
-        many = [sum(1 for m in CALL_C.finditer(t) if TAILCALL_NAMES.match(m.group(1).split('::')[-1])) > 1 for t in texts]
+        live = live_after(succ, reads, writes, [dirty[i] if esc[i] else 0 for i in range(n)])
+        many = [_lifted_calls(t) > 1 for t in texts]
         rel = lambda j: eager if many[j] else (eager & live[j])
+    starts = [i in roots or not preds[i] for i in range(n)]      # entered with the eager ones only (or not reached in the flow)
     while True:
-        valid = [set(allr) for _ in range(n)]
-        for r in roots:
-            valid[r] = set(eager)
-        loads = [set() for _ in range(n)]
+        valid = [allr] * n
+        after = [None if a is None else (allr if a[0] == 'all' else rel(i)) | a[1] for i, a in enumerate(info)]
+        out = [allr if a is None else a for a in after]     # valid after a statement; it loads what it reads first
         changed = True
         while changed:
             changed = False
             for i in range(n):
-                if i in roots:
-                    vin = set(eager)
-                elif preds[i]:
-                    vin = set.intersection(*[vout(j, valid, loads, writes, info, rel(j), allr) for j in preds[i]])
+                if starts[i]:
+                    vin = eager
                 else:
-                    vin = set(eager)                   # not reached in the flow
+                    vin = allr
+                    for j in preds[i]:
+                        vin &= out[j]
                 if vin != valid[i]:
                     valid[i] = vin
-                    changed = True
-                ld = reads[i] - vin
-                if ld != loads[i]:
-                    loads[i] = ld
-                    changed = True
-        conflict = set()
+                    if after[i] is None and out[i] != vin | reads[i] | writes[i]:
+                        out[i] = vin | reads[i] | writes[i]
+                        changed = True
+        conflict = 0
         for i in range(n):
-            conflict |= dirty[i] - valid[i]
-        if not conflict - eager:
+            conflict |= dirty[i] & ~valid[i]
+        if not conflict & ~eager:
             break
         eager |= conflict
+    loads = [rd & ~v for rd, v in zip(reads, valid)]
 
     # kinds of the flag definitions reaching each statement ('call': a call since then, for stats only)
     reach = [None] * n
@@ -385,16 +428,16 @@ def plan(stmts, pads=(), flags='exact', entry=None, table=None, flow=None):
                 st.where.append((stmts[i][0], 'entry' if ENTRY in reach[i] else 'call'))
         # F differs from the Ctx's flags only after a definition: publish at an exit only then
         publish = bool(kind) or bool(reach[i] - {CTX, ENTRY, 'call'})
-        pre = ''.join('x%d = c->x[%d]; ' % (r, r) for r in sorted(loads[i]))
-        out_texts.append(pre + rewrite(t, regs, dirty[i], sorted(rel(i)), mode, esc[i], publish, flags, lean[i], st)[0])
+        pre = ''.join('x%d = c->x[%d]; ' % (r, r) for r in _regs(loads[i]))
+        out_texts.append(pre + rewrite(t, regs, _regs(dirty[i]), _regs(rel(i)), mode, esc[i], publish, flags, lean[i], st)[0])
     decl = ''
     if eager:
-        decl += 'uint64_t ' + ', '.join('x%d = c->x[%d]' % (r, r) for r in sorted(eager)) + '; '
-    lazy = [r for r in regs if r not in eager]
+        decl += 'uint64_t ' + ', '.join('x%d = c->x[%d]' % (r, r) for r in _regs(eager)) + '; '
+    lazy = _regs(allr & ~eager)
     if lazy:
         decl += 'uint64_t ' + ', '.join('x%d' % r for r in lazy) + '; '
     decl += 'NxF F = {c->N, c->Z, c->C, c->V, 0, 0};'
-    st.eager = len(eager)
+    st.eager = eager.bit_count()
     st.lazy = len(lazy)
     st.funcs = 1
     return out_texts, decl, st
@@ -501,20 +544,14 @@ def plain_targets(text):
     return {r for r in targets if plain[r] == counts[r]}
 
 
-def vout(j, valid, loads, writes, info, eager, allr):
-    """Registers whose local is valid after statement j."""
-    after = info[j]
-    if after is None:
-        return valid[j] | loads[j] | writes[j]
-    kind, wr = after
-    return (allr if kind == 'all' else eager) | wr
+@functools.lru_cache(maxsize=MEMO)
+def _lifted_calls(text):
+    return sum(1 for m in CALL_C.finditer(text) if TAILCALL_NAMES.match(m.group(1).split('::')[-1]))
 
 
-def rewrite(text, regs, dirty, eager, mode, escape, publish=True, flags='exact', lean=None, count=None):
-    """-> (text, after): the statement on the locals (registers and flags renamed, syncs around every escaping call and
-    return) and what its last non-tail sync leaves: None (no sync), or ('all' | 'eager', registers written after it).
-    dirty: registers that may differ from the Ctx on entry; eager: the registers reloaded after a lifted call (every
-    register is reloaded after other escapes). lean: LeanStmt ('lean' mode); count: Stats to count the syncs in."""
+@functools.lru_cache(maxsize=MEMO)
+def _renamed(text, mode):
+    """The statement with its flags and registers on the locals."""
     # 1. flags: helper calls take F; reads use the chosen mode
     def flag_sub(m):
         name, targs = m.group(1), m.group(2) or ''
@@ -522,15 +559,15 @@ def rewrite(text, regs, dirty, eager, mode, escape, publish=True, flags='exact',
             return ('fx_cc_%s(F' % mode) if mode != P else 'fx_cond(F'
         return 'fx_%s%s(F' % (name, targs)
     text = FLAG_CALL.sub(flag_sub, text)
-    text = FLAG_RAW.sub(lambda m: 'F.' + m.group(1), text)
+    text = FLAG_RAW.sub(r'F.\1', text)
     # 2. registers
-    text = REG.sub(lambda m: 'x' + m.group(1), text)
-    if not escape:
-        return text, None
-    pub = PUBLISH if publish else ''
-    rl_all = ''.join(' x%d = c->x[%d];' % (r, r) for r in regs)
-    rl_eager = ''.join(' x%d = c->x[%d];' % (r, r) for r in eager)
-    # 3. syncs, in text order: every escaping call and every return; register writes in between grow the dirty set
+    return REG.sub(r'x\1', text)
+
+
+@functools.lru_cache(maxsize=MEMO)
+def _sync_sites(text):
+    """Of a renamed statement, in text order: every escaping call and every return, (offset, 1, name), and every register write,
+    (offset, 0, register)."""
     sites = []
     for m in CALL_C.finditer(text):
         name = m.group(1).split('::')[-1]
@@ -547,11 +584,26 @@ def rewrite(text, regs, dirty, eager, mode, escape, publish=True, flags='exact',
         # dropped it from the dirty set and the next call reloaded the stale Ctx value)
         sites.append((_assign_end(text, m.end()), 0, int(m.group(1))))
     sites.sort()
+    return tuple(sites)
+
+
+def rewrite(text, regs, dirty, eager, mode, escape, publish=True, flags='exact', lean=None, count=None):
+    """-> (text, after): the statement on the locals (registers and flags renamed, syncs around every escaping call and
+    return) and what its last non-tail sync leaves: None (no sync), or ('all' | 'eager', registers written after it).
+    dirty: registers that may differ from the Ctx on entry; eager: the registers reloaded after a lifted call (every
+    register is reloaded after other escapes). lean: LeanStmt ('lean' mode); count: Stats to count the syncs in."""
+    text = _renamed(text, mode)
+    if not escape:
+        return text, None
+    pub = PUBLISH if publish else ''
+    rl_all = ''.join(' x%d = c->x[%d];' % (r, r) for r in regs)
+    rl_eager = ''.join(' x%d = c->x[%d];' % (r, r) for r in eager)
+    # 3. syncs, in text order: every escaping call and every return; register writes in between grow the dirty set
     d = set(dirty)
     after = None
     out, pos = [], 0
     k = ki = 0                                     # lean: index of the next direct call / call_indirect
-    for start, is_site, name in sites:
+    for start, is_site, name in _sync_sites(text):
         if not is_site:
             d.add(name)
             if after is not None:
@@ -1108,19 +1160,22 @@ def solve(sums, external=(), entered=()):
 
 
 def live_after(succ, reads, writes, spills):
-    """Per statement, the registers that may be read (or stored by a spill: spills[i]) after it before being written."""
+    """Per statement, the registers that may be read (or stored by a spill: spills[i]) after it before being written (masks)."""
     n = len(succ)
     preds = [[] for _ in range(n)]
     for i, s in enumerate(succ):
         for j in s:
             preds[j].append(i)
-    live_in = [set() for _ in range(n)]
+    live_in, live_out = [0] * n, [0] * n
     work = list(range(n))
     while work:
         i = work.pop()
-        lo = set().union(*[live_in[s] for s in succ[i]])
-        li = reads[i] | spills[i] | (lo - writes[i])
+        lo = 0
+        for s in succ[i]:
+            lo |= live_in[s]
+        live_out[i] = lo
+        li = reads[i] | spills[i] | (lo & ~writes[i])
         if li != live_in[i]:
             live_in[i] = li
             work.extend(preds[i])
-    return [set().union(*[live_in[s] for s in succ[i]]) for i in range(n)]
+    return live_out

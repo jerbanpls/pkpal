@@ -195,8 +195,9 @@ fn every_control_of_every_page_is_reached_by_the_pad() {
     for language in ["en", "de", "ja"] {
         crate::i18n::set_in_this_test(language);
         for size in SIZES {
-            let pages: [(Tab, Box<dyn Page>, usize); 7] = [
+            let pages: [(Tab, Box<dyn Page>, usize); 8] = [
                 (Tab::Play, play(Stage::Ready), 4),
+                (Tab::Play, play(Stage::Playable), 4),
                 (Tab::Play, play(Stage::Update { long: true }), 4),
                 (Tab::Together, together(), 14),
                 (Tab::Saves, saves(), 25),

@@ -37,6 +37,7 @@
 #include "ui/pkp_options.h"
 #include "input/pkp_play.h"
 #include "core/pkp_play_time.h"
+#include "core/pkp_game_fixes.h"
 #include "core/pkp_job_pool.h"
 #include "core/pkp_job_spin.h"
 #include "render/pkp_quality.h"
@@ -98,6 +99,7 @@ constexpr uint64_t kFrameUpdate = M(0x2123084);
 //   item_edit           no hooks and no callbacks: the item rows of the Options screen's Inventory tab call it when it opens and commits (pkp_item_edit.h)
 //   cheats              its buttons and the unlocks and weather beside them are called by the Options screen's Cheats tab
 //   walk_speed, text_speed   port() rows on purpose: their positions at 100 and 0 are the game's own speed, so there is no switch
+//   game_fixes          a port() row on purpose: repairs of the game's own bugs, no extra; the repo owner chose no on/off switch
 //   prompt_scale        before menu: both hook the pane draws, and the prompt panes' matrices must be scaled before the menu's draw
 //                       records copy them (the touch map reads those); a key guide client, so before key_guide. Shares the quad
 //                       builder's site with cross_guide and loading_backdrop (all return 0)
@@ -144,6 +146,7 @@ constexpr Entry kEntries[] = {
     mod(&kBoxTabsFeature, BoxTabs),   // shares Sort's screen frame; both hooks let the game frame run
     mod(&kCraftFeature, CraftSearch), mod(&kItemEditFeature, ItemEditor), mod(&kSaveNowFeature, SaveNow),
     mod(&kCheatsFeature, Cheats), mod(&kAchievementsFeature, Achievements), port(&kWalkSpeedFeature), port(&kTextSpeedFeature),
+    port(&kGameFixesFeature),
     port(&key_guide::kKeyGuideFeature),
     port(&kOptionsFeature),
     port(&kPlayTimeFeature),

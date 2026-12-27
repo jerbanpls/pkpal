@@ -6,15 +6,14 @@
 use super::guard::{Guard, Need};
 use super::run::{Ended, Run};
 use super::shaders::{self, Marker, SPIRV, TRANSLATOR_REV};
-use super::{archive, tools};
-use crate::jobs::Job;
+use super::{archive, stage, tools};
+use crate::jobs::{Job, Stop};
 use crate::platform::{self, Priority};
 use crate::{fsutil, i18n, Error, Result};
 use std::collections::HashSet;
 use std::io::Write;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
 const CHUNK: usize = 7000;
 const EXTRACT_JOBS: usize = 4;
@@ -23,6 +22,10 @@ const EXTRACTOR: Need = Need { kept: 512 * MB, per_job: 512 * MB };
 /// The translator with its fast memory handling (the .NET server mode): 0.45 GB with one job, 0.65 with 8, 0.85 with 14. The sparing one
 /// takes 0.3 GB with one job, but more than the fast one from two on, and is no faster with several.
 const TRANSLATOR: Need = Need { kept: 512 * MB, per_job: 48 * MB };
+
+/// A module is about 260 KB, which .NET takes for large and clears away only together with everything else, and its room for new
+/// objects is small beside what one shader needs: a third of the time went into clearing. Large from 4 MB, 64 MB of room (both in hex).
+const ROOMY: [(&str, &str); 2] = [("DOTNET_GCLOHThreshold", "400000"), ("DOTNET_GCgen0size", "4000000")];
 
 fn failed(e: impl std::fmt::Display) -> Error {
     Error::new("build.shaders_failed").detail(e)
@@ -69,10 +72,44 @@ impl Source<'_> {
     }
 }
 
-/// Brings the cache of `game_dir` to the whole game. `share`: what this takes of the whole job.
-pub(super) fn cache(job: &Job, game_dir: &Path, source: &Source, jobs: usize, priority: Priority, share: Range<f32>) -> Result<()> {
+/// The blocks every session needs, one name a line: 6 % of all. A block that is not among them and not translated yet when the game asks
+/// for it is translated then, and the game waits. Made by tools/shaders/scripts/first_shaders.py.
+const FIRST: &str = include_str!("../../assets/first_shaders.txt");
+
+/// How far `cache` goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Part {
+    /// Until the game can be played.
+    First,
+    Whole,
+    /// Whole, for a player who may start the game meanwhile: then it pauses.
+    Rest,
+}
+
+/// The blocks to translate, those of `first` in front, and how many of these there are. None: this game does not have most of them.
+fn in_order<'a>(rows: &'a [String], done: &HashSet<String>, first: &HashSet<&str>) -> (Vec<&'a String>, Option<usize>) {
+    let is_first = |row: &&String| first.contains(column(row, 0));
+    let known = rows.iter().filter(is_first).count();
+    let todo = rows.iter().filter(|row| !done.contains(column(row, 0)));
+    let (mut order, rest): (Vec<&String>, Vec<&String>) = todo.partition(is_first);
+    let count = order.len();
+    order.extend(rest);
+    (order, (known * 2 > first.len()).then_some(count))
+}
+
+/// Brings the cache of `game_dir` to the whole game, or to its first part. `share`: what this takes of the whole job.
+pub(super) fn cache(
+    job: &Job,
+    game_dir: &Path,
+    source: &Source,
+    jobs: usize,
+    priority: Priority,
+    part: Part,
+    share: Range<f32>,
+) -> Result<()> {
     let old = shaders::marker(game_dir);
-    if shaders::complete(game_dir) && source.made(&old) {
+    let enough = shaders::complete(game_dir) || (part == Part::First && shaders::playable(game_dir));
+    if enough && source.made(&old) {
         return Ok(());
     }
     let cache = game_dir.join("shader_cache");
@@ -88,6 +125,7 @@ pub(super) fn cache(job: &Job, game_dir: &Path, source: &Source, jobs: usize, pr
         romfs: source.key(),
         extracted: old.extracted && source.made(&old),
         complete: false,
+        playable: old.playable && source.made(&old),
         // translations an older translator made stay, and stay marked as its
         translator: if done.is_empty() { TRANSLATOR_REV } else { old.translator },
         storage: if compact { "compact" } else { "loose" }.into(),
@@ -108,20 +146,32 @@ pub(super) fn cache(job: &Job, game_dir: &Path, source: &Source, jobs: usize, pr
     let (header, rows) = read_tsv(&all).map_err(failed)?;
     marker.blocks = rows.len();
     shaders::write_marker(game_dir, &marker)?;
-    let todo: Vec<&String> = rows.iter().filter(|row| !done.contains(column(row, 0))).collect();
-    let total = rows.len() as u64;
+    let (mut todo, first) = in_order(&rows, &done, &FIRST.lines().collect());
+    let early = first.filter(|_| part == Part::First);
+    todo.truncate(early.unwrap_or(todo.len()));
+    let total = early.map_or(rows.len(), |_| todo.len()) as u64;
     let mut finished = total - todo.len() as u64;
     job.phase(i18n::t("build.step_translate"), share.start + width * 0.1..share.end);
-    for part in todo.chunks(CHUNK) {
-        let blocks = Blocks { list: corpus.join("unique.tsv"), header: &header, rows: part.iter().map(|r| r.as_str()).collect(), hash: 0 };
-        chunk(job, game_dir, &mut guard, blocks, priority, compact, |n| job.progress(finished + n, total, ""))?;
-        finished += part.len() as u64;
-        job.progress(finished, total, "");
+    let told = |n: u64| {
+        job.progress(n, total, "");
+        if part == Part::Rest && platform::game_running() {
+            job.stop(Stop::Pause); // one started past this window: it gets the PC, and its own launcher writes into the cache afterwards
+        }
+    };
+    for some in todo.chunks(CHUNK) {
+        let blocks = Blocks { list: corpus.join("unique.tsv"), header: &header, rows: some.iter().map(|r| r.as_str()).collect(), hash: 0 };
+        chunk(job, game_dir, &mut guard, blocks, priority, compact, |n| told(finished + n))?;
+        finished += some.len() as u64;
+        told(finished);
+    }
+    if early.is_some() {
+        marker.playable = true;
+        return shaders::write_marker(game_dir, &marker);
     }
     // the sources are only needed to translate, several GB
     let _ = std::fs::remove_dir_all(&corpus);
     marker.extracted = false;
-    marker.complete = true;
+    (marker.complete, marker.playable) = (true, false);
     shaders::write_marker(game_dir, &marker)
 }
 
@@ -194,7 +244,13 @@ pub(super) fn chunk(
         let mut command = std::process::Command::new(tools::translator());
         command.arg("--batch").arg(input).arg("--out").arg(&stage);
         command.args(["--jobs", &jobs.to_string(), "--host", platform::HARNESS_HOST, "--no-val"]);
+        if compact {
+            command.arg("--one-file");
+        }
         command.env("DOTNET_gcServer", if fast { "1" } else { "0" });
+        if fast {
+            command.envs(ROOMY);
+        }
         job.log(&format!("translator: {jobs} jobs, {} memory handling", if fast { "fast" } else { "sparing" }));
         let run = Run { job, priority, stop_file: None, limit: None };
         // "  <n>/<count>  <s> s" every 500 blocks
@@ -269,8 +325,7 @@ fn commit(game_dir: &Path, stage: &Path, compact: bool, may_be_memory: bool) -> 
     let spirv = game_dir.join(SPIRV);
     std::fs::create_dir_all(&spirv).map_err(failed)?;
     if compact {
-        let hashes: Vec<String> = done.iter().cloned().collect();
-        archive::compact(game_dir, Some(stage), Some(&hashes), &AtomicBool::new(false), |_, _| ()).map_err(failed)?;
+        stage::take(game_dir, stage, &done).map_err(failed)?;
     } else {
         // only what has its row: the translator may have been stopped in the middle of a file
         for name in done.iter().map(|hash| format!("{hash}.spv")).filter(|name| stage.join(name).is_file()) {
@@ -301,7 +356,8 @@ mod tests {
         let stage = dir.join("shader_cache/stage");
         let hash = "0123456789abcdef";
         fsutil::write_atomic(&stage.join("results.tsv"), format!("hash\tstatus\n{hash}\tok\ncut").as_bytes()).unwrap();
-        fsutil::write_atomic(&stage.join(format!("{hash}.spv")), &[1; 64]).unwrap();
+        fsutil::write_atomic(&stage.join("blocks.spv"), &[1; 64]).unwrap();
+        fsutil::write_atomic(&stage.join("blocks.tsv"), format!("hash\toffset\tbytes\n{hash}\t0\t64\n").as_bytes()).unwrap();
         assert_eq!(commit(&dir, &stage, true, true).unwrap().done.len(), 1);
         assert_eq!(archive::Archive::open(&dir).read(hash).unwrap(), [1; 64]);
         assert_eq!(read_tsv(&dir.join(SPIRV).join("results.tsv")).unwrap().1, [format!("{hash}\tok")]);
@@ -309,6 +365,20 @@ mod tests {
         fsutil::write_atomic(&stage.join("results.tsv"), b"").unwrap();
         assert!(commit(&dir, &stage, true, true).unwrap().done.is_empty());
         assert!(read_tsv(&dir.join(SPIRV).join("results.tsv")).unwrap().0.starts_with("hash"));
+    }
+
+    #[test]
+    fn what_every_session_needs_comes_first() {
+        let rows: Vec<String> = ["a\t1", "b\t1", "c\t1", "d\t1"].map(String::from).into();
+        let first = HashSet::from(["b", "d", "gone"]);
+        let names = |done: &[&str]| {
+            let (order, count) = in_order(&rows, &done.iter().map(|d| d.to_string()).collect(), &first);
+            (order.iter().map(|r| column(r, 0)).collect::<String>(), count)
+        };
+        assert_eq!(names(&[]), ("bdac".into(), Some(2)));
+        assert_eq!(names(&["d", "a"]), ("bc".into(), Some(1)));
+        assert_eq!(in_order(&rows[..1], &HashSet::new(), &first).1, None, "another game version");
+        assert!(FIRST.lines().count() > 5000 && FIRST.lines().all(|name| name.len() == 16));
     }
 
     #[test]

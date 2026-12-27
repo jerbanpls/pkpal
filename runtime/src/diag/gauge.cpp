@@ -185,6 +185,7 @@ std::string format_event(const HitchEvent& ev, size_t others) {
     std::string any_thr;
     part(any_thr, "write-fault handler", kHpFaults);
     part(any_thr, "write-watch arming", kHpWwArm);
+    part(any_thr, "of it asking the host", kHpWwArmQuery);
     part(any_thr, "memory pool imports", kHpPoolImport);
     if (!any_thr.empty()) out += "; any thread ms: " + any_thr;
     if (others) {

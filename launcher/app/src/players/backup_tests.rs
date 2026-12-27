@@ -103,6 +103,21 @@ fn only_so_many_copies_stay_and_unknown_kinds_are_left_alone() {
 }
 
 #[test]
+fn a_copy_made_by_hand_outlives_the_automatic_ones() {
+    let d = install("backup-by-hand");
+    put(&d, "pkp.ini", "[backup]\nkeep = 2\n");
+    make(&d, Kind::Timed).unwrap();
+    let mine = make(&d, Kind::ByHand).unwrap().expect("the automatic copy of the same save does not count");
+    for i in 0..5 {
+        put(&d, &format!("save/account/{KEY}/G00/G00.BIN"), &format!("state {i}"));
+        make(&d, if i % 2 == 0 { Kind::Timed } else { Kind::AfterPlay }).unwrap();
+    }
+    let left = list(&d).unwrap();
+    assert!(left.contains(&mine));
+    assert_eq!(left.len(), 3);
+}
+
+#[test]
 fn a_commit_under_way_stops_the_copy_only_while_the_game_runs() {
     let d = install("backup-commit");
     put(&d, &format!("save/account/{KEY}.journal.1"), "x");

@@ -116,6 +116,11 @@ std::shared_ptr<ipc::Service> make_request() {
     });
 }
 
+// Online: the address settings of a private network. IP: automatic, address 10.0.0.2, mask 255.255.255.0, gateway 10.0.0.1; DNS:
+// automatic, 10.0.0.1 twice.
+constexpr uint8_t kIpSetting[0xD] = {1, 10, 0, 0, 2, 255, 255, 255, 0, 10, 0, 0, 1};
+constexpr uint8_t kDnsSetting[0x9] = {1, 10, 0, 0, 1, 10, 0, 0, 1};
+
 std::shared_ptr<ipc::Service> make_general() {
     const bool online = report_online();
     const uint32_t client_id = alloc_client_id();
@@ -133,28 +138,29 @@ std::shared_ptr<ipc::Service> make_general() {
             rsp.put_service(make_request());
             return 0;
         });
-        // Online: a profile and an address setting for a private network. Layouts as recalled from switchbrew (the profile 0x17C
-        // bytes, zeros but for a uuid and a name; the IP setting 0xD bytes, then the DNS setting): the sizes matter more than the fields.
+        // The profile: IP setting (0xD), DNS setting (0x9), proxy setting (0xAA, none), MTU (u16), uuid (0x10), name (0x40), then the
+        // wireless setting (zeros). Layout as recalled from switchbrew.
         cmd(s, "nifm", 5, "GetCurrentNetworkProfile", [online](ipc::Incoming& req, ipc::Outgoing&) -> uint32_t {
             if (!online) return kNifmNoConnection;
             uint8_t prof[0x17C] = {};
-            prof[0] = 0x50; prof[1] = 0x4B; prof[2] = 0x50; prof[3] = 0x41;       // uuid bytes
-            std::memcpy(prof + 0x10, "PKPal", 5);                                 // name
+            constexpr uint16_t kMtu = 1400;
+            std::memcpy(prof, kIpSetting, sizeof kIpSetting);
+            std::memcpy(prof + 0xD, kDnsSetting, sizeof kDnsSetting);
+            std::memcpy(prof + 0xC0, &kMtu, sizeof kMtu);
+            std::memcpy(prof + 0xC2, "PKPA", 4);                                  // uuid
+            std::memcpy(prof + 0xD2, "PKPal", 5);                                 // name
             buf_write(req.output(0), prof, sizeof prof);
             return 0;
         });
         cmd(s, "nifm", 15, "GetCurrentIpConfigInfo", [online](ipc::Incoming& req, ipc::Outgoing& rsp) -> uint32_t {
             if (!online) return kNifmNoConnection;
-            // IpAddressSetting: is_auto=1, address 10.0.0.2, mask 255.255.255.0, gateway 10.0.0.1; DnsSetting: is_auto=1, 10.0.0.1, 10.0.0.1
-            const uint8_t ip[0xD] = {1, 10, 0, 0, 2, 255, 255, 255, 0, 10, 0, 0, 1};
-            const uint8_t dns[0x9] = {1, 10, 0, 0, 1, 10, 0, 0, 1};
             if (req.output(0).addr) {
-                buf_write(req.output(0), ip, sizeof ip);
-                if (req.output(1).addr) buf_write(req.output(1), dns, sizeof dns);
+                buf_write(req.output(0), kIpSetting, sizeof kIpSetting);
+                if (req.output(1).addr) buf_write(req.output(1), kDnsSetting, sizeof kDnsSetting);
             } else {
                 uint8_t raw[0x1C] = {};
-                std::memcpy(raw, ip, sizeof ip);
-                std::memcpy(raw + 0xD, dns, sizeof dns);
+                std::memcpy(raw, kIpSetting, sizeof kIpSetting);
+                std::memcpy(raw + 0xD, kDnsSetting, sizeof kDnsSetting);
                 for (size_t i = 0; i < sizeof raw; i += 4) { uint32_t w; std::memcpy(&w, raw + i, 4); rsp.put(w); }
             }
             return 0;

@@ -110,7 +110,7 @@ pub fn run(mode: std::result::Result<Mode, String>, cfg: Config, trouble: Option
         Ok(Mode::Host(args)) => net::relay::run_here(&args),
         Ok(Mode::SetUp(install)) => match game_dir(&install, &cfg) {
             Ok(game_dir) => {
-                let request = build::setup::Request { game_dir, source: install.dump, add_on: install.dlc, cfg };
+                let request = build::setup::Request { game_dir, source: install.dump, add_on: install.dlc, cfg, early: false };
                 console::run("tab.setup", |job| build::setup::run(job, &request))
             }
             Err(e) => failed(&e),

@@ -67,6 +67,7 @@ Output for the launcher, one per line on stdout:  @progress <phase> <done> <tota
 Exit codes: 0 done, 1 error, 2 cancelled.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -107,6 +108,10 @@ LIFTER = ['nxrecomp', 'include/nxrecomp', 'games/pkp/CMakeLists.txt', 'games/pkp
 # Files of LIFTER that were removed without a change to what the lifter writes, with their last sha256: tree_hash() counts them as if
 # they were there, so the removal alone builds no player's game again. Clear it with the next change to the lifter, which does anyway.
 REMOVED = {}
+# Files of LIFTER rewritten without a change to what the lifter writes (checked over every module of the game), as path: (sha256 of
+# that rewrite, sha256 it is counted as): the rewrite alone builds no player's game again. Any later edit has another sha256 and counts
+# as itself. Clear it with the next change to the lifter that does change the output.
+SAME_OUTPUT = {}
 # what the link takes from sdk/ besides the lifted objects and the runtime library (stamped on its own, as 'runtime')
 if DARWIN:
     SDK_FILES = ['pkp_stub.cpp', 'pkp_rt_api.h', 'guest_segment.py']
@@ -200,6 +205,9 @@ TARGETS = ('android-arm64',)
 # build: nothing below changes it, so its flags, stamps and cache keys stay exactly as they were.
 OPTIONS = {}
 LINK_EXTRA = []                         # use_options(): what the link adds (the test version's profile runtime, the hot-function order)
+# The start program and the lifted code use nothing of the C++ library; zig would build it first, about half of what a small PC waits
+# for at the link. Only the test version's profile_writer.cpp needs it (use_options()).
+ZIG_LINK = ['-nostdlib++']
 BASE_CXXFLAGS = None                    # use_options(): the flags before any option
 STAMP_FORM = {}                         # use_options(): a flag naming a file of the player's -> its form in stamps and cache keys
 PGO_DIR = os.path.join(HERE, 'pgo')     # the optimized build's files (pgo/pkp_pgo.py); pgo/tools: llvm-profdata, the profile runtime
@@ -295,7 +303,7 @@ def use_options(tune_cpu=False, optimize=False, profile=None, order=None, genera
     the profile (cold code size-optimised and split off: Snapdragon 8 Gen 3 cycles per frame -10.7 %, -7.3 % at -O1), function
     sections, hot functions together; clang's warnings off but the mismatch ones (-Wbackend-plugin), which compile_all() counts.
     The player's files are named by content in stamps and cache keys (STAMP_FORM), so a moved game folder keeps them."""
-    global CXXFLAGS, LINK_EXTRA, OPTIONS, BASE_CXXFLAGS
+    global CXXFLAGS, LINK_EXTRA, ZIG_LINK, OPTIONS, BASE_CXXFLAGS
     if BASE_CXXFLAGS is None:           # every call starts from the target's own flags (a build makes the test version first)
         BASE_CXXFLAGS = list(CXXFLAGS)
     flags = list(BASE_CXXFLAGS)
@@ -326,6 +334,7 @@ def use_options(tune_cpu=False, optimize=False, profile=None, order=None, genera
             link += ['-Wl,--symbol-ordering-file=' + order, '-Wl,--no-warn-symbol-ordering']
     CXXFLAGS = flags
     LINK_EXTRA = link
+    ZIG_LINK = [] if generate else ['-nostdlib++']
     OPTIONS = {'tune_cpu': tune_cpu, 'optimize': optimize, 'profile': profile_hash} if (tune_cpu or optimize) else {}
 
 
@@ -415,6 +424,25 @@ def progress(phase, done, total, text):
     say('progress', phase, done, total, text)
 
 
+@contextlib.contextmanager
+def ticking(phase, text, every=5):
+    """A step whose tools report nothing for minutes: says every few seconds how long it has been running, so nobody takes it for hung."""
+    progress(phase, 0, 1, text)
+    over, t0 = threading.Event(), time.time()
+
+    def tick():
+        while not over.wait(every):
+            s = int(time.time() - t0)
+            progress(phase, 0, 1, '%s (%d:%02d)' % (text, s // 60, s % 60))
+    t = threading.Thread(target=tick, daemon=True)
+    t.start()
+    try:
+        yield
+    finally:
+        over.set()
+        t.join()
+
+
 class Fail(Exception):
     pass
 
@@ -449,11 +477,20 @@ def shipped_files(root):
         return None
 
 
+def counted_sha256(root, f):
+    """The sha256 the file root/f counts with in tree_hash() (REMOVED, SAME_OUTPUT)."""
+    if f in REMOVED:
+        return REMOVED[f]
+    have = sha256(os.path.join(root, *f.split('/')))
+    rewrite, before = SAME_OUTPUT.get(f, (None, None))
+    return before if have == rewrite else have
+
+
 def tree_hash(root, rels):
     """One sha256 over the files under root/rel for each rel (a file or a folder, walked in sorted order): each file's path
     relative to root and its sha256. Python's bytecode caches are left out (the lifter's own runs write them), and so is a
-    file in a folder that this package does not ship (shipped_files). REMOVED files count as they were; a missing path
-    counts as missing, so the hash still compares."""
+    file in a folder that this package does not ship (shipped_files). REMOVED and SAME_OUTPUT files count as they were; a missing
+    path counts as missing, so the hash still compares."""
     h = hashlib.sha256()
     shipped = shipped_files(root)
     for rel in rels:
@@ -472,7 +509,7 @@ def tree_hash(root, rels):
             h.update(('%s\0missing\0' % rel).encode())
             continue
         for f in sorted(files):
-            h.update(('%s\0%s\0' % (f, REMOVED.get(f) or sha256(os.path.join(root, *f.split('/'))))).encode())
+            h.update(('%s\0%s\0' % (f, counted_sha256(root, f))).encode())
     return h.hexdigest()
 
 
@@ -498,6 +535,8 @@ def tool_stamp():
              'identity': IDENTITY if DARWIN else 0,
              'modules': [list(m) for m in MODULES],
              'modheader': hashlib.sha256(modheader.render(GAME.modules).encode()).hexdigest()}
+    if TARGET:                           # Android: the forced include and the post-lift rewrite, as in module_stamp()
+        stamp['native'] = tree_hash(RECOMP, ['native'])
     if OPTIONS:                          # only an optimized or tuned build has the key: the normal build's stamp stays as it was
         stamp['options'] = OPTIONS
     return stamp
@@ -537,7 +576,7 @@ def lib_stamp(want, tools, compiler):
     """Everything the module libraries are made from: the stamp of the lift, compile and archive stages. The runtime and
     the SDK files are not in it (they only go into the link)."""
     stamp = {'format': FORMAT, 'main_build_id': want['main_build_id'], 'sha256': want['sha256'], 'compiler': compiler}
-    stamp.update((k, tools[k]) for k in ('lifter', 'sites', 'cxxflags', 'locals', 'modules'))
+    stamp.update((k, tools[k]) for k in ('lifter', 'sites', 'cxxflags', 'locals', 'modules', 'native') if k in tools)
     return stamp
 
 
@@ -854,10 +893,11 @@ def _end_marked(mark):
         time.sleep(0.02)
 
 
-def load_guard():
-    """pkp_guard.py, loaded only for a PC's build (TARGET has its own budget, and the packages for it have no such file)."""
+def load_beside(name):
+    """pkp_guard.py or zig_libs.py, loaded only where they are used: a phone's build (TARGET) has a budget and a compiler of its own, and
+    its package neither file."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location('pkp_guard', os.path.join(HERE, 'pkp_guard.py'))
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, name + '.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -924,7 +964,7 @@ class Runner:
             kill_tree(p)
             _end_marked(p.mark)
 
-        self.guard = load_guard().Guard(jobs, folder, self.check, give_up, say, end)
+        self.guard = load_beside('pkp_guard').Guard(jobs, folder, self.check, give_up, say, end)
         return self
 
     def steady(self, work, per_job, kept=0, workers=1):
@@ -1510,14 +1550,14 @@ def link(runner, lib, out, env):
         # --strip-debug: Zig's Linux output carries full DWARF (1.4 GB against 278 MB stripped); the symbol table stays, so the
         # crash reporter's host frames still resolve.
         cmd = list(COMPILER) + CXXFLAGS + ['-I', SDK, '-I', os.path.join(lib, 'gen'), os.path.join(SDK, 'pkp_stub.cpp')] + libs + [
-            os.path.join(SDK, RUNTIME_LIB), '-o', tmp, '-Wl,-rpath,$ORIGIN', '-Wl,-z,stack-size=134217728', '-Wl,--strip-debug'] + LINK_EXTRA
+            os.path.join(SDK, RUNTIME_LIB), '-o', tmp, '-Wl,-rpath,$ORIGIN', '-Wl,-z,stack-size=134217728', '-Wl,--strip-debug'] + ZIG_LINK + LINK_EXTRA
         rc, tail = runner.run(cmd, env=env, cwd=SDK)
         if rc != 0:
             raise Fail('Linking %s failed (exit %d):\n%s' % (exe, rc, tail))
     else:
         cmd = [ZIG, 'c++', '-target', 'x86_64-windows-gnu', '-mcpu=x86_64+cx16', '-O1', '-fno-exceptions', '-fno-rtti', '-I', SDK, '-I', os.path.join(lib, 'gen'),
                os.path.join(SDK, 'pkp_stub.cpp'), os.path.join(SDK, 'pkp.rc')] + libs + [os.path.join(SDK, RUNTIME_LIB),
-               '-o', tmp, '-Wl,--stack,134217728', '-Wl,--subsystem,windows'] + LINK_EXTRA
+               '-o', tmp, '-Wl,--stack,134217728', '-Wl,--subsystem,windows'] + ZIG_LINK + LINK_EXTRA
         rc, tail = runner.run(cmd, env=env, cwd=SDK)
         if rc != 0:
             raise Fail('Linking pkp.exe failed (exit %d):\n%s' % (rc, tail))
@@ -1802,14 +1842,17 @@ def build(a, out, cancel_file, count=None, cache=True):
     if not TARGET:                       # Android: the on-device driver chose --jobs from the phone's own budget
         a.jobs = runner.guarded(a.jobs, out.build).guard.most
     env = dict(os.environ)
+    zig_libs = None if DARWIN or TARGET else load_beside('zig_libs')
     if not DARWIN:
-        # zig's cache lasts one run, as after linking: a stopped run's can hold an object a power cut left as zeros under a
-        # manifest that survived, which zig hands back as compiled. The objects themselves are kept in obj/ and objcache/
+        # zig's cache of our objects lasts one run, as after linking: a stopped run's can hold an object a power cut left as zeros
+        # under a manifest that survived, which zig hands back as compiled. The objects themselves are kept in obj/ and objcache/.
+        # Its global cache holds the libraries it makes for itself: those stay, checked (zig_libs.py)
         zig_cache = out.at('zig-cache')
         shutil.rmtree(zig_cache, ignore_errors=True)
-        env['ZIG_GLOBAL_CACHE_DIR'] = zig_cache
-        env['ZIG_LOCAL_CACHE_DIR'] = zig_cache
-        no_future_dates(HERE, os.path.dirname(COMPILER[0]))
+        env['ZIG_LOCAL_CACHE_DIR'] = env['ZIG_GLOBAL_CACHE_DIR'] = zig_cache
+        if zig_libs:
+            env['ZIG_GLOBAL_CACHE_DIR'] = zig_libs.opened(os.path.join(out.build, 'zig-libs'), compiler)
+        no_future_dates(HERE, os.path.dirname(COMPILER[0]), env['ZIG_GLOBAL_CACHE_DIR'])
     gen, obj, lib = out.at('lift'), out.at('obj'), out.at('lib')
     reuse = libs_current(lib, libstamp)
     if reuse:                        # only the runtime or the SDK files changed: link the kept libraries again
@@ -1843,11 +1886,11 @@ def build(a, out, cancel_file, count=None, cache=True):
                                  (a.mem_per_job_mb or 0) << 20, count)
         times['compile'] = round(time.time() - t, 1)
     t = time.time()
-    progress('link', 0, 1, 'Linking %s' % EXE)
-    if not reuse:
-        runner.steady(lambda _: archive(runner, obj, lib, libstamp, env, mod_stamps, skip), LINK_MEM)
     try:
-        exe, written = runner.steady(lambda _: link(runner, lib, out, env), LINK_MEM)
+        with ticking('link', 'Linking %s' % EXE):
+            if not reuse:
+                runner.steady(lambda _: archive(runner, obj, lib, libstamp, env, mod_stamps, skip), LINK_MEM)
+            exe, written = runner.steady(lambda _: link(runner, lib, out, env), LINK_MEM)
     except Fail:
         if reuse:                    # a kept library may be damaged: the next Set up builds them again
             try:
@@ -1855,6 +1898,8 @@ def build(a, out, cancel_file, count=None, cache=True):
             except OSError:
                 pass
         raise
+    if zig_libs:
+        zig_libs.seal(env['ZIG_GLOBAL_CACHE_DIR'], compiler)
     times['link'] = round(time.time() - t, 1)
     if not a.keep:
         progress('finish', 0, 1, 'Removing the build files')

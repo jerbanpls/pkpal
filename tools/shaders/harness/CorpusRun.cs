@@ -15,6 +15,7 @@ namespace SpirvHarness
 
         readonly string _out, _reflectCorpus;
         readonly int _jobs, _limit;
+        readonly bool _oneFile;
         readonly TranslatorSettings _settings;
         readonly Validator _validator;
         readonly RunLog _log;
@@ -22,6 +23,7 @@ namespace SpirvHarness
         // the state of the corpus at work
         List<Block> _blocks;
         ResultsTable _table;
+        OutputFile _modules;   // null: a file per block
         Work[] _lanes;
         int _next, _busyLanes;
         long _clock;
@@ -43,8 +45,10 @@ namespace SpirvHarness
             _reflectCorpus = line.ReflectCorpus;
             _jobs = line.Jobs;
             _limit = line.Limit;
+            _oneFile = line.OneFile;
             _settings = line.Translator;
             _validator = line.Validator is string tool ? new Validator(tool, line.TargetEnv, _jobs) : null;
+            if (_oneFile && _validator != null) throw new ArgumentException("--one-file needs --no-val: the validator reads files");
             _log = log;
         }
 
@@ -57,6 +61,7 @@ namespace SpirvHarness
             _log.Step($"{_blocks.Count} blocks loaded, {_jobs} jobs");
 
             long start = Stopwatch.GetTimestamp();
+            using (_modules = _oneFile ? new OutputFile(_out) : null)
             using (_table = new ResultsTable(Path.Combine(_out, "results.tsv")))
             {
                 TranslateAll();
@@ -135,10 +140,14 @@ namespace SpirvHarness
             }
         }
 
-        /// First the complete .spv, then the row: a row is what makes a block count as done.
+        /// First the complete module, then the row: a row is what makes a block count as done.
         void Finish(Block block, BlockResult result)
         {
-            if (result.Output != null)
+            if (result.Output != null && _modules != null)
+            {
+                _modules.Add(block.Hash, result.Output);
+            }
+            else if (result.Output != null)
             {
                 string file = Path.Combine(_out, block.Hash + ".spv");
                 result.Output.WriteTo(file);

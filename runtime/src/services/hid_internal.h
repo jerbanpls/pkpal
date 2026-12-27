@@ -12,6 +12,7 @@
 #include "hid_shm.h"
 #include "nxrt/input_source.h"
 #include "nxrt/jc2_mouse.h"
+#include "nxrt/platform_facts.h"
 #include "services_internal.h"
 
 namespace nxrt::services::hidsvc {
@@ -28,7 +29,9 @@ constexpr uint32_t kEntryHandheld = 8, kEntryOther = 9;   // shared-memory entri
 constexpr uint32_t kDefaultStyles = kTagFullKey | kTagHandheld | kTagJoyDual | kTagJoyLeft | kTagJoyRight;
 constexpr uint32_t kDefaultIdMask = 0x1FF;    // shared-memory entries 0..8: players 1..8 and handheld (Ryujinx MaxControllers 9)
 constexpr int32_t kStickButtonThreshold = 32767 / 2;    // Ryujinx Hid.cs: short.MaxValue / 2
-constexpr uint64_t kSampleNs = 5000000;       // 5 ms between samples (200 Hz), in ns (ScarletNX hid_motion.h dt_ns)
+// Between samples: 5 ms (200 Hz). Phones (facts::kPhone) take 8 ms: a sample writes every npad's rings (about 75 us on a Tensor G2
+// (Mali-G710), 0.6 % of all the game's CPU at 5 ms), and the latest one is read once per frame, which on a phone is 40 ms or more.
+constexpr uint64_t kSampleNs = facts::kPhone ? 8000000 : 5000000;
 constexpr uint32_t kResultInvalidNpadId = res(202, 123);       // Ryujinx ResultCode.InvalidNpadIdType
 constexpr uint32_t kResultInvalidDeviceIndex = res(202, 124);  // Ryujinx ResultCode.InvalidDeviceIndex
 constexpr uint32_t kResultNoHandle = kernel::kOutOfHandles;    // the handle table is full

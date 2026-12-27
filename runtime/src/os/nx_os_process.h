@@ -34,6 +34,8 @@ BOOL GetConsoleMode(HANDLE h, PDWORD mode);
 BOOL SetConsoleMode(HANDLE h, DWORD mode);
 int MessageBoxA(HWND owner, LPCSTR text, LPCSTR caption, UINT type);
 int MessageBoxW(HWND owner, LPCWSTR text, LPCWSTR caption, UINT type);
+// What shows a message box besides the line on the error output; it returns when the message was closed. Null (no window system): the line only.
+void nxos_set_message_box(void (*show)(const char* caption, const char* text));
 
 LANGID GetUserDefaultUILanguage(void);
 LANGID GetUserDefaultLangID(void);

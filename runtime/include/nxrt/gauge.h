@@ -86,6 +86,7 @@ enum HitchPhase : int {
     kHpRenderPipeline,      //   of it: pipeline creation on the render thread
     kHpRenderLockWait,      //   of it: waits for other threads (pool import, background texture job, queue lock)
     kHpWwArm,               // any thread: write-watch arming (holds the region lock exclusive, faults wait for it)
+    kHpWwArmQuery,          //   of it: asking the host for the pages' protection
     kHpRenderPresent,       // render thread: the whole present
     kHpRenderLimiter,       //   of it: the frame limiter's wait
     kHpRenderAcquire,       //   of it: begin_frame (frame slot fence, swapchain image)

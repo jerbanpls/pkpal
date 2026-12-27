@@ -88,9 +88,11 @@ uint32_t g_heap_commit_error = 0;         // GetLastError of the last failed hea
 std::vector<uint64_t> g_commit_bits;      // one bit per 4 KiB page of the section, set by heap_commit
 uint64_t g_committed = 0;                 // bytes of pages whose bit is set
 // Per 4 KiB page of the section, what the host reports for it: 0 never committed, 1 committed but no-access (a decommitted page or one
-// the guest made inaccessible), 2 committed and accessible. VirtualQuery over the section view walks every page table entry of the
+// the guest made inaccessible), 2 committed and read-write, 3 committed and accessible in another way (read-only, executable). What the
+// write tracker does to a page (nxrt/write_watch.h) is not in it. VirtualQuery over the section view walks every page table entry of the
 // run of identical pages (about 75 ms for a 3 GiB committed heap), so is_mapped and protect answer heap ranges from this table.
 std::vector<uint8_t> g_heap_cls;
+std::atomic<uint64_t> g_heap_protects{0};   // counts protect() and heap_decommit() over it, each before its change (heap_is_rw)
 struct Alias {
     uint64_t size;
     uint64_t offset;                      // section offset of the first byte of the view
@@ -427,8 +429,9 @@ bool protect(uint64_t addr, uint64_t size, Prot p) {
             bool all = true;
             for (uint64_t q = p0; q < p1 && all; ++q) all = g_heap_cls[q] != 0;
             DWORD old = 0;
+            g_heap_protects.fetch_add(1, std::memory_order_seq_cst);   // before the change
             if (all && VirtualProtect(reinterpret_cast<void*>(start), static_cast<SIZE_T>(end - start), np, &old)) {
-                std::fill(g_heap_cls.begin() + static_cast<std::ptrdiff_t>(p0), g_heap_cls.begin() + static_cast<std::ptrdiff_t>(p1), np == PAGE_NOACCESS ? uint8_t{1} : uint8_t{2});
+                std::fill(g_heap_cls.begin() + static_cast<std::ptrdiff_t>(p0), g_heap_cls.begin() + static_cast<std::ptrdiff_t>(p1), np == PAGE_NOACCESS ? uint8_t{1} : np == PAGE_READWRITE ? uint8_t{2} : uint8_t{3});
                 return true;
             }
         }
@@ -493,6 +496,18 @@ uint64_t alloc_kernel(uint64_t size, uint64_t align) {
     return a;
 }
 
+uint64_t heap_protects() { return g_heap_protects.load(std::memory_order_seq_cst); }
+
+bool heap_is_rw(uint64_t addr, uint64_t size) {
+    uint64_t start = 0, end = 0;
+    if (!page_span(addr, size, &start, &end)) return false;
+    std::lock_guard hk(g_heap_mu);
+    if (!in_heap_view(start, end)) return false;
+    const auto at = g_heap_cls.begin();
+    return std::all_of(at + static_cast<std::ptrdiff_t>((start - kHeapBase) / kPage), at + static_cast<std::ptrdiff_t>((end - kHeapBase) / kPage),
+                       [](uint8_t v) { return v == 2; });
+}
+
 bool is_mapped(uint64_t addr, uint64_t size) {
     uint64_t start = 0, end = 0;
     if (!page_span(addr, size, &start, &end)) return false;
@@ -501,7 +516,7 @@ bool is_mapped(uint64_t addr, uint64_t size) {
         if (in_heap_view(start, end)) {
             const uint64_t p0 = (start - kHeapBase) / kPage, p1 = (end - kHeapBase) / kPage;
             for (uint64_t q = p0; q < p1; ++q)
-                if (g_heap_cls[q] != 2) return false;
+                if (g_heap_cls[q] < 2) return false;
             return true;
         }
     }
@@ -700,6 +715,7 @@ bool heap_decommit(uint64_t offset, uint64_t size) {
     // (as in smo-recomp's SetMemoryHeapSize), and the alias views still show the section's contents.
     const uint64_t start = offset & ~(kPage - 1);
     const uint64_t end = align_up(offset + size, kPage);
+    g_heap_protects.fetch_add(1, std::memory_order_seq_cst);   // before the change
     if (lazy::on()) {   // lazy pages have no host page: they just stop being committed (before the scope below, which would commit them)
         for (uint64_t p = start / kPage; p < end / kPage; ++p) {
             if (!lazy::lazy(p)) continue;

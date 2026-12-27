@@ -572,13 +572,34 @@ int hook_match_open_box(::Ctx* c, uint64_t, void*) {
     return 1;
 }
 
+// Items in the further pages of a box that is not placed: the game lets a box be picked up when its own page is empty.
+bool pages_left_behind(const BoxStorage& storage, uint8_t type, uint32_t id) {
+    OpenBox box;
+    box.type = type;
+    box.physical = static_cast<uint16_t>(id);
+    const Tabs tabs = available_tabs(box);
+    for (int i = 1; i < tabs.count; ++i)
+        if (storage.slice_has_items(tabs.ids[i])) return true;
+    return false;
+}
+
+// The lowest free id, but first one whose further pages hold items: a box picked up and placed again shows them again.
 bool allocate_box(::Ctx* c, uint8_t type) {
     const BoxStorage storage = box_tabs::box_storage(g.base, type);
+    int free_id = -1;
     for (uint32_t id = 0; id < storage.count; ++id) {
         const uint64_t record = storage.record(id);
         if (!ok(record, layout::kCabinetRecordSize)) return false;
+        if ((rd<uint8_t>(record + layout::kCabinetFlags) & layout::kCabinetOccupied) || storage.slice_has_items(id)) continue;
+        const bool left = pages_left_behind(storage, type, id);
+        if (free_id < 0 || left) free_id = static_cast<int>(id);
+        if (!left) continue;
+        NXLOG_I(kTag, "storage box tabs: the box placed takes id %u, whose further pages hold items", id);
+        break;
+    }
+    if (free_id >= 0) {
+        const uint64_t record = storage.record(static_cast<uint32_t>(free_id));
         const uint8_t flags = rd<uint8_t>(record + layout::kCabinetFlags);
-        if ((flags & layout::kCabinetOccupied) || storage.slice_has_items(id)) continue;
         wr<uint16_t>(record + layout::kCabinetCellX, static_cast<uint16_t>(c->x[1]));
         wr<uint16_t>(record + layout::kCabinetCellY, static_cast<uint16_t>(c->x[2]));
         wr<uint8_t>(record + layout::kCabinetFlags, static_cast<uint8_t>(flags | layout::kCabinetOccupied));

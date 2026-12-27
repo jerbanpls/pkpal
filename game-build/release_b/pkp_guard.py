@@ -112,13 +112,13 @@ def memory():
 
 
 def default_jobs(count=None):
-    """Programs at once: half of up to four threads, else all but two."""
+    """Programs at once: all but one of up to four threads, else all but two."""
     if not count:
         try:
             count = len(os.sched_getaffinity(0))
         except (AttributeError, OSError):
             count = os.cpu_count() or 1
-    return max(1, count // 2) if count <= 4 else count - 2
+    return max(1, count - 1) if count <= 4 else count - 2
 
 
 def _size(count):

@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import org.recompia.pkp.Paths
 import org.recompia.pkp.Profiles
 import org.recompia.pkp.R
+import org.recompia.pkp.SaveFolder
 import org.recompia.pkp.SaveImport
 import org.recompia.pkp.build.Copier
 import org.recompia.pkp.build.FileNode
@@ -186,13 +187,14 @@ fun SavesScreen(vm: AppViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Zips the save folder; returns the number of files. */
+/** Zips the saves; returns the number of files. */
 private fun exportSaves(ctx: Context, uri: Uri): Int {
-    val root = Paths.saveDir
+    val saves = SaveFolder.current()
+    val root = saves.dir
     var n = 0
     (ctx.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write $uri")).use { os ->
         ZipOutputStream(os.buffered()).use { zip ->
-            root.walkTopDown().filter { it.isFile }.forEach { f ->
+            saves.entries().asSequence().flatMap { File(root, it).walkTopDown() }.filter { it.isFile }.forEach { f ->
                 zip.putNextEntry(ZipEntry("save/" + f.relativeTo(root).invariantSeparatorsPath).apply { time = f.lastModified() })
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
@@ -205,17 +207,19 @@ private fun exportSaves(ctx: Context, uri: Uri): Int {
 
 /**
  * Puts a save zip or save folder ([folder]: a picker tree; from this app or a PC) in place: [SaveImport] lays it out for the active
- * player next to the save folder. Then the current save folder moves to <dataRoot>/save-backup-<time>, so nothing is lost. The source
+ * player next to the save folder. Then the current save moves to save-backup-<time> beside it, so nothing is lost. The source
  * is only read; zip entries that would land outside the folder are refused. Returns the backup folder.
  */
 private fun importSaves(ctx: Context, uri: Uri, folder: Boolean): String {
-    val tmp = File(Paths.dataRoot, "save-import.tmp").apply { deleteRecursively(); mkdirs() }
+    val saves = SaveFolder.current()
+    val beside = saves.dir.absoluteFile.parentFile ?: error("no folder beside ${saves.dir}")
+    val tmp = File(beside, "save-import.tmp").apply { deleteRecursively(); mkdirs() }
     try {
         val picked = if (folder) Copier.nodeOf(ctx, uri) ?: error(ctx.getString(R.string.ui_saves_bad_folder))
             else FileNode(File(tmp, "zip").also { unzip(ctx, uri, it) })
         val content = File(tmp, "save")
         try {
-            SaveImport.stage(picked, Paths.saveDir, Profiles.accountKeyOf(Profiles.load().activeProfile().uid), content)
+            SaveImport.stage(picked, saves, Profiles.accountKeyOf(Profiles.load().activeProfile().uid), content)
         } catch (e: SaveImport.Refused) {
             error(ctx.getString(when {
                 e.why == SaveImport.Refusal.SEVERAL -> R.string.ui_saves_several
@@ -224,9 +228,8 @@ private fun importSaves(ctx: Context, uri: Uri, folder: Boolean): String {
             }))
         }
         if (GameSession.gameRunning(ctx)) error(ctx.getString(R.string.ui_storage_running))   // opened since the import began
-        val backup = File(Paths.dataRoot, "save-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
-        if (Paths.saveDir.exists() && !Paths.saveDir.renameTo(backup)) error("cannot move ${Paths.saveDir} to $backup")
-        if (!content.renameTo(Paths.saveDir)) { backup.renameTo(Paths.saveDir); error("cannot move the imported save into place") }
+        val backup = File(beside, "save-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
+        saves.replace(content, backup)
         return backup.path
     } finally { tmp.deleteRecursively() }
 }

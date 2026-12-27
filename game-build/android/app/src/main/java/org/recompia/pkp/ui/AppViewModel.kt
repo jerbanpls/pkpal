@@ -20,6 +20,7 @@ import org.recompia.pkp.GameLauncher
 import org.recompia.pkp.OldFolder
 import org.recompia.pkp.Paths
 import org.recompia.pkp.R
+import org.recompia.pkp.SaveFolder
 import org.recompia.pkp.Storage
 import org.recompia.pkp.build.BuildService
 import org.recompia.pkp.build.Copier
@@ -463,7 +464,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     build = dirSize(Paths.buildDir),
                     library = Paths.gameLibrary(ctx).takeIf { it.isFile }?.length() ?: -1,
                     shaders = dirSize(Paths.shaderCacheDir),
-                    saves = dirSize(Paths.saveDir),
+                    saves = if (Paths.saveDir.isDirectory) SaveFolder.current().size() else -1,
                     logs = dirSize(Paths.logsDir),
                     free = runCatching { Storage.freeBytes() }.getOrDefault(-1),
                     nupFile = nupSource(s)?.let { it.path to it.length() },
@@ -492,7 +493,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSaves() {
-        SaveJob.start(::refresh) { Paths.saveDir.deleteRecursively(); Paths.saveDir.mkdirs(); null }
+        SaveJob.start(::refresh) { SaveFolder.current().delete(); null }
     }
 
     /** Deletes <dataRoot>/dump, add-ons too: a copied or unpacked dump, or what a stopped unpack left there. A dump read in place is

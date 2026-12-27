@@ -11,6 +11,7 @@ mod prepare;
 mod run;
 pub mod setup;
 pub mod shaders;
+mod stage;
 pub mod tools;
 mod translate;
 mod vulkan;

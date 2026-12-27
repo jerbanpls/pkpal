@@ -30,8 +30,8 @@ const SPIRV_REL: &str = "shader_cache/spirv";
 /// zstd level. Decompression speed is the same at every level, so the game reads the archive as fast at 6 as at 12; the level only
 /// costs the launcher time when it writes, and time there is the player's (a Steam Deck or a laptop far more than a desktop). Measured
 /// on 166 MB of the 2.0.1 corpus, one thread: level 12 and 9 both give 3.968x, level 6 gives 3.932x at 121 MB/s against 29 MB/s, level 3
-/// gives 3.760x at 230 MB/s. Level 6 is 0.9 % bigger than 12 for 4x the speed, so that is the level.
-pub const LEVEL: i32 = 6;
+/// gives 3.760x at 230 MB/s. Set up packs about 26 GB while the translator waits: level 3 takes half the time of 6 for 5 % more on disk.
+pub const LEVEL: i32 = 3;
 /// A segment is closed at this much SPIR-V (or SEGMENT_MAX shaders): big enough that the game opens a few dozen files, small enough that
 /// a pause loses little work.
 const SEGMENT_RAW: u64 = 512 << 20;
@@ -233,6 +233,26 @@ fn write_segment(dir: &Path, items: &[(String, Vec<u8>)], threads: usize) -> Res
     Ok(off + items.len() as u64 * ENTRY)
 }
 
+/// Whether a module can go into the archive: whole words, and no more than the game reads.
+pub(super) fn fits(bytes: usize) -> bool {
+    bytes > 0 && bytes.is_multiple_of(4) && bytes as u64 <= MAX_SHADER as u64
+}
+
+/// Whether a segment of so many modules and bytes is closed.
+pub(super) fn full(modules: usize, bytes: u64) -> bool {
+    bytes >= SEGMENT_RAW || modules >= SEGMENT_MAX
+}
+
+/// Writes modules (hash, SPIR-V) as the next segment.
+pub(super) fn add(game_dir: &Path, modules: &[(String, Vec<u8>)]) -> Result<(), String> {
+    write_segment(&archive_dir(game_dir), modules, threads()).map(|_| ())
+}
+
+/// The PC stays usable beside it.
+fn threads() -> usize {
+    super::guard::jobs_on(super::shaders::cpus()).clamp(1, 16)
+}
+
 /// A loose file the archive takes: `<16 hex digits>.spv`.
 fn loose_hash(name: &str) -> Option<&str> {
     let h = name.strip_suffix(".spv")?;
@@ -276,33 +296,20 @@ pub struct Moved {
     pub seconds: f64,
 }
 
-/// Moves the loose files whose hash is in `only` (None: every loose file) into new segments, deleting each after its segment is on disk.
-/// `src`: where the loose files are (None: `shader_cache/spirv`), which Set up points at its stage so a fresh translation is archived
-/// without being written to the game folder first. `progress(done, total)`. Stops between shaders when `cancel` is set (what is moved
-/// stays moved). A file that is not valid SPIR-V (empty, not whole words) stays loose. Ok((moved, finished)).
-pub fn compact(game_dir: &Path, src: Option<&Path>, only: Option<&[String]>, cancel: &AtomicBool, progress: impl FnMut(u64, u64)) -> Result<(Moved, bool), String> {
-    let threads = super::guard::jobs_on(super::shaders::cpus()).clamp(1, 16); // the PC stays usable beside it
-    compact_with(game_dir, src, only, cancel, threads, progress)
-}
-
-/// `compact` on at most `threads` cores. Set up runs it beside the translator (`shaders::run`), which already holds every core, so
-/// there the archive step gets the few the translator leaves and the translation never waits for it.
-pub fn compact_with(game_dir: &Path, src: Option<&Path>, only: Option<&[String]>, cancel: &AtomicBool, threads: usize, mut progress: impl FnMut(u64, u64)) -> Result<(Moved, bool), String> {
+/// Moves the loose files into new segments, deleting each after its segment is on disk. `progress(done, total)`. Stops between shaders
+/// when `cancel` is set (what is moved stays moved). A file that is not valid SPIR-V (empty, not whole words) stays loose.
+/// Ok((moved, finished)).
+pub fn compact(game_dir: &Path, cancel: &AtomicBool, mut progress: impl FnMut(u64, u64)) -> Result<(Moved, bool), String> {
     let t0 = std::time::Instant::now();
-    let loose_dir = src.map(Path::to_path_buf).unwrap_or_else(|| game_dir.join(SPIRV_REL));
-    let spirv: &Path = &loose_dir;
+    let spirv: &Path = &game_dir.join(SPIRV_REL);
     let dir = archive_dir(game_dir);
     let mut todo = loose_hashes_in(spirv);
-    if let Some(only) = only {
-        let want: std::collections::HashSet<&str> = only.iter().map(String::as_str).collect();
-        todo.retain(|h| want.contains(h.as_str()));
-    }
     // in name order: a pause and a continue walk the same list
     todo.sort();
     let total = todo.len() as u64;
     // The reads are handed out across the cores and run ahead of the segment writer: one `fs::read` after another pays the card's
-    // latency 7,000 times per chunk, which on a Steam Deck's SD card is most of the time this function spends.
-    let threads = threads.clamp(1, 16);
+    // latency each time, which on a Steam Deck's SD card is most of the time this function spends.
+    let threads = threads();
     let window = threads * 4;
     let mut moved = Moved::default();
     let mut batch: Vec<(String, Vec<u8>)> = Vec::new();
@@ -345,12 +352,12 @@ pub fn compact_with(game_dir: &Path, src: Option<&Path>, only: Option<&[String]>
         for (h, raw) in part.iter().zip(raws) {
             done += 1;
             let Some(raw) = raw else { continue };
-            if raw.is_empty() || raw.len() % 4 != 0 || raw.len() as u64 > MAX_SHADER as u64 {
+            if !fits(raw.len()) {
                 continue;
             }
             batch_raw += raw.len() as u64;
             batch.push((h.clone(), raw));
-            if batch_raw >= SEGMENT_RAW || batch.len() >= SEGMENT_MAX {
+            if full(batch.len(), batch_raw) {
                 flush(&mut batch, &mut batch_raw, &mut moved)?;
             }
         }

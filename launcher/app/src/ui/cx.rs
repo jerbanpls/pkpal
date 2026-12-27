@@ -3,9 +3,9 @@
 //! What the pages share: the settings, the game folder, the one running job, the game, and messages to the player.
 
 use crate::config::{self, Config};
-use crate::jobs::{Job, Outcome};
+use crate::jobs::{Job, Outcome, Stop};
 use crate::play::start::Running;
-use super::icons::Icons;
+use super::{icons::Icons, rest};
 use crate::ui::Tab;
 use crate::{i18n, log, paths, Error, Result};
 use eframe::egui;
@@ -26,6 +26,8 @@ pub struct Notice {
     pub text: String,
 }
 
+type Work = Box<dyn FnOnce(&Job) -> Result<String> + Send>;
+
 pub struct Cx {
     pub ctx: egui::Context,
     pub cfg: Config,
@@ -36,6 +38,8 @@ pub struct Cx {
     /// The game while it runs, for `play::start::start`.
     pub game: Option<Running>,
     pub(super) job: Option<(&'static str, Job)>,
+    /// What waits until the shaders' job has paused (ui/rest.rs).
+    waiting: Option<(&'static str, Work)>,
     pub(super) notice: Option<Notice>,
     pub(super) go: Option<Tab>,
     pub(super) icons: Icons,
@@ -45,7 +49,7 @@ impl Cx {
     pub(super) fn new(ctx: &egui::Context, cfg: Config, settings_file: Option<PathBuf>, input: Input) -> Cx {
         let game_dir = paths::game_dir(&cfg);
         let icons = Icons::new(cfg.icon);
-        Cx { ctx: ctx.clone(), cfg, settings_file, game_dir, input, game: None, job: None, notice: None, go: None, icons }
+        Cx { ctx: ctx.clone(), cfg, settings_file, game_dir, input, game: None, job: None, waiting: None, notice: None, go: None, icons }
     }
 
     /// `cx.change(|cfg| cfg.gentle_build = true)`: changes the settings and writes them, over what a job has written meanwhile. A
@@ -88,9 +92,10 @@ impl Cx {
         move || ctx.request_repaint()
     }
 
-    /// A job runs: buttons that would start another one, or change what it works on, are switched off.
+    /// A job runs: buttons that would start another one, or change what it works on, are switched off. The shaders' job gives way and
+    /// does not count.
     pub fn busy(&self) -> bool {
-        self.job.is_some()
+        self.waiting.is_some() || self.job.as_ref().is_some_and(|(title, _)| *title != rest::JOB)
     }
 
     /// Starts the one job the window shows; its card has Pause and Cancel. Told, and nothing started, while another one runs.
@@ -98,9 +103,24 @@ impl Cx {
         if self.busy() {
             return self.fail(&Error::new("error.busy"));
         }
+        self.notice = None;
+        if let Some((_, job)) = &self.job {
+            job.stop(Stop::Pause);
+            self.waiting = Some((title, Box::new(work)));
+            return;
+        }
         let wake = self.wake();
         self.job = Some((title, Job::start(title, Arc::new(move |_| wake()), work)));
-        self.notice = None;
+    }
+
+    /// The job that has ended. One that gave way is not told: what waited for it starts.
+    pub(super) fn take_ended(&mut self) -> Option<(&'static str, Outcome)> {
+        let (title, job) = self.job.take_if(|(_, job)| job.finished())?;
+        if let Some((next, work)) = self.waiting.take() {
+            self.start_job(next, work);
+            return None;
+        }
+        job.snapshot().outcome.map(|outcome| (title, outcome))
     }
 
     pub fn say(&mut self, text: impl Into<String>) {

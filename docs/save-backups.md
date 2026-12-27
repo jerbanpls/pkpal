@@ -5,7 +5,7 @@ What the backups on the launcher's **Saves** page do and how they are stored. Th
 ## What it does
 - While the game runs and the player switched it on, the launcher copies the active profile's save every 5, 10 or 15 minutes.
 - When the game closes (the launcher's Play), one more copy is made if backups are on.
-- **Back up now** makes a copy on request, any time.
+- **Make a copy now** makes a copy on request, any time. PKPal never removes such a copy.
 - **Restore** puts a chosen copy back. The game must be closed. The current save is copied first (kind `before-restore`), so a restore can be undone by restoring that copy.
 - Nothing runs unless the player chose a time. Updates never touch the copies.
 
@@ -23,7 +23,7 @@ A folder without a readable `manifest.json` is not a copy. Half-made copies are 
 | key | default | meaning |
 |---|---|---|
 | `interval_minutes` | `0` | `0` is off. The launcher offers 5, 10, 15; any whole number up to 240 works; anything else counts as off. |
-| `keep` | `10` | how many `auto`, `exit` and `manual` copies stay (1 to 50). Three `before-restore` copies are kept apart. |
+| `keep` | `10` | how many `auto` and `exit` copies stay (1 to 50). Three `before-restore` copies are kept apart. `manual` copies are never removed: delete their folders yourself when you no longer need them. |
 | `on_exit` | `1` | one more copy when the game closes (only while `interval_minutes` is not 0). |
 
 The launcher reads these while the game runs. The game itself does not use them.

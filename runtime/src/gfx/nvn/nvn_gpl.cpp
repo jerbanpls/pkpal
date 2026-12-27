@@ -80,6 +80,7 @@ struct Job {
 struct Entry {
     int state = 0;              // 1 building, 2 done (pipe may be null: the build failed)
     VkPipeline pipe = VK_NULL_HANDLE;
+    uint32_t round = 0;         // pipeline_retry_round() when it was done
     void* owner = nullptr;      // the background thread building it (Windows thread handle), for the boost below
     std::atomic<bool> boosted{false};
 };
@@ -373,11 +374,12 @@ void* self_handle() { return nullptr; }
 
 // ---- the part cache -------------------------------------------------------------------------------------------------------------
 // The part for `key`: from the cache, from a build in flight (waits for it) or built here. `render` = called by a draw (counted apart from
-// the workers' builds). A part that failed to build is cached as null so it is not retried at every draw.
+// the workers' builds). A part that failed to build is cached as null so it is not retried at every draw,
+// only in a later round (nvn_pipeline_retry.h).
 VkPipeline get_part(const std::string& key, bool render, const std::function<VkPipeline()>& build) {
     std::unique_lock<std::mutex> lk(g_mu);
     auto it = g_libs.find(key);
-    if (it != g_libs.end()) {
+    if (it != g_libs.end() && !(it->second.state == 2 && !it->second.pipe && it->second.round != pipeline_retry_round())) {
         Entry& e = it->second;
         if (e.state != 2) {
             const auto t0 = Clock::now();
@@ -397,7 +399,8 @@ VkPipeline get_part(const std::string& key, bool render, const std::function<VkP
     }
     Entry& e = g_libs[key];
     e.state = 1;
-    if (!render) e.owner = self_handle();
+    e.boosted.store(false);
+    e.owner = render ? nullptr : self_handle();
     lk.unlock();
     const auto t0 = Clock::now();
     VkPipeline p;
@@ -417,6 +420,7 @@ VkPipeline get_part(const std::string& key, bool render, const std::function<VkP
     }
     lk.lock();
     e.pipe = p;
+    e.round = pipeline_retry_round();
     e.state = 2;
     if (render && ms > 8.0 && key[0] != 'V' && key[0] != 'O' && t_link_key) {      // g_mu is held here
         const std::array<const TranslatedShader*, 3> prog = {t_link_key->stage[0], t_link_key->stage[1], t_link_key->stage[2]};

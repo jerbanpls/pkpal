@@ -527,8 +527,12 @@ uint64_t region_base(const Region* r) { return r ? r->base : 0; }
 bool arm(Region* r, uint64_t first, uint64_t count) {
     if (!r || !count || first >= r->npages || count > r->npages - first) return false;
     nxrt::HitchTimer ht(nxrt::kHpWwArm);
-    ExclusiveLock lk(r);
     to_host_pages(r, first, count);
+    // Asked before the region's lock (memory.cpp takes the two the other way round) and good while the count below stands still. The host's
+    // answer costs a walk over the whole run of like pages, gigabytes of a heap, while every write fault of the region waits for the lock.
+    const uint64_t protects = heap_protects();
+    const bool known_rw = heap_is_rw(r->base + first * kPage, count * kPage);
+    ExclusiveLock lk(r);
     if (any_set(r->ban.get(), first, count)) return false;
     const uint64_t a = r->base + first * kPage, n = count * kPage;
     // A file read (or a mapping change in memory.cpp) into these pages is in progress: leave them alone. Its scope is published before it
@@ -536,14 +540,19 @@ bool arm(Region* r, uint64_t first, uint64_t count) {
     if (os_write_in(a, a + n)) return false;
     lazy::materialize(reinterpret_cast<const void*>(a), n);   // a lazy page has no host page to protect ([memory] lazy_commit)
     // every page committed read-write (the guest may have changed a protection; a page it made read-only is not ours to take)
-    for (uint64_t cur = a; cur < a + n;) {
-        MEMORY_BASIC_INFORMATION mbi{};
-        if (VirtualQuery(reinterpret_cast<void*>(cur), &mbi, sizeof mbi) != sizeof mbi || mbi.State != MEM_COMMIT) return false;
-        const DWORD pr = mbi.Protect & 0xff;
-        const bool already = pr == PAGE_READONLY && all_set(r->prot.get(), (cur - r->base) / kPage,
-                                                            (std::min<uint64_t>(a + n, reinterpret_cast<uint64_t>(mbi.BaseAddress) + mbi.RegionSize) - cur) / kPage);
-        if ((pr != PAGE_READWRITE && !already) || (mbi.Protect & PAGE_GUARD)) return false;
-        cur = std::min<uint64_t>(a + n, reinterpret_cast<uint64_t>(mbi.BaseAddress) + mbi.RegionSize);
+    const bool rw = known_rw && heap_protects() == protects;
+    if (rw && any_set(r->guard.get(), first, count)) return false;
+    if (!rw) {
+        nxrt::HitchTimer hq(nxrt::kHpWwArmQuery);
+        for (uint64_t cur = a; cur < a + n;) {
+            MEMORY_BASIC_INFORMATION mbi{};
+            if (VirtualQuery(reinterpret_cast<void*>(cur), &mbi, sizeof mbi) != sizeof mbi || mbi.State != MEM_COMMIT) return false;
+            const DWORD pr = mbi.Protect & 0xff;
+            const bool already = pr == PAGE_READONLY && all_set(r->prot.get(), (cur - r->base) / kPage,
+                                                                (std::min<uint64_t>(a + n, reinterpret_cast<uint64_t>(mbi.BaseAddress) + mbi.RegionSize) - cur) / kPage);
+            if ((pr != PAGE_READWRITE && !already) || (mbi.Protect & PAGE_GUARD)) return false;
+            cur = std::min<uint64_t>(a + n, reinterpret_cast<uint64_t>(mbi.BaseAddress) + mbi.RegionSize);
+        }
     }
     // Under the exclusive lock no fault is handled until both bits and protection are in place; a write that faults meanwhile waits and
     // then releases the page. A write that lands before the protection does not fault, and the owner's copy (made later) still sees it.

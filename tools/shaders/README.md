@@ -49,6 +49,9 @@ dotnet tools\shaders\build\bin\Release\net10.0\spirv_harness.dll <code.bin> <ctr
 after each. It exists so a caller that translates a corpus in pieces pays the .NET start, the JIT and the thread pool ramp
 once: the launcher's Set up runs it for a whole game's shaders, 7,000 blocks at a time.
 
+`--one-file` writes every module of a corpus into one `blocks.spv`, with their places in `blocks.tsv` (hash, offset, bytes), in place of
+a file each: tens of thousands of small files cost a small PC more time than their translation. It needs `--no-val`.
+
 Output: `<hash>.spv`, `results.tsv` (hash, group, stage, status, spirv-val result, bound resources in Maxwell and Vulkan
 terms, translator messages, draw-time queries) and `summary.txt`. The binding scheme is Ryujinx's Vulkan one (set 0
 uniform buffers with binding 0 reserved for the support buffer, set 1 storage buffers, set 2 textures, set 3 images; see

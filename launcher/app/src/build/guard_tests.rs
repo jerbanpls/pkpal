@@ -73,8 +73,8 @@ fn jobs(guard: &mut Guard, need: Need) -> usize {
 }
 
 #[test]
-fn half_of_few_threads_and_all_but_two_of_many() {
-    assert_eq!([0, 1, 2, 3, 4, 5, 6, 8, 16].map(jobs_on), [1, 1, 1, 1, 2, 3, 4, 6, 14]);
+fn all_but_one_of_few_threads_and_all_but_two_of_many() {
+    assert_eq!([0, 1, 2, 3, 4, 5, 6, 8, 16].map(jobs_on), [1, 1, 1, 2, 3, 3, 4, 6, 14]);
 }
 
 #[test]

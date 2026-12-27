@@ -783,7 +783,7 @@ uint32_t Ldn::initialize(ipc::Incoming&, ipc::Outgoing&) {
     }
     if (!lobby) return 0;
     lobby->set_events(make_events());
-    // Connect now, off the game's thread (Initialize runs at start-up): the first Scan/Create then finds the connection up, or waits for it.
+    // Connect now, off the game's thread (it initializes when the player hosts or visits, not at start-up): the first Scan/Create then finds the connection up, or waits for it.
     if (!lobby->connected()) std::thread([lobby] { lobby->connect(); }).detach();
     return 0;
 }

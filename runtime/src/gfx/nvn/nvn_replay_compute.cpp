@@ -233,6 +233,15 @@ BufRef shadow_of(uint64_t addr, VkDeviceSize size, const BufRef& host, bool writ
             return r;
         }
         if (addr < u.addr + u.size && u.addr < addr + size) {   // overlapping ranges stay coherent in the pool
+            // The first range is bound from its copy already, which goes back whole after the dispatch, over what this one wrote in the
+            // shared part. Whether the game ever does this with a range it writes is not known: the log says so.
+            if (writes || u.writes) {
+                static uint32_t n = 0;   // render thread only
+                if (++n <= 8 || (n & (n - 1)) == 0)
+                    NXLOG_W(kTag, "compute: overlapping ranges in one dispatch: 0x%llx + 0x%llx (%s, copied) and 0x%llx + 0x%llx (%s, in the pool); %u so far",
+                            static_cast<unsigned long long>(u.addr), static_cast<unsigned long long>(u.size), u.writes ? "written" : "read",
+                            static_cast<unsigned long long>(addr), static_cast<unsigned long long>(size), writes ? "written" : "read", n);
+            }
             compute_out_guard(addr, size, kOutDispatch);
             return host;
         }

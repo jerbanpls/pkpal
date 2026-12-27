@@ -22,6 +22,7 @@ namespace SpirvHarness
               --jobs N            blocks at the same time (2)
               --limit N           only the first N distinct blocks (0: all)
               --no-val            do not run spirv-val
+              --one-file          all modules in OUT/blocks.spv, their places in blocks.tsv; needs --no-val
               --spirv-val PATH    the validator (that of VULKAN_SDK, else spirv-val from the PATH)
               --target-env E      handed to the validator (vulkan1.3)
               --host H            desktop or moltenvk: the graphics card the translator is told about (desktop)
@@ -63,6 +64,7 @@ namespace SpirvHarness
         public string Corpus => Value("--batch");
         public string ReflectCorpus => Value("--reflect");
         public int Jobs => Math.Max(1, Number("--jobs", 2));
+        public bool OneFile => Has("--one-file");
         public int Limit => Number("--limit", 0);
 
         /// The validator's program, null when it is off.

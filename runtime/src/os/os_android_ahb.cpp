@@ -19,9 +19,11 @@
 #include <vulkan/vulkan.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <thread>
 
@@ -42,26 +44,33 @@ constexpr const char* kTag = "nvn.pool";
 
 // The range being moved (one at a time, under g_move_mu; moves run on several threads). A fault inside it waits for the move to end.
 std::atomic<uint64_t> g_lo{0}, g_hi{0};
-// The last range a move ended on. A write that faulted while that range was read-only can reach the handler only after the move
+// The last ranges moves ended on. A write that faulted while its range was read-only can reach the handler only after the move
 // has cleared g_lo/g_hi; the page is writable again by then, so the write is run once more instead of being passed on as a crash.
-std::atomic<uint64_t> g_done_lo{0}, g_done_hi{0};
+struct Ended {
+    std::atomic<uint64_t> lo{0}, hi{0};
+    bool holds(uint64_t a) const { return a >= lo.load(std::memory_order_acquire) && a < hi.load(std::memory_order_acquire); }
+};
+Ended g_ended[16];
+std::atomic<uint64_t> g_moves{0};   // moves ended so far; the last one is in g_ended[(g_moves - 1) % 16]
 std::mutex g_move_mu;
 thread_local bool t_mover = false;   // the thread moving a range: its own faults (a page it cannot read) are not waited for
-thread_local uint64_t t_retried = 0;   // address this thread last ran again after a move had ended: a second fault there is real
+// The address this thread last ran again after a move had ended, and g_moves then: a second fault there with no move since is real.
+thread_local uint64_t t_retried = 0, t_retried_at = 0;
 
 LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
     if (t_mover || !ep || !ep->ExceptionRecord || ep->ExceptionRecord->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
     const uint64_t a = static_cast<uint64_t>(ep->ExceptionRecord->ExceptionInformation[1]);
     if (a < g_lo.load(std::memory_order_acquire) || a >= g_hi.load(std::memory_order_acquire)) {
-        // ponytail: only the last ended move is remembered; a fault that sleeps past two whole moves still crashes.
-        if (a >= g_done_lo.load(std::memory_order_acquire) && a < g_done_hi.load(std::memory_order_acquire) && t_retried != a) {
+        const uint64_t moves = g_moves.load(std::memory_order_acquire);
+        const bool moved = std::any_of(std::begin(g_ended), std::end(g_ended), [a](const Ended& e) { return e.holds(a); });
+        if (moved && (t_retried != a || t_retried_at != moves)) {
             t_retried = a;
+            t_retried_at = moves;
             static std::atomic<uint32_t> n{0};   // #1314: shows how often a write reached the handler after its move ended
             const uint32_t k = ++n;
             if (k <= 8 || (k & (k - 1)) == 0)
-                NXLOG_I(kTag, "pool_ahb: write at 0x%llx faulted during the move of [0x%llx, 0x%llx) and ran again after it (%u so far)",
-                        static_cast<unsigned long long>(a), static_cast<unsigned long long>(g_done_lo.load()),
-                        static_cast<unsigned long long>(g_done_hi.load()), k);
+                NXLOG_I(kTag, "pool_ahb: write at 0x%llx faulted during a move of its range and ran again after it (%u so far, %llu moves)",
+                        static_cast<unsigned long long>(a), k, static_cast<unsigned long long>(moves));
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         t_retried = 0;
@@ -124,9 +133,12 @@ bool move(uint64_t lo, uint64_t size, Copy copy, Map map_new) {
         ok = nxrt::fault_guarded(copy) && map_new();   // a page that cannot be read (not committed) ends the move: nothing changes
         if (!ok) mprotect(p, size, PROT_READ | PROT_WRITE);   // the old mapping stays, writable again
     }
-    g_done_hi.store(0, std::memory_order_release);   // the ended range is published whole: never a mix of two moves' bounds
-    g_done_lo.store(lo, std::memory_order_release);
-    g_done_hi.store(lo + size, std::memory_order_release);
+    const uint64_t moves = g_moves.load(std::memory_order_relaxed);
+    Ended& ended = g_ended[moves % std::size(g_ended)];
+    ended.hi.store(0, std::memory_order_release);   // the ended range is published whole: never a mix of two moves' bounds
+    ended.lo.store(lo, std::memory_order_release);
+    ended.hi.store(lo + size, std::memory_order_release);
+    g_moves.store(moves + 1, std::memory_order_release);
     g_hi.store(0, std::memory_order_release);
     g_lo.store(0, std::memory_order_release);
     t_mover = false;

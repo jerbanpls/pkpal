@@ -98,7 +98,7 @@ impl Drop for Turn {
 pub fn start(request: &Request, go_on: &dyn Fn() -> Result<()>, on_end: Box<dyn FnOnce() + Send>) -> Result<Running> {
     let turn = Turn::take()?;
     match setup::stage(&request.game_dir, &request.cfg)? {
-        Stage::Ready => {}
+        Stage::Ready | Stage::Playable => {}
         Stage::NoFiles | Stage::Fresh => return Err(Error::new("play.not_set_up")),
         Stage::Unfinished => return Err(Error::new("play.unfinished")),
         Stage::Update { .. } => return Err(Error::new("play.needs_update")),

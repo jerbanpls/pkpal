@@ -18,6 +18,7 @@ mod overlay;
 mod picker;
 
 mod play;
+mod rest;
 mod saves;
 mod settings;
 mod settings_gameplay;

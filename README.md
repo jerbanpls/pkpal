@@ -58,13 +58,12 @@ legally obtained copy of the game. No game files, keys, dumps, or piracy request
 | [Save backups](docs/save-backups.md) | Automatic copies of your save, and putting one back |
 | [Playing on more than one device](docs/syncing-saves.md) | Keeping one save in step between your devices |
 
-## What's new in 1.0.0-pre5
+## What's new in 1.0.0-pre6
 
-- **Saves and settings:** a power failure or a file held by another program no longer damages them.
-- **Buttons:** a very quick press counts, even when the game runs slowly.
-- **Sound:** it comes back when your headphones or speakers are plugged in late or again.
-- **Picture:** less flicker with FSR 3 and DLSS, and no picture that stays frozen when graphics memory runs short.
-- **Android:** you can switch to another app and come back to the running game.
+- **Bugs of the game itself:** the snowflake party cooking pot works without the other pot's request, an accessory on Professor Tangrowth
+  comes off again, and the 100,000-point photo challenge says so in English.
+- **Set up:** faster, most of all on small PCs. On Windows, Mac and Linux you can play before all shaders are ready.
+- **Saves:** copies you make yourself are never removed to make room for automatic ones.
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 

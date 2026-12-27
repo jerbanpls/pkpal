@@ -60,7 +60,10 @@ impl PlayPage {
             widgets::great_button(ui, false, t("play.running"));
         } else {
             match &data.stage {
-                Ok(Stage::Ready) => {
+                Ok(stage @ (Stage::Ready | Stage::Playable)) => {
+                    if *stage == Stage::Playable {
+                        widgets::note(ui, t("play.rest_note"));
+                    }
                     if widgets::great_button(ui, !cx.busy(), t("play.play")).clicked() {
                         self.start(cx);
                     }

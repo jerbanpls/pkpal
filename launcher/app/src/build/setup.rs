@@ -4,13 +4,15 @@
 
 use super::checks::{self, Level};
 use super::game::{self, Built};
-use super::{prepare, shaders, translate, warmup};
+use super::translate::{self, Part};
+use super::{prepare, shaders, warmup};
 use crate::config::{self, Config};
 use crate::files::{dump, scan, unpack};
 use crate::jobs::Job;
 use crate::platform::{self, Priority};
 use crate::players::settings::{self, File, Key};
 use crate::{i18n, paths, Error, Result};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 pub struct Request {
@@ -20,6 +22,8 @@ pub struct Request {
     /// An add-on as a file of its own.
     pub add_on: Option<PathBuf>,
     pub cfg: Config,
+    /// Stop as soon as the game can be played; `rest` does what is left.
+    pub early: bool,
 }
 
 /// How far the game in a folder is.
@@ -33,6 +37,8 @@ pub enum Stage {
     Unfinished,
     /// A new launcher version: "Finish update". `long`: the game's code is built again (up to an hour), else it is a relink (a minute).
     Update { long: bool },
+    /// Some shaders are still to be translated: the game can be played, and waits a moment for one it lacks.
+    Playable,
     Ready,
 }
 
@@ -41,18 +47,40 @@ pub fn stage(game_dir: &Path, cfg: &Config) -> Result<Stage> {
     if cfg.dump_dir.is_empty() || dump::scan(&cfg.dump_dir).chosen.is_none() {
         return Ok(Stage::NoFiles);
     }
-    Ok(stage_of(game::state(game_dir)?, game_dir.join("build").is_dir(), shaders::complete(game_dir)))
+    Ok(stage_of(game::state(game_dir)?, game_dir.join("build").is_dir(), Shaders::of(game_dir)))
+}
+
+#[derive(Clone, Copy)]
+enum Shaders {
+    TooFew,
+    Enough,
+    All,
+}
+
+impl Shaders {
+    fn of(game_dir: &Path) -> Shaders {
+        if shaders::complete(game_dir) {
+            Shaders::All
+        } else if shaders::playable(game_dir) {
+            Shaders::Enough
+        } else {
+            Shaders::TooFew
+        }
+    }
 }
 
 /// The hidden first run is no condition for playing: it may fail, or meet no shader that is missing, and either way leaves nothing behind.
-fn stage_of(built: Built, begun: bool, shaders: bool) -> Stage {
+fn stage_of(built: Built, begun: bool, shaders: Shaders) -> Stage {
     match built {
         Built::Never if begun => Stage::Unfinished,
         Built::Never => Stage::Fresh,
         Built::Outdated => Stage::Update { long: true },
         Built::Relink => Stage::Update { long: false },
-        Built::Current if shaders => Stage::Ready,
-        Built::Current => Stage::Unfinished,
+        Built::Current => match shaders {
+            Shaders::All => Stage::Ready,
+            Shaders::Enough => Stage::Playable,
+            Shaders::TooFew => Stage::Unfinished,
+        },
     }
 }
 
@@ -86,38 +114,77 @@ pub fn run(job: &Job, request: &Request) -> Result<String> {
     if let Some(add_on) = &request.add_on {
         unpack::import_add_on(job, game_dir, add_on)?;
     }
-    let scanned = dump::scan(&folder.to_string_lossy());
-    let chosen = scanned.chosen.ok_or_else(|| Error::new(scanned.problem).detail(scanned.errors.join(" ")))?;
-    let (exefs, romfs) = (PathBuf::from(&chosen.exefs), PathBuf::from(&chosen.romfs));
+    let files = Files::of(&folder.to_string_lossy())?;
+    let Effort { priority, shader_jobs, build_jobs } = Effort::of(&request.cfg);
     let gentle = request.cfg.gentle_build;
-    let priority = if gentle { Priority::Idle } else { Priority::Low };
-    let (shader_jobs, build_jobs) = checks::jobs_for(shaders::cpus(), platform::this_pc::memory().map(|m| m.total), gentle);
     if game::state(game_dir)? != Built::Current {
         let had_build = game_dir.join("build").exists();
-        let built = game::build(job, game_dir, &exefs, build_jobs, gentle, 0.2..0.6);
+        let built = game::build(job, game_dir, &files.exefs, build_jobs, gentle, 0.2..0.6);
         if built.is_err() && job.cancelling() && !had_build {
             let _ = std::fs::remove_dir_all(game_dir.join("build"));
         }
         built?;
     }
-    let base = (!chosen.romfs_base.is_empty()).then(|| PathBuf::from(&chosen.romfs_base));
-    write_paths(game_dir, request.source.is_some(), &exefs, &romfs, base.as_deref(), &scanned.aoc_dir)?;
+    write_paths(game_dir, request.source.is_some(), &files.exefs, &files.romfs, files.romfs_base.as_deref(), &files.aoc_dir)?;
     // Play asks the same: a build it would refuse is Set up's failure, not a finished Set up that comes back
     let built = game::state(game_dir)?;
     if built != Built::Current {
         return Err(Error::new("build.game_failed").detail(format!("built, but {built:?} for Play")));
     }
-    let main = exefs.join("main");
-    let source = translate::Source {
-        romfs: &romfs,
-        romfs_base: base.as_deref(),
-        main: &main,
-        build: dump::main_build_id(&main).unwrap_or_default(),
-    };
-    translate::cache(job, game_dir, &source, shader_jobs, priority, 0.6..0.93)?;
+    let part = if request.early { Part::First } else { Part::Whole };
+    files.shaders(job, game_dir, shader_jobs, priority, part, 0.6..0.93)?;
     warmup::run(job, game_dir, 0.93..0.96)?;
     prepare::run(job, game_dir, shader_jobs, priority, 0.96..1.0)?;
-    Ok(i18n::t("build.done").into())
+    Ok(i18n::t(if shaders::complete(game_dir) { "build.done" } else { "build.playable" }).into())
+}
+
+/// The shaders that an early end of `run` left out. Pauses when the game starts. Returns the sentence for the end.
+pub fn rest(job: &Job, game_dir: &Path, cfg: &Config) -> Result<String> {
+    if platform::game_running() {
+        return Err(Error::new("build.game_running"));
+    }
+    let Effort { priority, shader_jobs, .. } = Effort::of(cfg);
+    Files::of(&cfg.dump_dir)?.shaders(job, game_dir, shader_jobs, priority, Part::Rest, 0.0..1.0)?;
+    Ok(i18n::t("build.rest_done").into())
+}
+
+/// The game files in the folder the player chose.
+struct Files {
+    exefs: PathBuf,
+    romfs: PathBuf,
+    romfs_base: Option<PathBuf>,
+    aoc_dir: String,
+}
+
+impl Files {
+    fn of(folder: &str) -> Result<Files> {
+        let scanned = dump::scan(folder);
+        let chosen = scanned.chosen.ok_or_else(|| Error::new(scanned.problem).detail(scanned.errors.join(" ")))?;
+        let romfs_base = (!chosen.romfs_base.is_empty()).then(|| PathBuf::from(&chosen.romfs_base));
+        Ok(Files { exefs: chosen.exefs.into(), romfs: chosen.romfs.into(), romfs_base, aoc_dir: scanned.aoc_dir })
+    }
+
+    fn shaders(&self, job: &Job, game_dir: &Path, jobs: usize, priority: Priority, part: Part, share: Range<f32>) -> Result<()> {
+        let main = self.exefs.join("main");
+        let build = dump::main_build_id(&main).unwrap_or_default();
+        let source = translate::Source { romfs: &self.romfs, romfs_base: self.romfs_base.as_deref(), main: &main, build };
+        translate::cache(job, game_dir, &source, jobs, priority, part, share)
+    }
+}
+
+/// What Set up takes of this PC.
+struct Effort {
+    priority: Priority,
+    shader_jobs: usize,
+    build_jobs: usize,
+}
+
+impl Effort {
+    fn of(cfg: &Config) -> Effort {
+        let priority = if cfg.gentle_build { Priority::Idle } else { Priority::Low };
+        let (shader_jobs, build_jobs) = checks::jobs_for(shaders::cpus(), platform::this_pc::memory().map(|m| m.total), cfg.gentle_build);
+        Effort { priority, shader_jobs, build_jobs }
+    }
 }
 
 fn keep_choice(cfg: &Config, folder: &Path) -> Result<()> {
@@ -167,11 +234,12 @@ mod tests {
 
     #[test]
     fn a_built_game_with_its_shaders_can_be_played() {
-        assert_eq!(stage_of(Built::Current, true, true), Stage::Ready);
-        assert_eq!(stage_of(Built::Current, true, false), Stage::Unfinished);
-        assert_eq!(stage_of(Built::Never, true, false), Stage::Unfinished);
-        assert_eq!(stage_of(Built::Never, false, false), Stage::Fresh);
-        assert_eq!(stage_of(Built::Relink, true, true), Stage::Update { long: false });
+        assert_eq!(stage_of(Built::Current, true, Shaders::All), Stage::Ready);
+        assert_eq!(stage_of(Built::Current, true, Shaders::Enough), Stage::Playable);
+        assert_eq!(stage_of(Built::Current, true, Shaders::TooFew), Stage::Unfinished);
+        assert_eq!(stage_of(Built::Never, true, Shaders::TooFew), Stage::Unfinished);
+        assert_eq!(stage_of(Built::Never, false, Shaders::TooFew), Stage::Fresh);
+        assert_eq!(stage_of(Built::Relink, true, Shaders::Enough), Stage::Update { long: false });
     }
 
     #[test]

@@ -8,6 +8,7 @@
 //!
 //! profiles.json keeps version 1's list beside the order, for an older launcher. The records are the truth. Fields this launcher
 //! does not know are kept. A version 1 file is moved over at the first load; records first, then profiles.json in one rename.
+//! When profiles.json does not read, the list comes from the records that are there.
 
 use super::account::BUILT_IN_UID;
 use super::list::{Players, Profile};
@@ -122,8 +123,21 @@ pub(super) fn load(game_dir: &Path) -> Players {
             }
             players
         }
-        Found::Missing | Found::Damaged => default_players(game_dir),
+        Found::Damaged => from_records(game_dir).unwrap_or_else(|| default_players(game_dir)),
+        Found::Missing => default_players(game_dir),
     }
+}
+
+/// The players of a damaged profiles.json, by the records in `profiles/` (a removed player has one too and is listed again); the active one is the one whose save pkp.ini names. None: no
+/// record belongs to that save, so who is active cannot be told.
+fn from_records(game_dir: &Path) -> Option<Players> {
+    let mut ids: Vec<String> = fs::read_dir(game_dir.join(DIR)).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    ids.sort_by_key(|id| (id != DEFAULT_ID, id.clone()));
+    let profiles: Vec<Profile> = ids.iter().filter_map(|id| read_record(game_dir, id)).map(|r| r.profile).collect();
+    let uid = &default_players(game_dir).profiles[0].uid;
+    let active = profiles.iter().find(|p| p.uid.eq_ignore_ascii_case(uid))?.id.clone();
+    log::line("players", &format!("{FILE} does not read: {} players taken from their records", profiles.len()));
+    Some(Players { active, profiles })
 }
 
 fn migrate(game_dir: &Path, players: &mut Players) -> Result<()> {

@@ -59,15 +59,16 @@ pub fn install(job: &Job, release: &Release) -> Result<()> {
     let name = program.file_name().ok_or_else(|| Error::new("care.update.failed").detail("no program name"))?;
     let work = update_apply::begin(&folder)?;
     let done = (|| {
-        job.phase(i18n::t("care.update.download"), 0.0..0.8);
+        job.phase(i18n::t("care.update.download"), 0.0..0.6);
         let package = work.join(&release.file);
         let answer = agent().get(&release.url).call().or_error("care.update.check_failed")?;
         download(job, &mut answer.into_reader(), &package, release)?;
-        job.phase(i18n::t("care.update.unpack"), 0.8..0.95);
+        job.phase(i18n::t("care.update.unpack"), 0.6..0.7);
         let staged = update_apply::unpack(job, &package, &work)?;
-        job.phase(i18n::t("care.update.install"), 0.95..1.0);
+        // the package has about 20,000 small files: on a slow Windows computer this takes minutes
+        job.phase(i18n::t("care.update.install"), 0.7..1.0);
         job.check()?;
-        update_apply::swap(&folder, &staged, &work, name, &|from, to| fs::rename(from, to))
+        update_apply::swap(&folder, &staged, &work, name, &|from, to| fs::rename(from, to), &|n, all| job.progress(n as u64, all as u64, ""))
     })();
     update_apply::end(&folder);
     done

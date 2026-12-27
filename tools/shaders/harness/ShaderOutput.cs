@@ -70,12 +70,17 @@ namespace SpirvHarness
         public void WriteTo(string path)
         {
             using SafeFileHandle file = File.OpenHandle(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+            WriteTo(file, 0);
+        }
+
+        public void WriteTo(SafeFileHandle file, long at)
+        {
             if (_capabilities.Length == 0)
             {
-                RandomAccess.Write(file, _module, 0);
+                RandomAccess.Write(file, _module, at);
                 return;
             }
-            RandomAccess.Write(file, [_module.AsMemory(0, HeaderBytes), _capabilities, _module.AsMemory(HeaderBytes)], 0);
+            RandomAccess.Write(file, [_module.AsMemory(0, HeaderBytes), _capabilities, _module.AsMemory(HeaderBytes)], at);
         }
     }
 }

@@ -29,6 +29,9 @@ pub(super) struct Marker {
     pub extracted: bool,
     pub blocks: usize,
     pub complete: bool,
+    /// Not complete, but the game can be played: the shaders every session needs are there (`first_shaders.txt`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub playable: bool,
     pub translator: u32,
     pub storage: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -53,25 +56,39 @@ pub(super) fn complete(game_dir: &Path) -> bool {
     marker(game_dir).complete && game_dir.join(SPIRV).join("results.tsv").is_file()
 }
 
-/// Translates the shaders the last session met and the cache lacked. Ok(0): none.
+/// Not all shaders are translated, but those every session needs.
+pub fn playable(game_dir: &Path) -> bool {
+    marker(game_dir).playable && game_dir.join(SPIRV).join("results.tsv").is_file()
+}
+
+/// The blocks this translator has refused already; one that only lacked memory is not among them.
+fn refused(game_dir: &Path) -> std::collections::HashSet<String> {
+    if marker(game_dir).translator != TRANSLATOR_REV {
+        return Default::default();
+    }
+    let (_, rows) = translate::read_tsv(&game_dir.join(SPIRV).join("results.tsv")).unwrap_or_default();
+    // columns as in translate.rs commit(): 0 = hash, 9 = error
+    let failed = |row: &&String| !translate::column(row, 9).is_empty() && !translate::column(row, 9).starts_with("OutOfMemoryException");
+    rows.iter().filter(failed).map(|row| translate::column(row, 0).to_string()).collect()
+}
+
+/// Translates the shaders the last session met and the cache lacked, and returns how many it has now. Ok(0): none.
 pub fn add_missing(job: &Job, game_dir: &Path) -> Result<usize> {
     let runtime = game_dir.join(RUNTIME);
     let list = runtime.join("manifest.tsv");
     let io = |e: std::io::Error| Error::new("build.shaders_failed").detail(e);
     gather(&game_dir.join(MISSING), &runtime).map_err(io)?;
     let Ok((header, rows)) = translate::read_tsv(&list) else { return Ok(0) };
-    let cache = archive::Archive::open(game_dir);
+    let (cache, refused) = (archive::Archive::open(game_dir), refused(game_dir));
     // manifest columns (runtime nvn_shaders.cpp dump_missing_block): 10 = hash, 11 = code file, 12 = control file
-    let todo: Vec<&String> = rows
-        .iter()
-        .filter(|row| !archive::has_translation(&game_dir.join(SPIRV), &cache, translate::column(row, 10)))
-        .collect();
+    let lacks = |cache: &archive::Archive, row: &str| !archive::has_translation(&game_dir.join(SPIRV), cache, translate::column(row, 10));
+    let todo: Vec<&String> = rows.iter().filter(|row| !refused.contains(translate::column(row, 10)) && lacks(&cache, row)).collect();
     if todo.is_empty() {
         return Ok(0);
     }
     let input = game_dir.join("shader_cache").join("runtime_todo");
     let mut found = Vec::new();
-    for row in todo {
+    for row in &todo {
         let mut fields: Vec<String> = row.split('\t').map(String::from).collect();
         for field in fields.iter_mut().skip(11).take(2) {
             *field = runtime.join(&*field).to_string_lossy().replace('\\', "/");
@@ -84,7 +101,13 @@ pub fn add_missing(job: &Job, game_dir: &Path) -> Result<usize> {
     let mut guard = Guard::new(job, game_dir, jobs);
     let done = translate::chunk(job, game_dir, &mut guard, blocks, Priority::Low, compact, |_| ());
     let _ = std::fs::remove_dir_all(&input);
-    done
+    done?;
+    let cache = archive::Archive::open(game_dir);
+    let without = todo.iter().filter(|row| lacks(&cache, row)).count();
+    if without > 0 {
+        job.log(&format!("shaders: {without} of {} could not be translated", todo.len()));
+    }
+    Ok(todo.len() - without)
 }
 
 pub(super) fn cpus() -> usize {
@@ -160,7 +183,7 @@ pub fn tidy(job: &Job, game_dir: &Path) -> Result<String> {
         return Err(Error::new("build.game_running"));
     }
     job.phase(crate::i18n::t("build.step_tidy"), 0.0..1.0);
-    let packed = archive::compact(game_dir, None, None, job.stop_flag(), |done, total| job.progress(done, total, ""));
+    let packed = archive::compact(game_dir, job.stop_flag(), |done, total| job.progress(done, total, ""));
     let (_, finished) = packed.map_err(|e| Error::new("build.shaders_failed").detail(e))?;
     if !finished {
         return Err(Error::stopped());
@@ -202,6 +225,18 @@ mod tests {
         assert!(!dir.join(MISSING).exists() && dir.join(RUNTIME).join("c.bin").is_file());
         std::fs::create_dir_all(dir.join("shader_cache/corpus")).unwrap();
         assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
+    fn a_shader_the_translator_refused_is_not_tried_again() {
+        let dir = fsutil::TestDir::new("refused");
+        let row = |hash: &str, error: &str| format!("{hash}\t1\t2\t3\t4\t5\t6\t7\t8\t{error}\n");
+        let results = format!("h\n{}{}{}", row("bad", "Exception: x"), row("full", "OutOfMemoryException: x"), row("good", ""));
+        fsutil::write_atomic(&dir.join(SPIRV).join("results.tsv"), results.as_bytes()).unwrap();
+        write_marker(&dir, &Marker { translator: TRANSLATOR_REV, ..Marker::default() }).unwrap();
+        assert_eq!(refused(&dir).into_iter().collect::<Vec<_>>(), ["bad"]);
+        write_marker(&dir, &Marker { translator: TRANSLATOR_REV - 1, ..Marker::default() }).unwrap();
+        assert!(refused(&dir).is_empty(), "a newer translator tries again");
     }
 
     #[test]

@@ -32,7 +32,7 @@ class SaveImportTest {
         File(it, "device").mkdirs(); File(it, "device/d").writeText("old"); File(it, "device.meta").writeText("old")
     }
 
-    private fun stage(picked: File, current: File = phone()): File = File(tmp.newFolder(), "out").also { SaveImport.stage(FileNode(picked), current, mine, it) }
+    private fun stage(picked: File, current: File = phone()): File = File(tmp.newFolder(), "out").also { SaveImport.stage(FileNode(picked), SaveFolder(current, true), mine, it) }
     private fun File.text(path: String) = File(this, path).readText()
 
     @Test
@@ -82,9 +82,27 @@ class SaveImportTest {
         val several = tmp.newFolder()
         save(several, second, "a"); save(several, stranger, "b")
         val out = File(tmp.root, "refused")
-        fun why(f: File) = assertThrows(SaveImport.Refused::class.java) { SaveImport.stage(FileNode(f), phone(), mine, out) }.why
+        fun why(f: File) = assertThrows(SaveImport.Refused::class.java) { SaveImport.stage(FileNode(f), SaveFolder(phone(), true), mine, out) }.why
         assertEquals(SaveImport.Refusal.SEVERAL, why(several))
         assertEquals(SaveImport.Refusal.NONE, why(tmp.newFolder()))
         assertFalse(out.exists())
+    }
+
+    @Test
+    fun inAFolderThePlayerChoseOnlyTheSavesAreTouched() {
+        val own = phone().also { File(it, "holiday.jpg").writeText("mine"); File(it, "account/notes.txt").writeText("mine") }
+        val saves = SaveFolder(own, false)
+        val pc = tmp.newFolder().also { save(it, stranger, "brought") }
+        val out = File(tmp.newFolder(), "out").also { SaveImport.stage(FileNode(pc), saves, mine, it) }
+        assertFalse(File(out, "holiday.jpg").exists())
+        val backup = File(tmp.newFolder(), "backup")
+        saves.replace(out, backup)
+        assertEquals("brought G00", own.text("account/$mine/G00/G00.BIN"))
+        assertEquals("second G00", own.text("account/$second/G00/G00.BIN"))
+        assertEquals("old G00", backup.text("account/$mine/G00/G00.BIN"))
+        assertFalse(File(own, "account/$mine.commit").exists())
+        saves.delete()
+        assertEquals(listOf("account", "coop-uid.txt", "holiday.jpg"), own.list()!!.sorted())
+        assertEquals(listOf("notes.txt"), File(own, "account").list()!!.toList())
     }
 }

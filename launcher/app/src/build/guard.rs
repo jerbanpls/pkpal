@@ -38,9 +38,9 @@ const MORE: u64 = 256 * MB;
 /// Without getting on for so long, Set up stops.
 const WAIT_AT_MOST: Duration = Duration::from_secs(30 * 60);
 
-/// Jobs at once on so many threads: half of up to four, else all but two.
+/// Jobs at once on so many threads: all but one of up to four, else all but two.
 pub(super) fn jobs_on(cpus: usize) -> usize {
-    if cpus <= 4 { (cpus / 2).max(1) } else { cpus - 2 }
+    if cpus <= 4 { cpus.saturating_sub(1).max(1) } else { cpus - 2 }
 }
 
 /// Set up waited long enough for memory. Also the end of pkp_build.py's guard, which waits as long.
