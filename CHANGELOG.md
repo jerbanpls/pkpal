@@ -4,38 +4,40 @@ Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/rec
 
 ## PKPal 1.0.0-pre6
 
-This update repairs three bugs of the game itself, makes Set up faster, and lets you play sooner.
+This update fixes the same three game bugs as game update 3.0.1, makes setup faster, and lets you play sooner.
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**Update:** Press **Update** in PKPal, then **Finish update**. PKPal translates the game's code once more for the repairs, so this takes longer than after the last updates. Your saves, your settings and the finished shaders are kept. On Android, the game is built once more.
+**You Do Not Need Game Update 3.0.1:** PKPal already fixes the three game bugs that it fixes. Stay on 3.0.0, because PKPal does not accept a 3.0.1 dump.
 
-### Bugs of the game itself
-These repairs are always on and write nothing to your save.
-- Fixed: You could not cook at the snowflake party cooking pot before the request for the ordinary party cooking pot was done.
-- Fixed: An accessory on Professor Tangrowth could stay on for good. You can now always take it off again.
-- Fixed: The English text of the 100,000-point photo challenge said 10,000.
+**How to Update:** Press **Update** in PKPal, then **Finish update**. PKPal translates the game's code once more for the fixes, so this takes longer than after the last updates. Your saves, your settings, and the finished shaders are kept. On Android, the game is built once more.
 
-### All systems
-- Fixed: An object or effect that could not be loaded when memory ran short stayed missing until you started the game again.
-- Fixed: With **Storage box tabs**, items on a box's further pages were hidden after you picked the box up and placed it again. Place a box to see them again.
+### The Three Bugs Fixed by Game Update 3.0.1
+These are PKPal's own fixes for 3.0.0. They are always on and write nothing to your save.
+- **Snowflake Party Cooking Pot:** You can now cook at it before you finish the request for the ordinary party cooking pot.
+- **Professor Tangrowth's Accessory:** An accessory on him could stay on for good. You can now always take it off again.
+- **100,000-Point Photo Challenge:** The English text said 10,000. It now says 100,000.
 
-### Windows, macOS and Linux
-- **Set up** is faster, most of all on small PCs. It also uses one more processor thread on PCs with four; **Gentle build** is as before.
-- You can play before all shaders are ready. PKPal prepares the rest while it is open and you are not playing.
-- Updates join the game's parts faster, and the last step of Set up shows how long it has been running.
-- Copies of a save that you make yourself are never removed to make room for automatic ones.
-- Fixed: If the list of players was damaged, PKPal showed only one player. It now finds the others again.
-- Fixed: PKPal could try to add the same few shaders again after every game.
-- Fixed: The bar stood still for minutes while an update was being installed.
-- Fixed: On Windows, the game stuttered from its start until the world was loaded.
-- Fixed: On Windows, the time in the game could be an hour off in some countries.
-- Fixed: The window could stay black, with sound, after the graphics driver dropped it.
-- Fixed: On Linux and Mac, the game closed without a message when the graphics card stopped answering.
+### All Systems
+- **Missing Objects:** Fixed an object or effect that stayed missing until you restarted the game if it could not be loaded when memory ran short.
+- **Storage Box Tabs:** Fixed items on a box's further pages that were hidden after you picked the box up and placed it again. Place a box to see them again.
+
+### Windows, macOS, and Linux
+- **Faster Setup:** Setup takes less time, especially on small PCs. It also uses one more processor thread on PCs with four. **Gentle build** works as before.
+- **Play Sooner:** You can play before all shaders are ready. PKPal prepares the rest while it is open and you are not playing.
+- **Faster Updates:** Updates join the game's parts faster, and the last step of setup shows how long it has been running.
+- **Safer Save Backups:** PKPal never removes the backups you make yourself to make room for automatic ones.
+- **Player List:** Fixed PKPal showing only one player if the list was damaged. It now finds the others again.
+- **Repeated Shaders:** Fixed PKPal trying to add the same few shaders again after every game.
+- **Update Progress:** Fixed the progress bar standing still for minutes during an update.
+- **Stutter on Windows:** Fixed the game stuttering from its start until the world was loaded.
+- **Clock on Windows:** Fixed the time in the game being an hour off in some countries.
+- **Black Window:** Fixed the window staying black, with sound, after the graphics driver dropped it.
+- **Silent Closing on Linux and Mac:** Fixed the game closing without a message when the graphics card stopped answering.
 
 ### Android
-- Fixed: Import, export and delete of saves used the wrong folder if you had chosen a save folder of your own.
-- Fixed: The game could crash, very rarely, while it moved its memory.
+- **Save Folder:** Fixed import, export, and delete using the wrong folder if you had chosen a save folder of your own.
+- **Rare Crash:** Fixed a very rare crash while the game moved its memory.
 
 ## PKPal 1.0.0-pre5
 
@@ -43,21 +45,21 @@ This update is about bugs: safer saves and settings, fewer freezes, and sound an
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more.
+**How to Update:** Press **Update** in PKPal. Your saves, your settings, and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more.
 
-### All systems
+### All Systems
 - Fixed: If the power failed or another program held a file while the game was saving, the save could end up part old and part new.
-- Fixed: Settings, play time and the player list could be lost if the power failed while they were being saved.
+- Fixed: Settings, play time, and the player list could be lost if the power failed while they were being saved.
 - Fixed: A very quick button or key press could be missed when the game runs slowly.
 - Fixed: With FSR 3 or DLSS, some surfaces and the marker on the ground that shows where something will go could flicker.
 - Fixed: The picture could freeze for good after the graphics card ran short of memory or stopped answering.
 - Fixed: Objects that did not fit in the graphics memory for a moment stayed missing until you started the game again.
 - Fixed: The game stayed silent if your headphones or speakers were not ready when it started, or were unplugged while you played.
-- Fixed: On Linux, Mac and Android, the game could freeze when the device's clock was set back.
+- Fixed: On Linux, Mac, and Android, the game could freeze when the device's clock was set back.
 - Fixed: A changed walking speed or text speed did not work until the next start when you use player profiles.
 - Fixed: In Link Play, a player whose connection broke off could stay in the group.
 
-### Windows, macOS and Linux
+### Windows, macOS, and Linux
 - Fixed: Updates could fail when PKPal is on an exFAT drive, and an update that was cut off could leave PKPal unable to start.
 - Fixed: After you added a newer game update, PKPal could build that one but start the older one.
 - Fixed: On Windows, Set up could stop for good at "Putting the game together" in the first hours after a release, depending on your time zone.
@@ -76,8 +78,8 @@ This update is about bugs: safer saves and settings, fewer freezes, and sound an
 - Fixed: After you opened or closed a folding phone while playing, the text and menus could stay blurry.
 - Fixed: A new player did not get the phone's own menu setting, and renaming a player replaced the nickname they had chosen.
 
-### Known issues
-- Phones with 8 GB of memory run the game slowly, most of all in busy towns.
+### Known Issues
+- Phones with 8 GB of memory run the game slowly, especially in busy towns.
 - On slower PCs and phones, the first picture can take up to a minute after you press **Play**.
 - The small map in the pause menu can stay white if you open the menu right after loading. Wait a few seconds first.
 
@@ -89,11 +91,11 @@ This update shows the game's movies on every system and makes playing with your 
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more.
+**How to Update:** Press **Update** in PKPal. Your saves, your settings, and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more.
 
 ### Android
 - Added: The game's movies are shown.
-- Added: **Edit layout** for the round buttons of the full touch screen mode. Move and resize each one. Wide, normal and upright screens each keep their own layout.
+- Added: **Edit layout** for the round buttons of the full touch screen mode. Move and resize each one. Wide, normal, and upright screens each keep their own layout.
 - Added: Names under those buttons, and a short vibration when you press them. You can switch both off.
 - Added: Frame generation, off by default. It shows extra frames between the game's own, so movement looks smoother. It needs the **Lossless.dll** file from your own copy of Lossless Scaling; PKPal does not contain it. Choose the file in **Settings**. It works only while you play and not with HDR, and it uses more battery.
 - Improved: In the full touch screen mode, the walking stick stays where your thumb lands, running no longer stops when your thumb wobbles, and the camera follows your finger.
@@ -110,21 +112,21 @@ This update shows the game's movies on every system and makes playing with your 
 
 ### Linux and Mac
 - Added: The game's movies are shown.
-- Fixed: On some AMD handhelds with Linux, FSR 3 filled the picture with coloured noise.
+- Fixed: On some AMD handhelds with Linux, FSR 3 filled the picture with colored noise.
 
-### All systems
+### All Systems
 - Fixed: After a message closed, the camera sometimes did not turn with the mouse or your finger until you opened and closed a menu.
 - Fixed: **Hold to Sort** in the bag did not work with a finger. Hold it to sort. With **Sort button in the bag and containers** switched on, a tap or a click is enough.
 - Fixed: Towns could stop loading at very high picture sizes, such as 4K, on graphics cards with 8 GB or more.
-- Fixed: PKPal's messages could disappear when the screen switched between HDR and normal colours.
+- Fixed: PKPal's messages could disappear when the screen switched between HDR and normal colors.
 - Improved: Error messages from the game now appear on the screen.
 - Improved: A **Look sensitivity** above 1 now turns the camera faster. If you had it above 1 before, you may want to lower it.
 - Added: You can switch off the "Preparing shaders" message, in the game under **Settings > Graphics** or in PKPal's settings.
 - Added: The frame rate counter can show the input lag. Set its detail to **Full**. Not every graphics driver can measure it.
 
-### Known issues
+### Known Issues
 - When the game runs slowly, it can miss a very quick button tap. Hold the button a little longer.
-- Phones with 8 GB of memory run the game slowly, most of all in busy towns.
+- Phones with 8 GB of memory run the game slowly, especially in busy towns.
 - On slower PCs and phones, the first picture can take up to a minute after you press **Play**.
 - The small map in the pause menu can stay white if you open the menu right after loading. Wait a few seconds first.
 
@@ -136,7 +138,7 @@ This update makes PKPal safer for your saves on Android, keeps your PC usable du
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more. From 1.0.0-pre2 that took about a minute on our phone, from 1.0.0-pre1 about an hour.
+**How to Update:** Press **Update** in PKPal. Your saves, your settings, and the finished shaders are kept. If PKPal shows **Finish update**, press it. On Android, the game is built once more. From 1.0.0-pre2 that took about a minute on our phone, from 1.0.0-pre1 about an hour.
 
 ### Android
 - Fixed: You could replace or delete saves, or update PKPal, while the game was still open in the background. That could cost you progress. PKPal now asks you to close the game first.
@@ -149,20 +151,20 @@ This update makes PKPal safer for your saves on Android, keeps your PC usable du
 - Fixed: PKPal froze for a few seconds after you pressed **Play**.
 - Fixed: A black window flashed up when PKPal opened or the game started.
 
-### Windows, Linux and Mac
+### Windows, Linux, and Mac
 - Improved: Set up leaves room for your other programs. If memory runs short, it waits and goes on by itself.
 - Fixed: On small screens, parts of the PKPal window and the game window were out of view.
-- Fixed: The picture stayed blurry after you changed the quality from Steam Deck, Legion Go S or Laptop to a higher one.
+- Fixed: The picture stayed blurry after you changed the quality from Steam Deck, Legion Go S, or Laptop to a higher one.
 - Fixed: Friends could be turned away with "wrong password" when you hosted a game.
 
-### All systems
+### All Systems
 - Fixed: Importing a save left out a small part of it.
 - Fixed: PKPal now tells you when the game stopped because of an error.
 
-### Known issues
-- On Linux, Mac and Android, the game's movies are not shown yet.
+### Known Issues
+- On Linux, Mac, and Android, the game's movies are not shown yet.
 - When the game runs slowly, it can miss a very quick button tap. Hold the button a little longer.
-- Phones with 8 GB of memory run the game slowly, most of all in busy towns.
+- Phones with 8 GB of memory run the game slowly, especially in busy towns.
 - On slower PCs and phones, the first picture can take up to a minute after you press **Play**.
 - On Windows, the first click on **Play** after a game may do nothing. Move the mouse a little and click again.
 - On a touch screen, **Hold to Sort** in the bag does not react.
@@ -178,7 +180,7 @@ This update fixes the problems found in the first test build. **If you play on W
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**Update:** Press **Update** in PKPal. Your saves, your settings and the finished shaders are kept. If the game used to freeze on your first visit to a town, press **Set up again** once. On Android: install the update and open PKPal. It tells you if there is one more step.
+**How to Update:** Press **Update** in PKPal. Your saves, your settings, and the finished shaders are kept. If the game used to freeze on your first visit to a town, press **Set up again** once. On Android: install the update and open PKPal. It tells you if there is one more step.
 
 ### Windows
 - Fixed: Set up stopped right away with the message "Parts of the package are missing".
@@ -191,7 +193,7 @@ This update fixes the problems found in the first test build. **If you play on W
 ### Android
 - Fixed: Phones with 8 GB of memory now use the low-memory settings, as intended.
 
-### Windows, Linux and Mac
+### Windows, Linux, and Mac
 - Fixed: On PCs with a basic graphics chip, the game could freeze for up to 10 seconds on your first visit to a town.
 - Fixed: Updates did not reach the game if you use a Mac or chose your own game folder.
 
@@ -202,13 +204,13 @@ The first test build of PKPal. PKPal, by a co-creator of Recompia. An independen
 **You must own the game and supply your own dump of it, game update 3.0.0.** PKPal contains no game files.
 
 ### Highlights
-- Added native play on Linux, Android, Windows and macOS, built on your own device from your own dump
+- Added native play on Linux, Android, Windows, and macOS, built on your own device from your own dump
 - Added Link Play on the home network: PCs and phones find each other, nothing to type
-- Added a new app icon on Android, with a choice of three in Settings under Look: leaf (the default), flower or bouquet
+- Added a new app icon on Android, with a choice of three in Settings under Look: leaf (the default), flower, or bouquet
 - Changed what a new player starts with: the plain game, with every extra off
 - Added a garden look to the launcher, by day and by night, and three icons to choose from
 
-### Good to know first
+### Good to Know First
 - This is a test build. Make a copy of your save before you bring it over
 - The Windows and macOS versions are built, but we have not tested them. Please tell us how it went
 - Install PKPal into a folder of its own, next to Recompia if you have it. PKPal is a separate app on Android too
@@ -217,31 +219,31 @@ The first test build of PKPal. PKPal, by a co-creator of Recompia. An independen
 - Two devices with a copy of the same save cannot visit each other
 - Everyone who plays together needs this version. PKPal does not meet players of Recompia
 
-### Known issues
-- On Linux, Mac and Android the game's movies are not shown yet
+### Known Issues
+- On Linux, Mac, and Android the game's movies are not shown yet
 - On a touch screen, **Hold to Sort** in the bag does not react
 - On Android, the phone's keyboard can cover the crafting search box
 - The pause menu's small map can stay white if you open the menu within seconds of loading. Wait a little after loading before you open it
 
-### Playing together
-- Link Play has three choices: Off, Home network (the default) and Internet
+### Playing Together
+- Link Play has three choices: Off, Home network (the default), and Internet
 - Internet play works only through a relay that you or a friend runs, or straight to the host. It is not encrypted
 - Cloud Islands (experimental) works only with a server you run yourself
 
-### Optional extras, off until you change them
+### Optional Extras, Off Until You Change Them
 - Faster walking and faster message text
-- Sorting in the bag, storage box tabs and a search in the crafting screen
+- Sorting in the bag, storage box tabs, and a search in the crafting screen
 - Weather of your choice
 - Cheats and an item editor. They change your save: back it up first
 - Achievements read from your save, kept on your device
 
 ### Privacy
-- No account, no telemetry and no public server
+- No account, no telemetry, and no public server
 - The check for updates is off until you switch it on; the button always works
 
-### Not included
+### Not Included
 - Game version 2.0.1a
 - Co-op saves made with other projects. PKPal does not support them, and never deletes them
 
-### Check your download
+### Check Your Download
 - Compare the file with `SHA256SUMS.txt` on the release page
