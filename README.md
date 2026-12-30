@@ -1,4 +1,4 @@
-<p><img src="docs/assets/pkpal-logo.png" alt="PKPal" width="480"></p>
+<p align="center"><img src="docs/assets/pkpal-logo.png" alt="PKPal" width="480"></p>
 
 # PKPal: Pokopia on PC, Steam Deck, Android, and Mac
 
