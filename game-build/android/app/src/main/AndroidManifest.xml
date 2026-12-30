@@ -78,6 +78,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".IconPal"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:icon="@mipmap/ui_ic_launcher_pal"
+            android:roundIcon="@mipmap/ui_ic_launcher_pal"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- The game (SDL). Own process: SDL's statics and the runtime's address reservation start fresh each launch.
              Not exported: only the app's own Home starts the game. Test builds (src/debug manifest) export it for adb runs. -->

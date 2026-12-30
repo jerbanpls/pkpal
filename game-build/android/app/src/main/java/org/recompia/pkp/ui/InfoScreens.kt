@@ -157,7 +157,7 @@ fun AboutScreen(onBack: () -> Unit) {
     val open = { url: String -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     Page(stringResource(R.string.ui_about), onBack, side = {
         GlassCard(Modifier.fillMaxWidth()) {
-            Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.fillMaxWidth().widthIn(max = 360.dp))
+            Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 300.dp).fillMaxWidth())
             Text(stringResource(R.string.ui_about_version, version), style = MaterialTheme.typography.titleMedium, color = Rc.text)
             Text(stringResource(R.string.ui_about_body), style = MaterialTheme.typography.bodyLarge, color = Rc.text2)
             Text(stringResource(R.string.ui_about_license), style = MaterialTheme.typography.bodyMedium, color = Rc.text2)

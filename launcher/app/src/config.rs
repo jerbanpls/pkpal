@@ -49,10 +49,12 @@ pub enum Icon {
     Leaf,
     Flower,
     Bouquet,
+    /// The P of the PKPal logo.
+    Pal,
 }
 
 impl Icon {
-    pub const ALL: [Icon; 3] = [Icon::Leaf, Icon::Flower, Icon::Bouquet];
+    pub const ALL: [Icon; 4] = [Icon::Leaf, Icon::Flower, Icon::Bouquet, Icon::Pal];
 }
 
 impl<'de> Deserialize<'de> for Icon {

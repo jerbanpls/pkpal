@@ -128,7 +128,7 @@ fun SetupScreen(vm: AppViewModel, onHelp: () -> Unit = {}, onDone: () -> Unit) {
                 // scrolls on short screens (a 411 dp tall landscape phone cut the step list after step 3)
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(0.4f).fillMaxHeight()) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), verticalArrangement = Arrangement.Center) {
-                        Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.fillMaxWidth().widthIn(max = 420.dp))
+                        Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 300.dp).fillMaxWidth())
                         Spacer(Modifier.height(16.dp))
                         Text(stringResource(R.string.ui_tagline), style = MaterialTheme.typography.titleLarge, color = Rc.text2)
                         Spacer(Modifier.height(32.dp))

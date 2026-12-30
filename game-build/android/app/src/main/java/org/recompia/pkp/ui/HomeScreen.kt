@@ -99,7 +99,7 @@ private fun Hero(vm: AppViewModel, ui: UiState, job: org.recompia.pkp.build.Buil
     val act = activity()
     val running = rememberGameRunning()   // no copy or unpack goes on under the open game
     val saves by SaveJob.state.collectAsStateWithLifecycle()   // Play waits for an import, or the game would write into what it replaces
-    Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 380.dp).fillMaxWidth())
+    Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 280.dp).fillMaxWidth())
     val adreno = remember { GpuDriver.isAdreno() }
     var driverRead by remember { mutableStateOf(false) }
     val driver = androidx.compose.runtime.produceState<GpuDriver.Meta?>(null, ui.status, ui.session) {

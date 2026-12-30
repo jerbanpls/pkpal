@@ -44,7 +44,8 @@ import org.recompia.pkp.R
 enum class AppIcon(val alias: String, @param:StringRes val label: Int, @param:DrawableRes val foreground: Int) {
     LEAF("org.recompia.pkp.MainActivity", R.string.ui_set_icon_leaf, R.drawable.ui_ic_launcher_fg_leaf),
     FLOWER("org.recompia.pkp.IconFlower", R.string.ui_set_icon_flower, R.drawable.ui_ic_launcher_fg_flower),
-    BOUQUET("org.recompia.pkp.IconBouquet", R.string.ui_set_icon_bouquet, R.drawable.ui_ic_launcher_fg_bouquet);
+    BOUQUET("org.recompia.pkp.IconBouquet", R.string.ui_set_icon_bouquet, R.drawable.ui_ic_launcher_fg_bouquet),
+    PAL("org.recompia.pkp.IconPal", R.string.ui_app_name, R.drawable.ui_ic_launcher_fg_pal);
 
     companion object {
         /** The icon on show, from each alias's enabled setting (a PackageManager.COMPONENT_ENABLED_STATE_*); null when it is not exactly one. */

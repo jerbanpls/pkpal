@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 PKPal contributors
-//! PKPal's icons, one of which the player chooses. They are drawn by tools/art/draw_icons.py. What a package holds (the program's own
+//! PKPal's icons, one of which the player chooses. They are made by tools/art/draw_icons.py, the P
+//! of the PKPal logo by draw_logo.py. What a package holds (the program's own
 //! icon on macOS, the system's menu entry on NixOS) is always the leaf.
 
 use super::{menu, steam};
@@ -13,6 +14,7 @@ pub fn png(icon: Icon) -> &'static [u8] {
         Icon::Leaf => include_bytes!("../../assets/icons/leaf-256.png"),
         Icon::Flower => include_bytes!("../../assets/icons/flower-256.png"),
         Icon::Bouquet => include_bytes!("../../assets/icons/bouquet-256.png"),
+        Icon::Pal => include_bytes!("../../assets/icons/pal-256.png"),
     }
 }
 

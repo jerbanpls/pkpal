@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 pub(super) struct Icons {
     /// By icon, each decoded when it is first shown.
-    pictures: [Option<TextureHandle>; 3],
+    pictures: [Option<TextureHandle>; Icon::ALL.len()],
     /// The one the window has.
     shown: Icon,
     /// The menu and Steam have still to get it.

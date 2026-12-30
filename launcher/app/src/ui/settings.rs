@@ -277,7 +277,7 @@ impl SettingsPage {
         let mut icon = cx.cfg.icon;
         ui.label(t("settings.icon"));
         ui.horizontal_wrapped(|ui| {
-            for (one, name) in [(Icon::Leaf, t("settings.icon_leaf")), (Icon::Flower, t("settings.icon_flower")), (Icon::Bouquet, t("settings.icon_bouquet"))] {
+            for (one, name) in [(Icon::Leaf, t("settings.icon_leaf")), (Icon::Flower, t("settings.icon_flower")), (Icon::Bouquet, t("settings.icon_bouquet")), (Icon::Pal, "PKPal")] {
                 let picture = cx.icons.picture(ui.ctx(), one);
                 widgets::choose_picture(ui, &mut icon, one, &picture, name);
             }
