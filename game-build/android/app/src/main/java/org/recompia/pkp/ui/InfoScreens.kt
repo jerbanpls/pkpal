@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -157,7 +158,7 @@ fun AboutScreen(onBack: () -> Unit) {
     val open = { url: String -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     Page(stringResource(R.string.ui_about), onBack, side = {
         GlassCard(Modifier.fillMaxWidth()) {
-            Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.widthIn(max = 300.dp).fillMaxWidth())
+            Image(painterResource(R.drawable.ui_logo), stringResource(R.string.ui_app_name), Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 300.dp).fillMaxWidth())
             Text(stringResource(R.string.ui_about_version, version), style = MaterialTheme.typography.titleMedium, color = Rc.text)
             Text(stringResource(R.string.ui_about_body), style = MaterialTheme.typography.bodyLarge, color = Rc.text2)
             Text(stringResource(R.string.ui_about_license), style = MaterialTheme.typography.bodyMedium, color = Rc.text2)
