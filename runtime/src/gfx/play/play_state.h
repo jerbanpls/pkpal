@@ -106,8 +106,7 @@ struct G {
     // pulled, and where it is: a trigger on its way back is no press)
     struct PadPresses { uint32_t buttons = 0; int16_t pulled[2] = {}, trigger[2] = {}; };
     std::map<uint32_t, PadPresses> pad_presses;
-    bool overlay_combo_held = false;   // poll_pads: the [overlay] pad combination was held at the last poll (the menu toggles on the rising edge)
-    bool quit_combo_held = false;      // poll_pads: the [quit] pad combination was held on a pad at the last poll (the prompt opens on the rising edge)
+    PadShortcut overlay_shortcut, quit_shortcut;   // poll_pads: the [overlay] and [quit] pad buttons, as they were at the last poll
 
     // frame state (main thread)
     uint64_t update_seq = 0, aim_seq = 0;

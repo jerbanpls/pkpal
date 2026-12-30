@@ -318,6 +318,15 @@ void device_motor(uint64_t now, bool pad_motors) {
 
 // Reads every pad this window plays (own_pads: all the open ones, or in split screen its one), merges them (buttons OR, the stick with the
 // larger deflection wins) and publishes the result to the source.
+// The [overlay] pad buttons, 0 when they are the [quit] pad's: one press would open two things. The log says so once for each such pair.
+static uint32_t overlay_buttons(const Settings& s) {
+    static uint32_t told = 0;
+    if (s.overlay.pad == 0 || s.overlay.pad != s.quit.pad) return s.overlay.pad;
+    if (std::exchange(told, s.overlay.pad) != s.overlay.pad)
+        NXLOG_W(kTag, "[overlay] pad is the same combination as [quit] pad (%s): ignored, pick another", pad_combo_text(s.overlay.pad).c_str());
+    return 0;
+}
+
 void poll_pads(uint64_t now) {
     G& st = g();
     PadFrame pf;
@@ -341,16 +350,8 @@ void poll_pads(uint64_t now) {
     bool pad_motors = false;   // a pad that is read has motors; otherwise the device's own motor plays the rumble (touch controls)
     const uint32_t quit_combo = st.settings.quit.pad;
     bool quit_held = false, overlay_held = false;
-    // [overlay] pad: the same combination as the quit one would open two things at once, so it is ignored (warned about once per pair)
-    uint32_t overlay_combo = st.settings.overlay.pad;
-    if (overlay_combo && overlay_combo == quit_combo) {
-        static uint32_t warned = 0;
-        if (warned != overlay_combo) {
-            warned = overlay_combo;
-            NXLOG_W(kTag, "[overlay] pad is the same combination as [quit] pad (%s): ignored, pick another", pad_combo_text(overlay_combo).c_str());
-        }
-        overlay_combo = 0;
-    }
+    const uint32_t overlay_combo = overlay_buttons(st.settings);
+    const auto holds = [](uint32_t down, uint32_t combo) { return combo != 0 && (combo & ~down) == 0; };
     for (size_t i = 0; i < n; ++i) {
         // [pad] controller: the other pads are not read at all (no input, no quit combination, no rumble). Not in split screen: the
         // window's one pad is [split] pad's (own_pads), and a number chosen for the whole PC would leave the other windows with none.
@@ -366,9 +367,10 @@ void poll_pads(uint64_t now) {
                 axis = std::max(axis, std::exchange(p.pulled[t], int16_t{0}));
             }
         }
-        // the quit combination: every button of it held on this one pad (physical buttons, before [padmap])
-        if (quit_combo && (pad_src_held(raw, st.settings.pad) & quit_combo) == quit_combo) quit_held = true;
-        if (overlay_combo && (pad_src_held(raw, st.settings.pad) & overlay_combo) == overlay_combo) overlay_held = true;
+        // the shortcuts: all their buttons on this one pad (physical buttons, before [padmap])
+        const uint32_t down = pad_src_held(raw, st.settings.pad);
+        quit_held |= holds(down, quit_combo);
+        overlay_held |= holds(down, overlay_combo);
         hid::NpadInput tmp;
         map_pad(raw, st.settings.pad, &tmp);
         {   // a pressed button or a stick well off centre makes this the pad the prompts follow
@@ -407,12 +409,10 @@ void poll_pads(uint64_t now) {
     // The quit prompt opens on the rising edge of the combination. It opens before the overlay sees this poll, so the combination's buttons
     // are held back from now on (set_keyboard_pad below), and after the prompt closes until they are released. A button of it pressed alone a
     // poll earlier did reach the game.
-    if (st.overlay && quit_held && !st.quit_combo_held) st.overlay->open_quit_prompt();
-    st.quit_combo_held = quit_held;
-    // The overlay menu toggles on the rising edge of its combination. Its buttons are held back from the game until released, so closing the
-    // menu with them does not press them in the game.
-    if (st.overlay && overlay_held && !st.overlay_combo_held && !st.overlay->quit_prompt_open() && !st.overlay->keyboard_open()) st.overlay->toggle();
-    st.overlay_combo_held = overlay_held;
+    if (st.quit_shortcut.began(quit_held) && st.overlay) st.overlay->open_quit_prompt();
+    // The menu's shortcut does nothing under the quit prompt and the on-screen keyboard. The game gets no button while it is held, so the press
+    // that closes the menu does not act in the game.
+    if (st.overlay_shortcut.began(overlay_held) && st.overlay && !st.overlay->quit_prompt_open() && !st.overlay->keyboard_open()) st.overlay->toggle();
     if (overlay_held) pf.buttons = 0;
     // The on-screen keyboard and the quit prompt read the merged pad before it is held back; what it returns stays away from the game (everything while it is
     // open, then the button that closed it until it is released).

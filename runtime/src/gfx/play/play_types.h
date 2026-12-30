@@ -15,6 +15,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "nxrt/extras.h"
@@ -288,10 +289,15 @@ struct QuitSettings {
 };
 
 // ---- overlay shortcut ---------------------------------------------------------------------------------------------------------
-// A pad combination that opens or closes the F1 overlay menu, like the F1 key. Based on pokopia-native (MIT) windows/src/nxrt/front/menu.c @e5d9ac6
-// (Minus + Plus there; here it is off by default, since Minus + Plus is this project's quit combination). Same rules as QuitSettings::pad.
+// The pad buttons that do what F1 does. Both stick clicks by default: L + R is the game's Dive chord (#364) and Select + Start quits.
 struct OverlaySettings {
-    uint32_t pad = pad_src_bit(PadSrc::LeftStick) | pad_src_bit(PadSrc::RightStick);   // [overlay] pad: bits of PadSrc, 0 = off (L3 + R3: L + R is the game's Dive chord, #364); one equal to [quit] pad is ignored with a warning
+    uint32_t pad = pad_src_bit(PadSrc::LeftStick) | pad_src_bit(PadSrc::RightStick);   // [overlay] pad: bits of PadSrc, 0 = off; never the [quit] pad's
+};
+
+// Buttons held together on one pad that do one thing when the last of them goes down, and nothing more until one is lifted.
+struct PadShortcut {
+    bool held = false;
+    bool began(bool now) { return !std::exchange(held, now) && now; }
 };
 
 struct Settings {

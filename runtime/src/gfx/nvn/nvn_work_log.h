@@ -2,8 +2,8 @@
 // What one NVN submission asked the GPU to run: the shader keys of its dispatches (with their group counts) and of its draws, for the
 // report of the submissions the GPU had not finished when the device was lost or the game froze (nvn_gpu.cpp in_flight_report, the log
 // and the freeze dump / crash report). A shader that hangs the GPU (a compute loop whose count was never reached, NVIDIA's TDR) is then
-// named in a player's log on every vendor, with or without [gfx] gpu_checkpoints. Idea from pokopia-native 1.6.7 (MIT) vk_dev.c /
-// vk_replay.c (vk_checkpoint, vk_lost); this is a host-side list per submission slot, no GPU markers.
+// named in a player's log on every vendor, with or without [gfx] gpu_checkpoints. It is a
+// host-side list per submission slot, no GPU markers.
 //
 // One WorkLog per submission slot. The render thread records (dispatch, draw) between reset (the slot is reused: its last serial
 // completed) and seal (the recording ended: its serial is fixed); a record is a 16 or 32-byte copy and an increment, no allocation, no

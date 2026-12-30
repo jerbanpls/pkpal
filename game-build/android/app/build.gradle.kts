@@ -178,7 +178,7 @@ val uiAssets = tasks.register<Copy>("uiAssets") {
                     "LICENSE.NVIDIA-Image-Scaling.MIT.txt", "LICENSE.FidelityFX-FSR1.MIT.txt", "LICENSE.FidelityFX-API.MIT.txt",
                     "LICENSE.Streamline-headers.MIT.txt", "LICENSE.nvn-header-h1k421.MIT.txt", "LICENSE.astc-encoder.Apache-2.0.txt",
                     "LICENSE.bc7enc_rdo.MIT-Apache-2.0.txt", "LICENSE.DejaVu-fonts.Bitstream-Vera.txt",
-                    "LICENSE.FontAwesome-Free.CC-BY-4.0-MIT-OFL.txt", "LICENSE.TablerIcons.MIT.txt", "LICENSE.pokopia-native.MIT.txt", "LICENSE.pokopia-coop.MIT.txt",
+                    "LICENSE.FontAwesome-Free.CC-BY-4.0-MIT-OFL.txt", "LICENSE.TablerIcons.MIT.txt",
                     "LICENSE.coop-flight.MIT.txt", "LICENSE.totk-pc-recomp.MIT.txt", "LICENSE.libnx.ISC.txt", "LICENSE.musl.MIT.txt",
                     "LICENSE.Snapdragon-GSR.BSD-3-Clause.txt", "LICENSE.bcdec.MIT-Unlicense.txt", "LICENSE.libvpx.BSD-3-Clause.txt")
             // libbloodframe.so, the frame generation library (volk's text is above)

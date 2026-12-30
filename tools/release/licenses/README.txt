@@ -24,7 +24,7 @@ Frame generation library of the Android app (libbloodframe.so)
   Bloodframe and lsfg-vk (MIT), dxbc from DXVK (zlib/libpng), pe-parse (MIT), volk (MIT). The Lossless Scaling models it runs are
   not part of any package: they are read from the player's own copy of that program.
 Code adapted from other projects
-  pokopia-native and its co-op module pokopia-coop (MIT), the coop-anything co-op flight recorder (MIT), SuperMarioWonderRecomp (MIT),
+  the coop-anything co-op flight recorder (MIT), SuperMarioWonderRecomp (MIT),
   Ryujinx / ryubing (MIT), totk-pc-recomp (MIT), musl (MIT), libnx (ISC), LLVM libc++abi (Apache-2.0 with LLVM exception), yuzu and Eden (GPL-2.0-or-later), smo-recomp (GPL-3.0),
   Mesa NAK (MIT).
 Shader translator (spirv_harness): Ryujinx's shader translator (MIT, LICENSE.Ryubing.MIT) and the .NET runtime (MIT, with

@@ -4,7 +4,6 @@
 // packed formats); using them anyway is undefined behaviour (blend: VUID-vkCmdDraw-None-06479 family, filter: magFilter-04553 family,
 // vertex: VUID-VkVertexInputAttributeDescription-format-00623). Every decision is a pure function of the device, so the pipeline keys,
 // the pipeline cache and the prewarm lists stay as they are: the guards act where the Vulkan structs are filled.
-// Design from pokopia-native (MIT), windows/src/nxrt/vk/vk_replay.c (blend, filter and vertex checks) @7c3655d.
 // Each guard logs ONE line per (guard, format) the first time it changes something; on a device with the features nothing is logged.
 #pragma once
 #include <cstddef>

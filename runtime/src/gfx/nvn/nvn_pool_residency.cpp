@@ -13,13 +13,11 @@
 //     the CPU writes it) or, when it is hot, has another view (banned) or the arming budget is used up, copied for this submission only and
 //     again in the next one that reads it;
 //   - the cap is the driver's memory budget minus a reserve, not a quarter of the video memory.
-// Idea from pokopia-native (MIT), windows/src/nxrt/vk/vk_mem.c and vk_replay.c: every binding through vkm_use into a device-local mirror,
-// hot pages copied once per submission into its upload command buffer, never a read of host memory.
 //
-// Render-thread cost (#693 follow-up: nvn-render 440-455 ms/s with the residency off, 500-720 with it on, on an RTX 2060), also after
-// vk_mem.c: a read the submission already made current is answered from a small memo (vkm_use's memo[MEMO_N]) without walking its pages;
+// Render-thread cost (#693 follow-up: nvn-render 440-455 ms/s with the residency off, 500-720 with it on, on an RTX 2060):
+// a read the submission already made current is answered from a small memo without walking its pages;
 // the prologue's copies are gathered during the recording and written at its end as one vkCmdCopyBuffer per source with adjacent regions
-// merged (vk_mem.c: one copy with up to 256 regions per pool), not one command per read; the per-page checks run word by word where the
+// merged not one command per read; the per-page checks run word by word where the
 // pool's bitmaps allow. The 10 s line gives the render thread's time in the residency: resolving reads, building the prologue, binds.
 //
 // A read still goes to the pool, counted by reason in the 10 s line: a GPU write into those pages recorded earlier in the same submission
@@ -55,7 +53,7 @@ constexpr uint64_t kMaxReadBytes = 256ull << 20;          // a read over this ma
 constexpr uint64_t kReserveMin = 512ull << 20;            // video memory the copies leave to textures and render targets, at least ...
 constexpr uint64_t kReserveDiv = 8;                       // ... and an eighth of the video memory
 constexpr int64_t kLogPeriodNs = 10'000'000'000;          // the summary line
-constexpr int kMemoN = 32;                                // reads made current in this submission, remembered (vk_mem.c MEMO_N 16)
+constexpr int kMemoN = 32;                                // reads made current in this submission, remembered
 
 enum Why : int {
     kWhyGpuWritten = 0,    // a GPU write into the pages recorded earlier in this submission
