@@ -2060,6 +2060,10 @@ constexpr uint64_t kCraftableCount = M(0xb9b8a8);
 // The Pokedex's entry page (class 0xc4, vtable main + 0x34affb8): kDexPageFrame its per-frame function (slot 5, x0 = page); +kDexPageState
 // u32, 1 it opens, 2 it is open; +kDexPageKind u32, 0 from the list, 1 from a habitat, others a new registration; +kDexPageCreature u16.
 constexpr uint64_t kDexPageFrame = M(0x10a70c0), kDexPageState = 0x90, kDexPageKind = 0xa4, kDexPageCreature = 0xa8;
+// Its tabs (read as at 0x10a6db8): +kDexPageTabs -> +8 -> the first list: i32 +kTabIndex the open one, +8 -> {items, u64 count}; an item is
+// kTabItemSize bytes, u32 kTabItemKind then u16 the tab: 0 Details, 1 Where to Find, 2 Specialties & Likes (Minus is its own "Details").
+constexpr uint64_t kDexPageTabs = 0x80, kTabIndex = 0x98, kTabItemSize = 12;
+constexpr uint32_t kTabItemKind = 0x34, kDexTabLikes = 2;
 // (&actor id) -> u16, the creature a live resident is, the Pokedex's number (0x3f5614 hands it to the Pokedex 0xb7c084).
 constexpr uint64_t kActorCreature = M(0x2ac698);
 // (&position) -> the room there, 0 outdoors; (&position) -> bit 0, the place off the map where hidden characters wait. World + kWorldRoom

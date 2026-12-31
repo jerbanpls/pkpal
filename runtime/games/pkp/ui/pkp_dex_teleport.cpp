@@ -43,7 +43,7 @@ struct State {
     std::atomic<uint32_t> ask{0};      // a creature, or kCancel; the game's frame takes it
     std::atomic<int> label{kGo};
     // the screen's side
-    uint64_t widget = 0, prev = 0;
+    uint64_t widget = 0, prev = 0, page = 0;
     uint32_t set = 0, page_tick = 0;
     uint16_t creature = 0;
     int shown = -1, asked = -1;        // the label on the screen, the label the widget was last filled for
@@ -57,16 +57,17 @@ struct State {
 
 bool on() { return settings::live_bool(settings::Key::DexTeleport); }
 bool page_open() { return g.page_tick && g.tick.load() - g.page_tick <= kPageGap; }
+bool minus_free(uint64_t page) { return dex_resident::entry_tab(page) != layout::kDexTabLikes; }   // that tab has a use of its own for it
 
 // ---- the entry page ----
 
-// Our key guide is in the set while an entry is open, and out of it for every other screen.
+// Our key guide is in the set while an entry is open on a tab that leaves Minus to us, and out of it for every other screen.
 void set_taken(::Ctx* c, uint64_t widget, uint32_t set) {
     if (widget == g.widget) g.widget = 0;
     const auto* at = std::find(std::begin(kPageSets), std::end(kPageSets), set);
     if (at == std::end(kPageSets)) return;
     bool& added = g.added[at - kPageSets];
-    const bool want = on() && page_open();
+    const bool want = on() && page_open() && minus_free(g.page);
     g.widget = widget, g.set = set, g.shown = -1;
     if (!want) g.asked = -1;      // an entry that opens takes its set before its first frame: page_frame then fills it again
     if (!want && !added) return;
@@ -102,8 +103,9 @@ int page_frame(::Ctx* c, uint64_t, void*) {
         g.label = kGo;
         g.ask = kCancel;
     }
+    g.page = page;
     g.page_tick = std::max(g.tick.load(), 1u);
-    if (!key_guide::shows(g.widget, g.set)) return 0;
+    if (!key_guide::shows(g.widget, g.set) || !minus_free(page)) return 0;
     if (pressed & kMinus && g.shown >= 0) g.ask = creature;
     const int label = g.label.load();
     if (g.shown != label && g.asked != label) {

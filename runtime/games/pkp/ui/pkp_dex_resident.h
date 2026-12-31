@@ -10,6 +10,8 @@ namespace nxrt::games::pkp::dex_resident {
 
 // The creature of the entry page (layout::kDexPageFrame's x0) while it is open from the list or a habitat; 0 for a new registration.
 uint16_t entry_creature(uint64_t page);
+// Its open tab (layout::kDexTabLikes ..), 0 when it cannot be read, as the game takes it.
+uint32_t entry_tab(uint64_t page);
 
 enum class Town : uint8_t { Ready, None, Online };
 // Whether residents can be looked for: None without a loaded town, and on a Cloud Island or a Dream Island. `stage` gets the town.

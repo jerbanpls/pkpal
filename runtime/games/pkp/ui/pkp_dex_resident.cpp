@@ -15,6 +15,16 @@ uint16_t entry_creature(uint64_t page) {
     return state - 1 > 1 || kind > 1 ? 0 : rd<uint16_t>(page + layout::kDexPageCreature);
 }
 
+uint32_t entry_tab(uint64_t page) {
+    const uint64_t tabs = rd<uint64_t>(page + layout::kDexPageTabs), lists = tabs ? rd<uint64_t>(tabs + 8) : 0;
+    const uint64_t list = lists && rd<uint64_t>(tabs + 0x10) ? rd<uint64_t>(lists) : 0, data = list ? rd<uint64_t>(list + 8) : 0;
+    const uint64_t items = data ? rd<uint64_t>(data) : 0;
+    const uint32_t at = items ? rd<uint32_t>(list + layout::kTabIndex) : 0;
+    if (!items || at >= rd<uint64_t>(data + 8)) return 0;
+    const uint64_t item = items + at * layout::kTabItemSize;
+    return rd<uint32_t>(item) == layout::kTabItemKind ? rd<uint16_t>(item + 4) : 0;
+}
+
 Town town(::Ctx* c, uint64_t base, uint8_t* stage) {
     const uint64_t state = guest::deref(base + layout::kGameState);
     if (!state || !guest::deref(base + layout::kPlayerManager) || !guest::deref(base + layout::kSaveRoot) || !guest::deref(base + layout::kWorld) ||
