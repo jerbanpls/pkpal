@@ -338,7 +338,7 @@ constexpr Row kPerformance[] = {
     when(choice("Counter Detail", "What the frame rate counter shows. Full adds the 1% low, the worst frame and the input lag: the time from reading your input to seeing it on the screen.", {"FPS", "FPS and Time", "Full"}, 3, ROW_INT(fps.detail)), not_phone),
     when(choice("Counter Detail", "What the frame rate counter shows. Full adds the 1% low, the worst frame, the input lag, how hot the phone is and how busy the GPU and CPU are against the clock limits the heat sets.",
                 {"FPS", "FPS and Time", "Full"}, 3, ROW_INT(fps.detail)), nxrt::host_is_phone),
-    key_row("Camera aim: show the ray", "Draws camera aim's ray over the picture: the blocks it tested, the block it hit and the block it selected, with the reason in a panel at the top left. For finding aiming bugs.", settings::Key::CameraAimDebug),
+    key_row("Camera Aim: Show the Ray", "Draws camera aim's ray over the picture: the blocks it tested, the block it hit and the block it selected, with the reason in a panel at the top left. For finding aiming bugs.", settings::Key::CameraAimDebug),
 };
 
 const Row kGraphics[] = {
@@ -407,7 +407,7 @@ const Row kPicture[] = {
     Row{"Color Preset", "Neutral is the game's own picture.", {"Neutral", "Vivid", "Custom"}, 3, 0, 0, nullptr, 0, 0, nullptr, nullptr, nullptr, nullptr,
         [](const S& s) { extras::PictureSettings v; extras::picture_preset("vivid", &v); const auto& p = s.extras.picture; if (p.neutral()) return 0; return p.contrast == v.contrast && p.saturation == v.saturation && p.black == v.black && p.gamma == v.gamma && p.brightness == v.brightness ? 1 : 2; },
         [](S& s, int v) { if (v < 2) extras::picture_preset(v ? "vivid" : "neutral", &s.extras.picture); }, false, true},
-    number("Contrast", "Spreads the tones away from mid grey. 1.00 is the game's own.", 0, 100, "%.2f", 0.5, 0.01, ROW_STEP(extras.picture.contrast, 0.5, 0.01), true),
+    number("Contrast", "Spreads the tones away from middle gray. 1.00 is the game's own.", 0, 100, "%.2f", 0.5, 0.01, ROW_STEP(extras.picture.contrast, 0.5, 0.01), true),
     number("Saturation", "Color intensity. 1.00 is the game's own.", 0, 100, "%.2f", 0, 0.02, ROW_STEP(extras.picture.saturation, 0.0, 0.02), true),
     number("Black Level", "Below 0 deepens the blacks, above 0 lifts them.", 0, 150, "%+.3f", -0.5, 0.005, ROW_STEP(extras.picture.black, -0.5, 0.005), true),
     number("Gamma", "Mid-tone brightness. 1.00 is the game's own.", 0, 150, "%.2f", 0.5, 0.01, ROW_STEP(extras.picture.gamma, 0.5, 0.01), true),
@@ -500,15 +500,15 @@ const Row kController[] = {
 using settings::Key;
 constexpr const char* kTextSpeeds[] = {"Game", "Fast", "Faster", "At once"};   // text_speed 0..3
 constexpr Row kGameplay[] = {
-    key_row("Running jump keeps speed", "A running jump keeps the running speed in the air.", Key::JumpMomentum),
-    key_row("Running jump speed kept", "With the running jump on: how much of the extra running speed is kept.", Key::JumpMomentumStrength, 0.01, "%.0f%%", 100),
-    key_row("Camera aim", "Abilities and tools aim where the camera looks instead of where your character faces, and your character turns to the target when the ability starts.", Key::CameraAim),
-    key_row("Extra reach in blocks", "With camera aim: extra blocks of reach. Off is the game's own range.", Key::CameraAimReach, 1, "%.0f", 1, "Off"),
-    key_row("Search in the crafting screen", "A Search button in the key guide of the crafting screen.", Key::CraftSearch),
-    key_row("Save button in the pause menu", "Enables the Save prompt and the Quick Save Key. Both save your progress and keep you in the world.", Key::SaveNow),
-    key_row("Item editor (experimental)", "Adds rows to the Inventory tab that change how many of an item you hold or add one. Not during Link Play.", Key::ItemEditor),
-    key_row("Walking speed", "How fast your character walks and runs. 100% is the game's own speed. Not during Link Play.", Key::WalkSpeed, 5, "%.0f%%"),
-    with_list(key_row("Text speed", "How fast message text appears. A message still waits for your button.", Key::TextSpeed, 1, "%.0f"), kTextSpeeds),
+    key_row("Running Jump Keeps Speed", "A running jump keeps the running speed in the air.", Key::JumpMomentum),
+    key_row("Running Jump Speed Kept", "With the running jump on: how much of the extra running speed is kept.", Key::JumpMomentumStrength, 0.01, "%.0f%%", 100),
+    key_row("Camera Aim", "Abilities and tools aim where the camera looks instead of where your character faces, and your character turns to the target when the ability starts.", Key::CameraAim),
+    key_row("Extra Reach in Blocks", "With camera aim: extra blocks of reach. Off is the game's own range.", Key::CameraAimReach, 1, "%.0f", 1, "Off"),
+    key_row("Search in the Crafting Screen", "A Search button in the key guide of the crafting screen.", Key::CraftSearch),
+    key_row("Save Button in the Pause Menu", "Enables the Save prompt and the Quick Save Key. Both save your progress and keep you in the world.", Key::SaveNow),
+    key_row("Item Editor (Experimental)", "Adds rows to the Inventory tab that change how many of an item you hold or add one. Not during Link Play.", Key::ItemEditor),
+    key_row("Walking Speed", "How fast your character walks and runs. 100% is the game's own speed. Not during Link Play.", Key::WalkSpeed, 5, "%.0f%%"),
+    with_list(key_row("Text Speed", "How fast message text appears. A message still waits for your button.", Key::TextSpeed, 1, "%.0f"), kTextSpeeds),
     key_row("Auto-Run", "Press the left stick in shortly to keep going forward. Move the stick or press it in again to stop. Not during Link Play.", Key::AutoRun),
     key_row("Skip the Title", "After the game starts, the title screen continues your save by itself.", Key::TitleSkip),
     key_row("Go Home When Stuck", "Hold L + R + ZL + ZR for 3 seconds to go home in the town you are in. Not during Link Play.", Key::GoHome),
@@ -520,8 +520,8 @@ constexpr const char* kDayLengths[] = {"Game's Own", "1.5x", "2x", "2.5x", "3x"}
 constexpr const char* kTimes[] = {"Off", "2x", "3x", "4x", "5x"};
 constexpr const char* kWaterAreas[] = {"Game's Own", "25 Cells", "50 Cells", "75 Cells", "100 Cells"};
 constexpr Row kLooks[] = {
-    key_row("Shoulder camera: side", "Moves the camera to the side so your character no longer blocks the view, in blocks. Right is positive, left negative; 0 is the game's own camera.", Key::CameraShoulderSide, 0.1, "%+.1f"),
-    key_row("Shoulder camera: height", "Moves the camera up, in blocks. 0 is the game's own camera.", Key::CameraShoulderHeight, 0.1, "%+.1f"),
+    key_row("Shoulder Camera: Side", "Moves the camera to the side so your character no longer blocks the view, in blocks. Right is positive, left negative; 0 is the game's own camera.", Key::CameraShoulderSide, 0.1, "%+.1f"),
+    key_row("Shoulder Camera: Height", "Moves the camera up, in blocks. 0 is the game's own camera.", Key::CameraShoulderHeight, 0.1, "%+.1f"),
     key_row("Camera Distance", "How far away the outdoor camera is. 100% is the game's own distance. Not during Link Play.", Key::CameraDistance, 5, "%.0f%%"),
     key_row("Building Camera", "Outdoors, the camera moves up and back while you hold a block or furniture. Not during Link Play.", Key::BuildingCamera),
     key_row("Free Photo Camera", "In photo mode, L + R lets the camera go: move it with the left stick, L and R. L + R again puts it back. Not during Link Play.", Key::PhotoCamera),
@@ -553,11 +553,11 @@ constexpr Row kSaveCheats[] = {
 // The inventory mods (bag, storage boxes), gameplay() rows like kGameplay's and labelled as in the launcher, in a tab of their own so the
 // Gameplay tab keeps room within its kDirtySlot (13) rows.
 constexpr Row kInventory[] = {
-    key_row("Sort button in the bag and containers", "Click Hold to Sort in the bag and storage boxes to sort at once.", Key::InventorySort),
-    key_row("Sort each time the bag opens", "Sorts the bag each time the bag or a container screen opens.", Key::InventoryAutosort),
-    key_row("Storage box tabs", "Extra pages in storage boxes; L or R switches them. About the first 22 boxes (big boxes: 42) get every page. Off in Link Play.", Key::BoxTabs),
-    key_row("Pages per storage box", "Pages per storage box, 2 to 12 (20 slots each). A page that holds items stays shown if you lower this.", Key::BoxTabPages, 1, "%.0f"),
-    key_row("Tabs per big storage box", "Tabs of 60 slots per big storage box, 1 to 6 (6: 360 slots). A tab that holds items stays shown if you lower this.", Key::BigBoxTabs, 1, "%.0f"),
+    key_row("Sort Button in the Bag and Containers", "Click Hold to Sort in the bag and storage boxes to sort at once.", Key::InventorySort),
+    key_row("Sort Each Time the Bag Opens", "Sorts the bag each time the bag or a container screen opens.", Key::InventoryAutosort),
+    key_row("Storage Box Tabs", "Extra pages in storage boxes; L or R switches them. About the first 22 boxes (big boxes: 42) get every page. Off in Link Play.", Key::BoxTabs),
+    key_row("Pages per Storage Box", "Pages per storage box, 2 to 12 (20 slots each). A page that holds items stays shown if you lower this.", Key::BoxTabPages, 1, "%.0f"),
+    key_row("Tabs per Big Storage Box", "Tabs of 60 slots per big storage box, 1 to 6 (6: 360 slots). A tab that holds items stays shown if you lower this.", Key::BigBoxTabs, 1, "%.0f"),
     key_row("Crafting Range", "Crafting uses every storage box in the town and the Portal Pod, at any distance. Not during Link Play.", Key::CraftRange),
     key_row("Bigger Portal Pod", "The Portal Pod has 140 slots on seven pages. While this is off, items on pages 5 to 7 wait in your save. Not during Link Play.", Key::PortalPod),
 };

@@ -12,7 +12,7 @@ namespace nxrt::games::pkp::options_detail {
 namespace {
 
 constexpr int kPage = 10;
-constexpr const char* kState[] = {"Not yet", "Earned"};
+constexpr const char* kState[] = {"Not Yet", "Earned"};
 
 class AchievementList final : public TabModel {
 public:

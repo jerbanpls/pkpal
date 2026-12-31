@@ -8,7 +8,7 @@ namespace {
 
 // clang-format off
 constexpr Row kOnline[] = {
-    key_row("Online events", "Tells the game it has an internet connection, so events that need one the first time, such as Apples to Applin, can start. Nothing is sent, and the game's other online services still do not work.", settings::Key::OnlineEvents),
+    key_row("Online Events", "Tells the game it has an internet connection, so events that need one the first time, such as Apples to Applin, can start. Nothing is sent, and the game's other online services still do not work.", settings::Key::OnlineEvents),
 };
 // clang-format on
 

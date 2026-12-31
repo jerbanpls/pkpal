@@ -162,7 +162,7 @@
     },
     {
       "id": "jump_momentum",
-      "label": "Running jump keeps speed",
+      "label": "Running Jump Keeps Speed",
       "group": "Gameplay",
       "in": "game",
       "choices": [{ "label": "Off", "set": { "pkp/jump_momentum": "0" } }, { "label": "On", "set": { "pkp/jump_momentum": "1" } }],
@@ -170,7 +170,7 @@
     },
     {
       "id": "camera_aim",
-      "label": "Camera aim",
+      "label": "Camera Aim",
       "group": "Gameplay",
       "in": "game",
       "help": "Abilities and tools aim where the camera looks instead of where your character faces.",
@@ -179,7 +179,7 @@
     },
     {
       "id": "camera_aim_reach",
-      "label": "Extra reach in blocks",
+      "label": "Extra Reach in Blocks",
       "group": "Gameplay",
       "in": "game",
       "when": { "pkp/camera_aim": "1" },
@@ -194,7 +194,7 @@
     },
     {
       "id": "inventory_sort",
-      "label": "Sort button in the bag and containers",
+      "label": "Sort Button in the Bag and Containers",
       "group": "Gameplay",
       "in": "game",
       "choices": [{ "label": "Off", "set": { "pkp/inventory_sort": "0" } }, { "label": "On", "set": { "pkp/inventory_sort": "1" } }],
@@ -202,7 +202,7 @@
     },
     {
       "id": "inventory_autosort",
-      "label": "Sort each time the bag opens",
+      "label": "Sort Each Time the Bag Opens",
       "group": "Gameplay",
       "in": "game",
       "when": { "pkp/inventory_sort": "1" },
@@ -211,7 +211,7 @@
     },
     {
       "id": "box_tabs",
-      "label": "Storage box tabs",
+      "label": "Storage Box Tabs",
       "group": "Gameplay",
       "in": "game",
       "choices": [{ "label": "Off", "set": { "pkp/box_tabs": "0" } }, { "label": "On", "set": { "pkp/box_tabs": "1" } }],
@@ -219,7 +219,7 @@
     },
     {
       "id": "box_tab_pages",
-      "label": "Pages per storage box",
+      "label": "Pages per Storage Box",
       "group": "Gameplay",
       "in": "game",
       "when": { "pkp/box_tabs": "1" },
@@ -240,7 +240,7 @@
     },
     {
       "id": "big_box_tabs",
-      "label": "Tabs per big storage box",
+      "label": "Tabs per Big Storage Box",
       "group": "Gameplay",
       "in": "game",
       "when": { "pkp/box_tabs": "1" },
@@ -256,7 +256,7 @@
     },
     {
       "id": "craft_search",
-      "label": "Search in the crafting screen",
+      "label": "Search in the Crafting Screen",
       "group": "Gameplay",
       "in": "game",
       "choices": [{ "label": "Off", "set": { "pkp/craft_search": "0" } }, { "label": "On", "set": { "pkp/craft_search": "1" } }],
@@ -264,7 +264,7 @@
     },
     {
       "id": "save_now",
-      "label": "Save button in the pause menu",
+      "label": "Save Button in the Pause Menu",
       "group": "Gameplay",
       "in": "game",
       "choices": [{ "label": "Off", "set": { "pkp/save_now": "0" } }, { "label": "On", "set": { "pkp/save_now": "1" } }],
@@ -272,7 +272,7 @@
     },
     {
       "id": "item_editor",
-      "label": "Item editor (experimental)",
+      "label": "Item Editor (Experimental)",
       "group": "Gameplay",
       "in": "game",
       "help": "Adds item rows to the Inventory tab of the game's Settings screen. Off during Link Play. Back up your save first.",

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // In-game Options, the item editor's rows (pkp_options_model.h, pkp_item_edit.h; [pkp] item_editor): part of the Inventory tab
 // (pkp_options.cpp).
-//  * "Item" picks one of the bag's stacks, read when the screen opens; "New count" is the count that stack gets when the screen commits
+//  * "Item" picks one of the bag's stacks, read when the screen opens; "New Count" is the count that stack gets when the screen commits
 //    ("Keep" changes nothing).
-//  * "Item list" picks a page of the game's items, "Item to add" an item of that page, "Add count" how many go into the bag, once,
+//  * "Item List" picks a page of the game's items, "Item to Add" an item of that page, "Add Count" how many go into the bag, once,
 //    when the screen commits ("None" adds nothing). Only the page takes effect at once: it changes the names the next row shows.
 // A discard drops them like every other row. While the bag cannot be edited (the mod is off, Link Play, no save) one read-only row says
 // why; an empty bag has that row in place of the first two, and items can still be added. The screen's hooks run on the game thread, so
@@ -92,7 +92,7 @@ struct Shown {
 Shown load_items(::Ctx* c) {
     const bool on = item_edit::enabled();
     g_bag = c && on ? item_edit::read_bag(c) : item_edit::Bag{};
-    if (!on) g_bag.why = "Switch on Item editor in the Gameplay tab and start the game again.";
+    if (!on) g_bag.why = "Switch on Item Editor in the Gameplay tab and start the game again.";
     const auto none = [](const S&) { return 0; };
     const auto keep = [](S&, int) {};
     const auto count_row = [&](const char* label, const char* desc, const char* zero) {
@@ -100,18 +100,18 @@ Shown load_items(::Ctx* c) {
     };
     Shown out;
     if (g_bag.stacks.empty()) {
-        g_item_rows[0] = Row{"Item editor", g_bag.why, {kUnavailable[0], kUnavailable[1]}, 2, 0, 0, nullptr, 0, 0, nullptr, nullptr, nullptr, nullptr, none, keep, false, false};
+        g_item_rows[0] = Row{"Item Editor", g_bag.why, {kUnavailable[0], kUnavailable[1]}, 2, 0, 0, nullptr, 0, 0, nullptr, nullptr, nullptr, nullptr, none, keep, false, false};
     } else {
         for (int i = 0; i < stack_count(); ++i) g_labels[i] = stack_label(g_bag.stacks[i]);
         g_item_rows[0] = dynamic("Item", "The stack in your bag to change. The list is read when this screen opens.", &item_text, &item_max, none, keep);
-        g_item_rows[1] = count_row("New count", "The count the stack gets when you leave this screen. Keep changes nothing. Items made this way are not earned: keep a backup of your save.", "Keep");
+        g_item_rows[1] = count_row("New Count", "The count the stack gets when you leave this screen. Keep changes nothing. Items made this way are not earned: keep a backup of your save.", "Keep");
         out.stacks = kStackRows;
     }
     if (g_bag.max_stack && load_addable(c)) {   // max_stack: the bag can be edited, stacks or not
         Row* r = g_item_rows + out.stacks;
-        r[0] = dynamic("Item list", "The part of the game's item list the next row shows, by item number.", &page_text, &page_max, none, keep);
-        r[1] = dynamic("Item to add", "The item to put into your bag.", &add_text, &add_max, none, keep);
-        r[2] = count_row("Add count", "How many go into your bag when you leave this screen, as far as there is room. None adds nothing. Items made this way are not earned: keep a backup of your save.", "None");
+        r[0] = dynamic("Item List", "The part of the game's item list the next row shows, by item number.", &page_text, &page_max, none, keep);
+        r[1] = dynamic("Item to Add", "The item to put into your bag.", &add_text, &add_max, none, keep);
+        r[2] = count_row("Add Count", "How many go into your bag when you leave this screen, as far as there is room. None adds nothing. Items made this way are not earned: keep a backup of your save.", "None");
         out.add = kAddRows;
     }
     return out;

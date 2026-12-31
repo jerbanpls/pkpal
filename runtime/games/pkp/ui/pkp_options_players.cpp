@@ -25,7 +25,7 @@ public:
         return {0, 0, static_cast<int>(list_.players.size()) - 1, list_.players.size() > 1 ? Use::Value : Use::ReadOnly};
     }
     const char* label(int i) const override {
-        return i >= kPlayerRows ? online().label(i - kPlayerRows) : i == 0 ? "Current player" : "Player for next start";
+        return i >= kPlayerRows ? online().label(i - kPlayerRows) : i == 0 ? "Current Player" : "Player for Next Start";
     }
     const char* desc(int i) const override {
         if (i >= kPlayerRows) return online().desc(i - kPlayerRows);

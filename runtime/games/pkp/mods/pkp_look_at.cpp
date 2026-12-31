@@ -15,6 +15,7 @@
 #include "core/pkp_cells.h"
 #include "core/pkp_feature.h"
 #include "core/pkp_guest.h"
+#include "core/pkp_items.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_parts.h"
 #include "core/pkp_settings.h"
@@ -99,6 +100,9 @@ uint32_t target_of(::Ctx* c, uint32_t seen) {
         const uint64_t row = guest::call(c, g_base + layout::kBlockPart, id), part = row ? guest::deref(row + 8) : 0;
         item = part ? rd<uint16_t>(part + layout::kPartRowItem) : 0;
     }
+    char name[2] = {};   // is there one: the PC beside the Pokemon Center has an item without a name
+    if (item) items::plain_name(c, g_base, item, name, sizeof name);
+    if (!name[0]) item = 0;
     return item ? kItem << 16 | item : 0;
 }
 
