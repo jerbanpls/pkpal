@@ -33,7 +33,7 @@
 // gesture (screens only), the world side lets go of the sticks, the held buttons and the finger's aim, and the fingers still down
 // press nothing more until they lift.
 //
-// World gestures (only while the local player is loaded, aim::player_live: indoors too, where play mode's "in game" is false): the
+// World gestures (only while the local player is loaded, aim::player_live: not play mode's "in game", which drops while no camera takes look input): the
 // stick and the camera in input/pkp_touch_move.h (touch mode Full: the stick; both modes: the camera), mode 2's world finger (aim,
 // taps, marker, continuous) in input/pkp_touch_world.h. Full outside mode 2 (auto with no pad counted, the setting full with a pad)
 // keeps upstream's stick zone, stick and world finger (touch_move *_full1: A on a tap, an aimed ZR on a hold). In touch mode Surfaces the pad plays the world: a finger anywhere in

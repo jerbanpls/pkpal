@@ -169,6 +169,16 @@ midhook 0x7100266868
 #   x19 = the photo camera, s8 = the frame time
 midhook 0x7100094ce8
 midhook 0x71000950ac
+#   room camera mouse turn: its turn function 0x710009a978 right after it loaded the right stick's X (s11) and Y (s10); x19 = the camera,
+#   s8 = the frame time, s10 / s9 = the start-slowly factor of yaw / pitch
+midhook 0x710009acd0
+midhook 0x710009ae84
+#   look-around cameras' mouse turn: their turn functions 0x710009c980 and 0x710009e0f4 right after they loaded the right stick's X and Y
+#   (both s0); x19 = the camera, s8 = the frame time
+midhook 0x710009ca54
+midhook 0x710009cb3c
+midhook 0x710009e1c8
+midhook 0x710009e2b0
 #   render resolution: the render thread's pass-state replay (0x71017b69e0) right before nvnCommandBufferSetViewports: viewports as floats at
 #   sp+216, scissors as ints at sp+24, count w23 (stretches viewports sized for 1920x1080 to their render target)
 midhook 0x71018fcf38

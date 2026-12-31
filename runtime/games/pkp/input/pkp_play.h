@@ -19,7 +19,7 @@ int play_ui_canvas_height();   // logical layout-camera height; the authored 108
 // 0.896 on a 21:9 phone screen).
 float play_ui_layout_scale();
 uint32_t play_display_calls();
-bool play_follow_live();   // the follow camera updated within the last second: the player is in the world (not the title)
+bool play_world_live();    // the follow, room or look-around camera updated within the last second: the player is in the world (not the title)
 bool play_photo_live();    // the photo camera took look input within the grace time ([pkp] camera_grace_ms): photo mode, in play
 
 }  // namespace nxrt::games::pkp

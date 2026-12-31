@@ -87,8 +87,8 @@ void part_filled(::Ctx* c, const key_guide::Part& p) {
 }
 
 // The title is up: the title screen is on top of player 1's screen stack and its key guides (set 152) are shown. The key guide widget
-// alone is not enough: it keeps set 152 shown into the world until a screen gives it another set, and indoors play mode's "in game"
-// (which clears g.widget) stays false, so the first Menu tap in the house (a (+) pulse) would open the quit prompt.
+// alone is not enough: it keeps set 152 shown into the world until a screen gives it another set, and play mode's "in game"
+// (which clears g.widget) can come later than the first Menu tap (a (+) pulse), which would then open the quit prompt.
 bool title_up() { return screens::top(g.base, 0).kind == screens::Kind::Title && key_guide::shows(g.widget, kTitleSet); }
 
 }  // namespace

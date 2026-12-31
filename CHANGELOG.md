@@ -42,6 +42,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
 ### Fixes
+- **Mouse Indoors:** The mouse now turns the camera inside houses and rooms and when you look around, and a click uses your move there too.
 - **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)
 - **Overlays and Recorders:** If another program's overlay keeps the game's graphics from starting, PKPal starts them once more without it. (Windows and Linux)
 - **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)

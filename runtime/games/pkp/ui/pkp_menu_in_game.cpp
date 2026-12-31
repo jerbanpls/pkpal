@@ -17,9 +17,9 @@ using namespace menu_detail;
 // "...cursor..." pane within 160 px of an "item" pane) is such a menu. Closed: one scan every kPollFrames frames; up: menu_frame scans
 // every frame and its result is reused. Debounced: up after kOpenHits positive polls in a row, down after kCloseFrames negative frames.
 // A drawn key guide layout from [pkp] menu_key_guides (the title's "(-) Settings"): a screen with no selection cursor that still takes clicks.
-// Gameplay's HUD draws the same key guide layout (Run / Bag / Focus), so it counts only while the follow camera is not running (the title).
+// Gameplay's HUD draws the same key guide layout (Run / Bag / Focus), so it counts only while no camera of the world is running (the title).
 bool key_guide_drawn(const State& s) {
-    if (s.key_guides.empty() || play_follow_live()) return false;
+    if (s.key_guides.empty() || play_world_live()) return false;
     for (const Layout& L : s.layouts)
         if (L.visible > 0 && s.key_guides.count(L.id)) return true;
     return false;
@@ -65,7 +65,7 @@ bool menu_in_game(bool in_game) {
     }
     if (static_cast<int32_t>(g_frame.load(std::memory_order_relaxed) - s.ig_hold_until) < 0) return false;
     // Photo mode's own screen (style tabs, zoom bar) has cursors but is not a menu while the photo camera takes look input
-    // (pkp_photo_camera.cpp); a dialog over it stops that input, and play mode then leaves play on its own.
+    // (pkp_stick_cameras.cpp); a dialog over it stops that input, and play mode then leaves play on its own.
     if (play_photo_live()) {
         if (s.ig_up && log_ok(true)) NXLOG_I(kTag, "menu: in-game menu closed (layout %u/%u, photo mode)", s.ig_lay_id, s.ig_lay_sub);
         s.ig_up = false;

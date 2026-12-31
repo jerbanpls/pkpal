@@ -43,7 +43,7 @@ constexpr uint64_t kMinTapNs = touch_map::kMinTapNs;
 constexpr float kTurnPerHeight = 1.0f;       // direct camera: radians for a finger travelling one picture height at touch_camera_speed 100 (the default 200 turns 2 rad: a third of the width, 0.8 heights on a phone, is about 90 degrees)
 constexpr float kCamFull = 1.2f;             // finger speed (heights per second) of a full right stick at touch_camera_speed 100
 constexpr float kCamSmooth = 0.5f, kCamDead = 0.02f, kPadDead = 0.12f;
-constexpr float kPhotoDead = 0.26f;          // the photo camera ignores |stick| <= 0.25 (input/pkp_photo_camera.cpp): a slow drag still turns
+constexpr float kPhotoDead = 0.26f;          // the photo camera ignores |stick| <= 0.25 (input/pkp_stick_cameras.cpp): a slow drag still turns
 constexpr uint16_t kRunAction = 55;           // the game action Run (touch_controls::effective gives its button: B, or what a setting swapped)
 namespace full1 {   // Full outside mode 2: upstream's values
 constexpr float kStickZone = 0.38f;          // of the picture's width: a finger landing left of it is the stick
