@@ -234,6 +234,14 @@ std::error_code with_retries(Fn&& step) {
     return ec;
 }
 
+// Puts a folder's list of names on the disk. No error when the system has no such call: Windows opens no folder this way.
+void flush_folder(const stdfs::path& dir) {
+    HANDLE h = open_host(dir, false, OPEN_EXISTING);
+    if (h == INVALID_HANDLE_VALUE) return;
+    FlushFileBuffers(h);
+    CloseHandle(h);
+}
+
 // Applies the decided commit of `root`. The marker names both folders as they were when it was written. The save may have been moved or
 // copied since, so only the work folder's own name counts: it is always beside the save. The files at the old place are another copy's.
 // Marker lines: "W <work folder>", "R <committed folder>", then "D rel" (delete), "M rel" (make folder),
@@ -250,6 +258,7 @@ Applied apply_marker(const stdfs::path& marker, const stdfs::path& root, int sto
     Applied r;
     std::vector<std::pair<char, std::string>> steps;
     std::set<std::string> moved;
+    std::set<stdfs::path> changed;   // folders whose list of names changes
     std::string work_name;
     bool has_root = false;
     {
@@ -282,6 +291,7 @@ Applied apply_marker(const stdfs::path& marker, const stdfs::path& root, int sto
     for (const auto& [kind, rel] : steps) {
         r.deletions_done = kind != 'D';
         const stdfs::path to = root / u8(rel);
+        changed.insert(to.parent_path());
         if (kind == 'D') {
             const auto below = moved.lower_bound(rel + "/");
             const bool rewritten = moved.count(rel) || (below != moved.end() && below->compare(0, rel.size() + 1, rel + "/") == 0);
@@ -299,8 +309,10 @@ Applied apply_marker(const stdfs::path& marker, const stdfs::path& root, int sto
             } else if (!moved.count(rel)) {
                 gone.push_back(to);   // a file that became a folder
             }
-            for (const stdfs::path& g : gone)
+            for (const stdfs::path& g : gone) {
+                changed.insert(g.parent_path());
                 if (const std::error_code e = with_retries([&](std::error_code& x) { stdfs::remove_all(g, x); })) return failed("deleting", rel, e);
+            }
         } else if (kind == 'M') {
             stdfs::create_directories(to, ec);
         } else {
@@ -319,6 +331,8 @@ Applied apply_marker(const stdfs::path& marker, const stdfs::path& root, int sto
         if (stop_after > 0 && r.steps >= stop_after) return r;
     }
     r.deletions_done = true;
+    // On a drive without a journal the marker could go first in a power cut, with the moves still to be written: nothing would finish them.
+    for (const stdfs::path& dir : changed) flush_folder(dir);
     stdfs::remove(marker, ec);
     return r;
 }
