@@ -636,6 +636,16 @@ uint64_t player() {
 
 bool player_live() { return player() != 0; }
 
+bool camera_look(uint64_t player, float from[3], float dir[3]) {
+    const uint64_t cam = g.base ? follow_camera(player) : 0;
+    if (!cam) return false;
+    for (int i = 0; i < 3; ++i) {
+        from[i] = rd<float>(cam + kLook + static_cast<uint64_t>(i) * 4);
+        dir[i] = from[i] - rd<float>(cam + kEye + static_cast<uint64_t>(i) * 4);
+    }
+    return true;
+}
+
 }  // namespace aim
 
 }  // namespace nxrt::games::pkp

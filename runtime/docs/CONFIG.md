@@ -515,6 +515,38 @@ The game's own keys, in the `[pkp]` section of the game ini (`pkp.ini`; `nxrt.in
 | `pkp` | `world_server_id` | pc |  | text | `NXRT_PKP_WORLD_SERVER_ID` | With world_relay: server id on the relay (1..32 ASCII letters, digits, '-' or '_'). Next start. |
 | `pkp` | `world_import_uuid` | pc |  | text | `NXRT_PKP_WORLD_IMPORT_UUID` | With world_mode = server: 32-hex player UUID that receives the imported single-player save's bag, money and friendships on first boot (empty: read from the save). Next start. |
 | `pkp` | `world_pause_when_empty` | pc | `0` | `1` `0` | `NXRT_PKP_WORLD_PAUSE_WHEN_EMPTY` | With world_mode = server: freeze the world clock, creature AI, and real-time catch-up while zero players are connected. The world date then lags real time permanently by the total time spent paused. Next start. |
+| `pkp` | `vanilla` | player | `0` | `1` `0` | `NXRT_PKP_VANILLA` | Vanilla Mode: the game as it came. No mod, cheat or extra runs, whatever its own switch says; every switch keeps its value. Next start. |
+| `pkp` | `craft_range` | player | `0` | `1` `0` | `NXRT_PKP_CRAFT_RANGE` | Crafting uses every storage box in the town and the Portal Pod, at any distance. |
+| `pkp` | `title_skip` | player | `0` | `1` `0` | `NXRT_PKP_TITLE_SKIP` | After the game starts, the title screen continues your save by itself. |
+| `pkp` | `go_home` | player | `0` | `1` `0` | `NXRT_PKP_GO_HOME` | Stuck? Hold L + R + ZL + ZR for 3 seconds to go home in the town you are in. |
+| `pkp` | `auto_run` | player | `0` | `1` `0` | `NXRT_PKP_AUTO_RUN` | Press the left stick in shortly to keep going forward. Move the stick or press it again to stop. |
+| `pkp` | `hide_info` | player | `0` | `1` `0` | `NXRT_PKP_HIDE_INFO` | Hold the left stick in for a second to hide or show everything drawn over the world. |
+| `pkp` | `building_camera` | player | `0` | `1` `0` | `NXRT_PKP_BUILDING_CAMERA` | Outdoors, the camera moves up and back while you hold a block or furniture. |
+| `pkp` | `camera_distance` | player | `100` | `100` to `200` (clamped into it) | `NXRT_PKP_CAMERA_DISTANCE` | How far away the outdoor camera is, in percent (100: the game's own). |
+| `pkp` | `photo_camera` | player | `0` | `1` `0` | `NXRT_PKP_PHOTO_CAMERA` | In photo mode, L + R lets the camera go: move it with the left stick, L and R. L + R again puts it back. |
+| `pkp` | `day_length` | player | `100` | `100` to `300` (clamped into it) | `NXRT_PKP_DAY_LENGTH` | How long an in-game day lasts, in percent of a normal day (100: the game's own). |
+| `pkp` | `free_craft` | player | `0` | `1` `0` | `NXRT_PKP_FREE_CRAFT` | Cheat: crafting needs no materials and takes none. |
+| `pkp` | `free_build` | player | `0` | `1` `0` | `NXRT_PKP_FREE_BUILD` | Cheat: a building needs no materials and one helper. A kit that asks for a certain helper keeps all of its helpers. |
+| `pkp` | `gathering_boost` | player | `1` | `1` to `5` (clamped into it) | `NXRT_PKP_GATHERING_BOOST` | Cheat: breaking and picking natural things gives this many times as much (1: the game's own). |
+| `pkp` | `long_power_ups` | player | `1` | `1` to `5` (clamped into it) | `NXRT_PKP_LONG_POWER_UPS` | Cheat: a meal's power-up lasts this many times as many uses of the move (1: the game's own). |
+| `pkp` | `water_gun_area` | player | `0` | `0` to `100` (clamped into it) | `NXRT_PKP_WATER_GUN_AREA` | Cheat: how many cells one shot of the Water Gun wets (0: the game's own). |
+| `pkp` | `big_stacks` | player | `0` | `1` `0` | `NXRT_PKP_BIG_STACKS` | Cheat: a slot holds up to 255 of an item. Turn it off with free slots left before Link Play or before playing elsewhere: large stacks can lose items there. |
+| `pkp` | `cheaters_chest` | player | `0` | `1` `0` | `NXRT_PKP_CHEATERS_CHEST` | Cheat: the shop sells a Storage Box for 500 Life Coins that has the same 120 slots in every town. Off keeps its items. |
+| `pkp` | `portal_pod` | player | `0` | `1` `0` | `NXRT_PKP_PORTAL_POD` | The Portal Pod has 140 slots on seven pages. While this is off, items on pages 5 to 7 wait in your save. |
+| `pkp` | `undo_block` | player | `0` | `1` `0` | `NXRT_PKP_UNDO_BLOCK` | A button in the game's Settings that takes back the last block you placed or broke, up to ten. |
+| `pkp` | `play_as` | player | `0` | `1` `0` | `NXRT_PKP_PLAY_AS` | You look like the resident nearest to you when you turn this on. A, B, Y, ZL or ZR turns you back for a moment. |
+| `pkp` | `resident_battle` | player | `0` | `1` `0` | `NXRT_PKP_RESIDENT_BATTLE` | A button in the game's Settings that starts a friendly match between the two residents nearest to you. |
+| `pkp` | `own_music` | player | `0` | `1` `0` | `NXRT_PKP_OWN_MUSIC` | Plays your own WAV files, from the music folder, in place of a town's music. |
+| `pkp` | `color_preset` | player | `0` | `0` to `4` (clamped into it) | `NXRT_PKP_COLOR_PRESET` | The world's colors: 0 the game's own, 1 vivid, 2 warm, 3 cool, 4 black and white. |
+| `pkp` | `colorblind_assist` | player | `0` | `0` to `3` (clamped into it) | `NXRT_PKP_COLORBLIND_ASSIST` | Moves colors apart that look alike to you: 0 off, 1 red-blind, 2 green-blind, 3 blue-blind. |
+| `pkp` | `minimap` | player | `0` | `1` `0` | `NXRT_PKP_MINIMAP` | Shows the pause menu's town map on the left while you are outdoors. |
+| `pkp` | `look_at` | player | `0` | `1` `0` | `NXRT_PKP_LOOK_AT` | Shows the name of the block, furniture or resident you look at. |
+| `pkp` | `resident_finder` | player | `0` | `1` `0` | `NXRT_PKP_RESIDENT_FINDER` | Open a resident's Pokedex entry, and it gets a large picture on the pause menu's map. |
+| `pkp` | `dex_teleport` | player | `0` | `1` `0` | `NXRT_PKP_DEX_TELEPORT` | Press Minus on a Pokedex entry, then close the menus to stand beside that resident in this town. |
+| `pkp` | `legendary_tracker` | player | `0` | `1` `0` | `NXRT_PKP_LEGENDARY_TRACKER` | Its row in the game's Settings says whether a legendary can appear on your next Dream Island trip, and with which doll. |
+| `pkp` | `item_finder` | player | `0` | `1` `0` | `NXRT_PKP_ITEM_FINDER` | Pick an item in the game's Settings to see which boxes in this town hold it. |
+| `pkp` | `missing` | player | `0` | `1` `0` | `NXRT_PKP_MISSING` | A list in the game's Settings of what your save still lacks, by name. It only reads. |
+| `pkp` | `daily_checklist` | player | `0` | `1` `0` | `NXRT_PKP_DAILY_CHECKLIST` | Today's challenges, shop, stamp card, Dream Island and event in the game's Settings. |
 
 Retired keys, read and ignored without a warning (the next save leaves them out): `[pkp]` `link_story_coop`, `coop`, `coop_role`, `coop_group`, `coop_member`, `coop_members`, `native_touch`, `pokemon_cap_50`, `pokemon_cap_limit`, `online_presence`.
 
@@ -645,7 +677,7 @@ The play-mode settings file `controls.ini` (key `[play] controls`) holds the key
 | `upscale` | `fsr_dll` | pc |  | text | `[upscale] fsr_dll`, `NXRT_UPSCALE_FSR_DLL` | Path of the FidelityFX API DLL for FSR 3, kept as written (empty: next to the exe). |
 | `upscale` | `dlss_dll` | pc |  | text | `[upscale] dlss_dll`, `NXRT_UPSCALE_DLSS_DLL` | Folder of the Streamline and DLSS DLLs, kept as written (empty: next to the exe). |
 | `latency` | `mode` | pc | `off` | `off` `auto` `on` `boost` | `[latency] mode`, `NXRT_LATENCY_MODE` | Low latency mode (auto: whichever of Reflex and Anti-Lag 2 the GPU has; boost: Reflex boost). |
-| `latency` | `frames_ahead` | pc | `1` | `-1` to `3` |  | Frames simulated ahead of the last presented one, whatever the mode is (with `[latency] pace = present`: only with the mode on); -1 = no wait. |
+| `latency` | `frames_ahead` | pc | `1` | `-1` to `3` |  | With the mode on: frames simulated ahead of the last presented one; -1 = no wait. |
 | `latency` | `log_timings` | pc | `0` | `1` `0` | `[latency] log_timings`, `NXRT_LATENCY_LOG_TIMINGS` | Log one line of timings per second. |
 | `picture` | `preset` | pc |  | `neutral` `vivid` | `[picture] preset`, `NXRT_PICTURE_PRESET` | Fills in the five values below; the keys after it in the file win. Read only: never written. |
 | `picture` | `contrast` | pc | `1` | `0.5` to `1.5` | `[picture] contrast`, `NXRT_PICTURE_CONTRAST` | Contrast around mid grey. |

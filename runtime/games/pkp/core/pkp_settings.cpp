@@ -21,6 +21,7 @@ constexpr const char* kTag = "pkp";
 
 // one bit per key used through the wrong getter or setter, logged once
 std::atomic<uint64_t> g_misread[(static_cast<size_t>(Key::Count) + 63) / 64] = {};
+std::atomic<uint64_t> g_live[static_cast<size_t>(Key::Count)] = {};   // live_*: generation() + 1 above, the value below; 0: never read
 std::atomic<uint32_t> g_generation{0};   // generation(): every set_* that put a value in force
 
 bool typed(const Spec& sp, Type t) {
@@ -97,6 +98,18 @@ std::string get_str(Key k) {
 bool is_set(Key k) { return config_has(kSection, spec(k).name); }
 
 uint32_t generation() { return g_generation.load(std::memory_order_relaxed); }
+
+int live_int(Key k) {
+    std::atomic<uint64_t>& at = g_live[static_cast<size_t>(k)];
+    const uint32_t now = generation() + 1;
+    const uint64_t had = at.load(std::memory_order_relaxed);
+    if (static_cast<uint32_t>(had >> 32) == now) return static_cast<int32_t>(had);
+    const int v = spec(k).type == Type::Bool ? get_bool(k) : static_cast<int>(get_int(k));
+    at.store(uint64_t{now} << 32 | static_cast<uint32_t>(v), std::memory_order_relaxed);
+    return v;
+}
+
+bool live_bool(Key k) { return live_int(k) != 0; }
 
 bool set_bool(Key k, bool v) {
     const Spec& sp = spec(k);

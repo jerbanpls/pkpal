@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "nxrt/dispatch.h"
 #include "nxrt/hooks.h"
 
 namespace nxrt::games::pkp {
@@ -17,7 +18,10 @@ class HookSet {
 public:
     // As nxrt::hook_add_*; the id (0 for a null function, which is not kept).
     uint32_t add_inline(uint64_t addr, InlineHookFn fn, void* user = nullptr) { return keep(hook_add_inline(addr, fn, user)); }
-    uint32_t add_mid(uint64_t addr, SiteHookFn fn, void* user = nullptr) { return keep(hook_add_mid(addr, fn, user)); }
+    uint32_t add_mid(uint64_t addr, SiteHookFn fn, void* user = nullptr) {
+        absent_ += !fn_lookup(addr);   // the lifter starts a function at every mid site
+        return keep(hook_add_mid(addr, fn, user));
+    }
     uint32_t add_entry(uint64_t addr, SiteHookFn fn, void* user = nullptr) { return keep(hook_add_entry(addr, fn, user)); }
 
     // Removes one hook of this set; false when the set does not hold it.
@@ -31,8 +35,11 @@ public:
     void clear() {
         for (auto it = ids_.rbegin(); it != ids_.rend(); ++it) hook_remove(*it);
         ids_.clear();
+        absent_ = 0;
     }
     size_t size() const { return ids_.size(); }
+    // Mid hooks whose place the lifted game code does not have: it was lifted from an older site list, so they never run.
+    size_t absent() const { return absent_; }
 
 private:
     uint32_t keep(uint32_t id) {
@@ -40,6 +47,7 @@ private:
         return id;
     }
     std::vector<uint32_t> ids_;
+    size_t absent_ = 0;
 };
 
 }  // namespace nxrt::games::pkp

@@ -53,18 +53,46 @@
 #include "render/pkp_effect_targets.h"
 #include "render/pkp_taa.h"
 #include "ui/pkp_title.h"
+#include "mods/pkp_auto_run.h"
+#include "mods/pkp_battle.h"
+#include "mods/pkp_big_stacks.h"
+#include "mods/pkp_camera.h"
+#include "mods/pkp_cheaters_chest.h"
+#include "mods/pkp_craft_range.h"
+#include "mods/pkp_day_length.h"
+#include "mods/pkp_finish_craft.h"
+#include "mods/pkp_free_build.h"
+#include "mods/pkp_gather.h"
+#include "mods/pkp_legendary.h"
+#include "mods/pkp_own_music.h"
+#include "mods/pkp_photo_camera.h"
+#include "mods/pkp_play_as.h"
+#include "mods/pkp_portal_pod.h"
+#include "mods/pkp_power_ups.h"
+#include "mods/pkp_rescue.h"
+#include "mods/pkp_skip_build.h"
+#include "mods/pkp_undo.h"
+#include "mods/pkp_water_gun.h"
+#include "ui/pkp_checklist.h"
+#include "ui/pkp_item_finder.h"
+#include "ui/pkp_missing.h"
+#include "ui/pkp_resident_finder.h"
+#include "ui/pkp_title_continue.h"
 
-#include <algorithm>
 #include <array>
 #include <cstring>
 #include <iterator>
 
 #include "core/pkp_settings_table.h"
 
+#include "nxrt/log.h"
 #include "play_game.h"
 #include "play_types.h"
 
 namespace nxrt::games::pkp {
+
+// Mods whose only outside name is their row here.
+extern const Feature kColorsFeature, kDexTeleportFeature, kFreeCraftFeature, kHideInfoFeature, kLookAtFeature, kMinimapFeature;
 
 namespace {
 
@@ -87,7 +115,7 @@ constexpr uint64_t kFrameUpdate = M(0x2123084);
 //   play, kbm           play's status fields come first in the status line, kbm's right after them
 //   kbm, movie_test     game-frame callbacks, kbm's first (movie_test, taa_probe and touch_probe are test tools: in the table only with
 //                       NXRT_TESTTOOLS, which a release package builds without; the registry has no stub for them)
-//   shoulder_camera    a port() row on purpose: the repo owner chose no on/off switch, since its two distances at 0 are the game's own camera
+//   shoulder_camera    an extra() row: the repo owner chose no on/off switch, since its two distances at 0 are the game's own camera
 //   aim_debug           camera aim's debug view: a port() row (a debugging key, not a mod); aim reports to it through its calls
 //   touch               touch input: a port() row (an input mode, [pkp] touch_mode, Auto on Android, Off on a PC); its test probe touch_probe is
 //                       a test tool (NXRT_TESTTOOLS only) and sits with taa_probe
@@ -98,7 +126,7 @@ constexpr uint64_t kFrameUpdate = M(0x2123084);
 //   options             after title: title's frame callback runs first
 //   item_edit           no hooks and no callbacks: the item rows of the Options screen's Inventory tab call it when it opens and commits (pkp_item_edit.h)
 //   cheats              its buttons and the unlocks and weather beside them are called by the Options screen's Cheats tab
-//   walk_speed, text_speed   port() rows on purpose: their positions at 100 and 0 are the game's own speed, so there is no switch
+//   walk_speed, text_speed   extra() rows: their positions at 100 and 0 are the game's own speed, so there is no switch
 //   game_fixes          a port() row on purpose: repairs of the game's own bugs, no extra; the repo owner chose no on/off switch
 //   prompt_scale        before menu: both hook the pane draws, and the prompt panes' matrices must be scaled before the menu's draw
 //                       records copy them (the touch map reads those); a key guide client, so before key_guide. Shares the quad
@@ -111,12 +139,18 @@ constexpr uint64_t kFrameUpdate = M(0x2123084);
 // table, pkp_settings_table.h), which the launcher shows in Settings > Gameplay on its own. port(): part of playing the game on a PC
 // (display, input, menus, Link Play, test tools), whose settings are not mod switches. Checked below at compile time: every switch of
 // the table belongs to exactly one mod row, and a mod row names only switches. So a new mod cannot ship without a launcher switch.
+// extra(): a mod whose settings have a position that means "off" in place of a switch (walk_speed at 100).
+//
+// Vanilla Mode ([pkp] vanilla, read once, before the first install): no mod() or extra() row is installed or called, except one that says
+// in_vanilla. port() rows run always.
 struct Entry {
     const Feature* feature;
-    settings::Key switches[2];   // a mod's switches (Key::Count: none); a port row has none
+    settings::Key switches[2];   // a mod's switches (Key::Count: none); the other rows have none
+    bool port;
 };
-constexpr Entry mod(const Feature* f, settings::Key a, settings::Key b = settings::Key::Count) { return {f, {a, b}}; }
-constexpr Entry port(const Feature* f) { return {f, {settings::Key::Count, settings::Key::Count}}; }
+constexpr Entry mod(const Feature* f, settings::Key a, settings::Key b = settings::Key::Count) { return {f, {a, b}, false}; }
+constexpr Entry extra(const Feature* f) { return {f, {settings::Key::Count, settings::Key::Count}, false}; }
+constexpr Entry port(const Feature* f) { return {f, {settings::Key::Count, settings::Key::Count}, true}; }
 
 using enum settings::Key;
 constexpr Entry kEntries[] = {
@@ -140,12 +174,24 @@ constexpr Entry kEntries[] = {
     port(&kWsMotionProbeFeature),  // ws_motion_probe: world-server P2c motion spike, env NXRT_WS_MOTION
     port(&kWsBatchProbeFeature),   // ws_batch_probe: world-server P2d runtime batch, env NXRT_WS_BATCH
 #endif
-    port(&kShoulderCameraFeature),
+    extra(&kShoulderCameraFeature),
+    // The mods shared with PKP2NX (mods/). dex_teleport is a key guide client, so it comes before key_guide.
+    mod(&kCraftRangeFeature, CraftRange), mod(&title_continue::kTitleContinueFeature, TitleSkip), mod(&kRescueFeature, GoHome),
+    mod(&kAutoRunFeature, AutoRun), mod(&kHideInfoFeature, HideInfo), mod(&kCameraFeature, BuildingCamera),
+    mod(&kPhotoCameraFeature, PhotoCamera), extra(&day_length::kDayLengthFeature), mod(&kFreeCraftFeature, FreeCraft),
+    mod(&kFreeBuildFeature, FreeBuild), extra(&kGatherFeature), extra(&kPowerUpsFeature), extra(&kWaterGunFeature),
+    mod(&kBigStacksFeature, BigStacks), mod(&kCheatersChestFeature, CheatersChest), mod(&kPortalPodFeature, PortalPod),
+    mod(&undo::kUndoFeature, UndoBlock), mod(&kPlayAsFeature, PlayAs), mod(&battle::kBattleFeature, ResidentBattle),
+    mod(&kOwnMusicFeature, OwnMusic), mod(&kMinimapFeature, Minimap), mod(&kLookAtFeature, LookAt),
+    mod(&resident_finder::kResidentFinderFeature, ResidentFinder), mod(&kDexTeleportFeature, DexTeleport),
+    mod(&legendary::kLegendaryFeature, LegendaryTracker), mod(&kItemFinderFeature, ItemFinder), mod(&kMissingFeature, Missing),
+    mod(&kChecklistFeature, DailyChecklist), extra(&kColorsFeature), extra(&finish_craft::kFinishCraftFeature),
+    extra(&skip_build::kSkipBuildFeature),
     mod(&kJumpFeature, JumpMomentum), mod(&kAimFeature, CameraAim), port(&kAimDebugFeature), port(&kTouchFeature), port(&smooth_scroll::kSmoothScrollFeature),
     mod(&kTitleFeature, TitleQuit), mod(&kSortFeature, InventorySort),
     mod(&kBoxTabsFeature, BoxTabs),   // shares Sort's screen frame; both hooks let the game frame run
     mod(&kCraftFeature, CraftSearch), mod(&kItemEditFeature, ItemEditor), mod(&kSaveNowFeature, SaveNow),
-    mod(&kCheatsFeature, Cheats), mod(&kAchievementsFeature, Achievements), port(&kWalkSpeedFeature), port(&kTextSpeedFeature),
+    mod(&kCheatsFeature, Cheats), mod(&kAchievementsFeature, Achievements), extra(&kWalkSpeedFeature), extra(&kTextSpeedFeature),
     port(&kGameFixesFeature),
     port(&key_guide::kKeyGuideFeature),
     port(&kOptionsFeature),
@@ -180,16 +226,30 @@ struct Registry {
     HookSet sets[kFeatureCount];   // each feature's hooks (pkp_hook_set.h)
     HookSet tick;                  // the game-frame tick
     bool render_installed = false, installed = false;
+    bool runs[kFeatureCount];      // false: left out by Vanilla Mode
+    Registry() {
+        const bool vanilla = settings::get_bool(Vanilla);
+        size_t out = 0;
+        for (size_t i = 0; i < kFeatureCount; ++i) out += !(runs[i] = !vanilla || kEntries[i].port || kFeatures[i]->in_vanilla);
+        if (vanilla) NXLOG_I("pkp", "Vanilla Mode: %zu mods left out, whatever their switches say", out);
+    }
 };
 Registry& reg() {
     static Registry r;
     return r;
 }
 
+template <class Fn> void for_running(Fn fn) {
+    const Registry& r = reg();
+    for (size_t i = 0; i < kFeatureCount; ++i)
+        if (r.runs[i]) fn(kFeatures[i]);
+}
+
 // The game thread, once a frame: every feature's game-frame callback (before the frame-rate hook at the same site, pkp_frame_rate.cpp).
 int hook_game_frame(::Ctx* c, uint64_t, void*) {
-    for (const Feature* f : kFeatures)
+    for_running([c](const Feature* f) {
         if (f->game_frame) f->game_frame(c);
+    });
     return 0;
 }
 
@@ -197,7 +257,7 @@ void install_render_all(uint64_t base, const play::DisplaySettings& d, int windo
     Registry& r = reg();
     if (r.render_installed) return;
     for (size_t i = 0; i < kFeatureCount; ++i)
-        if (kFeatures[i]->install_render) kFeatures[i]->install_render(base, d, window_w, window_h, r.sets[i]);
+        if (r.runs[i] && kFeatures[i]->install_render) kFeatures[i]->install_render(base, d, window_w, window_h, r.sets[i]);
     r.render_installed = true;
 }
 void install_all(uint64_t base, play::GameHost* host, const play::Settings& s) {
@@ -219,41 +279,51 @@ void install_all(uint64_t base, play::GameHost* host, const play::Settings& s) {
 #endif
     r.tick.add_mid(base + layout::kFrameStep, &hook_game_frame);
     for (size_t i = 0; i < kFeatureCount; ++i)
-        if (kFeatures[i]->install) kFeatures[i]->install(FeatureInstall{base, host, s, r.sets[i]});
+        if (r.runs[i] && kFeatures[i]->install) {
+            kFeatures[i]->install(FeatureInstall{base, host, s, r.sets[i]});
+            if (r.sets[i].absent()) NXLOG_W("pkp", "%s: %zu place(s) are not in the game code on this device: Set up has to run again", kFeatures[i]->name, r.sets[i].absent());
+        }
     r.installed = true;
 }
 void frame_all(bool in_game, double step_seconds, play::GameFrame* out) {
-    for (const Feature* f : kFeatures)
+    for_running([&](const Feature* f) {
         if (f->frame) f->frame(in_game, step_seconds, out);
+    });
 }
 void settings_changed_all(const play::Settings& s) {
-    for (const Feature* f : kFeatures)
+    for_running([&](const Feature* f) {
         if (f->settings_changed) f->settings_changed(s);
+    });
 }
 void remove_all() {
     Registry& r = reg();
     r.tick.clear();
     for (size_t i = kFeatureCount; i-- > 0;) {
         r.sets[i].clear();
-        if (kFeatures[i]->remove) kFeatures[i]->remove();
+        if (r.runs[i] && kFeatures[i]->remove) kFeatures[i]->remove();
     }
     r.installed = r.render_installed = false;
 }
 // The overlay's presenting thread: the features' layers over the picture, in table order.
 bool layer_on(const Feature* f) { return f->overlay_active && f->overlay_draw && f->overlay_active(); }
-bool overlay_active_all() { return std::any_of(kFeatures.begin(), kFeatures.end(), layer_on); }
+bool overlay_active_all() {
+    bool on = false;
+    for_running([&](const Feature* f) { on = on || layer_on(f); });
+    return on;
+}
 void overlay_draw_all(gfx::OverlayCanvas& c) {
-    for (const Feature* f : kFeatures)
+    for_running([&](const Feature* f) {
         if (layer_on(f)) f->overlay_draw(c);
+    });
 }
 void status_all(char* buf, size_t n) {
     if (!n) return;
     buf[0] = 0;
-    for (const Feature* f : kFeatures) {
-        if (!f->status_text) continue;
+    for_running([&](const Feature* f) {
+        if (!f->status_text) return;
         const size_t k = std::strlen(buf);
         if (k + 1 < n) f->status_text(buf + k, n - k);
-    }
+    });
 }
 
 const play::GamePlay& game_play() {

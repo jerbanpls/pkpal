@@ -100,6 +100,39 @@ enum class Key : uint8_t {
     WorldServerId,
     WorldImportUuid,
     WorldPauseWhenEmpty,
+    // the mods shared with PKP2NX (mods/, ui/): the same names there, in its mods.ini
+    Vanilla,
+    CraftRange,
+    TitleSkip,
+    GoHome,
+    AutoRun,
+    HideInfo,
+    BuildingCamera,
+    CameraDistance,
+    PhotoCamera,
+    DayLength,
+    FreeCraft,
+    FreeBuild,
+    GatheringBoost,
+    LongPowerUps,
+    WaterGunArea,
+    BigStacks,
+    CheatersChest,
+    PortalPod,
+    UndoBlock,
+    PlayAs,
+    ResidentBattle,
+    OwnMusic,
+    ColorPreset,
+    ColorblindAssist,
+    Minimap,
+    LookAt,
+    ResidentFinder,
+    DexTeleport,
+    LegendaryTracker,
+    ItemFinder,
+    Missing,
+    DailyChecklist,
     Count
 };
 
@@ -171,5 +204,9 @@ bool set_str(Key k, const std::string& v);
 // Any thread: moves at every set_* that put a value in force (saved or not; one relaxed load, so a reader of a Live key notices a
 // change without reading the key every frame).
 uint32_t generation();
+
+// A Live key for code that asks every frame: get_* again only after a setting changed. Any thread.
+bool live_bool(Key k);
+int live_int(Key k);
 
 }  // namespace nxrt::games::pkp::settings

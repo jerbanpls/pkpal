@@ -26,6 +26,10 @@ uint64_t player();
 // Any thread: the local player is loaded (player() != 0; indoors too, where no follow camera runs).
 bool player_live();
 
+// Where the follow camera looks at (a point) and its direction (not normalized), for the local player's object. False indoors, in the
+// game's mouse mode and while another camera is active. Game thread.
+bool camera_look(uint64_t player, float from[3], float dir[3]);
+
 }  // namespace aim
 
 }  // namespace nxrt::games::pkp

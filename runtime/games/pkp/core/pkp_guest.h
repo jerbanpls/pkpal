@@ -32,6 +32,13 @@ inline uint64_t deref(uint64_t a) {
     return read(a, p) ? p : 0;
 }
 
+// The game's text at a into out, cut to its room; empty when it is not mapped.
+inline void read_text(uint64_t a, char* out, size_t len) {
+    size_t n = 0;
+    for (; n + 1 < len && ok(a + n, 1) && (out[n] = rd<char>(a + n)); ++n) {}
+    if (len) out[n] = 0;
+}
+
 // Scratch below the game thread's stack, for a call's small by-pointer arguments (free at the frame tick and inside a hook, where
 // the game's frame is above it): the value to pass as a call's sp, with the arguments from + 0x10 up (`room` bytes below the stack).
 inline uint64_t scratch(::Ctx* c, uint64_t room = 0x100) { return (c->x[31] - room) & ~uint64_t{0xf}; }

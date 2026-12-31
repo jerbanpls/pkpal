@@ -63,14 +63,17 @@ void game_frame(::Ctx*) {
 
 namespace cheats {
 
-const char* why_not(::Ctx* c) {
-    if (!g.on) return "Switch Cheats on, then start the game again.";
+const char* why_not(::Ctx* c) { return g.on ? not_own_world(c) : "Switch Cheats on, then start the game again."; }
+
+const char* not_own_world(::Ctx* c) {
     if (!aim::player_live()) return "Load your save first.";
     const bool session = guest::call(c, g.base + layout::kIsOnline, 0) & 1;   // as host or visitor
-    if (session || settings::get_str(settings::Key::WorldMode) != "off") return "Cheats work in single-player only.";
+    if (session || settings::get_str(settings::Key::WorldMode) != "off") return "This works in single-player only.";
     if (guest::call(c, g.base + layout::kCloudIsland, 0) & 1) return "Not on a Cloud Island.";   // it has a bag and records of its own
     return nullptr;
 }
+
+uint64_t own_save(::Ctx* c) { return c && !not_own_world(c) ? guest::deref(g.base + layout::kSaveRoot) : 0; }
 
 uint64_t save(::Ctx* c, const char* what) {
     const char* why = why_not(c);

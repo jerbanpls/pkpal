@@ -11,6 +11,10 @@
 namespace nxrt::games::pkp::box_tabs {
 
 constexpr int kMaxPages = 12, kMaxBigTabs = 6;   // fixed for good: they set where every tab's items live (available_tabs)
+constexpr uint8_t kBoxType = 1, kBigBoxType = 2;
+constexpr int max_tabs(uint8_t type) { return type == kBigBoxType ? kMaxBigTabs : kMaxPages; }
+// The box whose tab a number without a box is, of `count` numbers: available_tabs' rule the other way round.
+constexpr uint32_t box_of_tab(uint8_t type, uint32_t count, uint32_t id) { return (count - 1 - id) / static_cast<uint32_t>(max_tabs(type) - 1); }
 
 struct Tabs {
     std::array<uint16_t, kMaxPages> ids{};   // the box itself first, then in L / R order

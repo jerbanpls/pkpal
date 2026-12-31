@@ -142,7 +142,7 @@ Tabs available_tabs(const OpenBox& box) {
     const BoxStorage storage = box_tabs::box_storage(g.base, box.type);
     if (box.physical >= storage.count) return tabs;
 
-    const int max_units = box.type == kBigBoxType ? kMaxBigTabs : kMaxPages;
+    const int max_units = box_tabs::max_tabs(box.type);
     const int limit = box.type == kBigBoxType ? g.max_big_tabs : g.max_pages;
     for (int k = 1; k < max_units; ++k) {
         // A setting change must never move saved items to a different tab or physical box.

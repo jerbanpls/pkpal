@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <vector>
 
 #include "ui/pkp_options_internal.h"
@@ -53,6 +54,7 @@ public:
     virtual CaptureClient* capture(int) const { return nullptr; }   // Use::Capture: who takes the key
 
     virtual void open() = 0;                                      // the screen opened: cur = orig = the values in force
+    virtual void enter() {}                                       // a page of a PagedTab: it comes on screen (after open)
     virtual void commit(Apply& a) = 0;                            // the screen commits: the changed rows take effect
     virtual void accept() { for (int i = 0; i < kSlots; ++i) orig[i] = cur[i]; }   // after every tab's commit
     virtual void revert() { for (int i = 0; i < kSlots; ++i) cur[i] = orig[i]; }   // the screen discards
@@ -133,6 +135,7 @@ public:
     CaptureClient* capture(int i) const override { return in_a(i) ? a_.capture(i) : b_.capture(i - a_.count()); }
 
     void open() override;
+    void enter() override;
     void commit(Apply& x) override;
     void accept() override;
     void revert() override;
@@ -151,7 +154,109 @@ private:
     TabModel& b_;
 };
 
+// Several models as the pages of one tab: the first row picks the page, the rows after it are that page's. A page keeps its changes while
+// another one is on screen, and all of them take effect when the screen commits.
+constexpr int kPageRows = kDirtySlot - 1;   // the most rows a page shows
+constexpr int kListRows = kPageRows - 1;    // and a list under its own switch
+class PagedTab final : public TabModel {
+public:
+    struct Page {
+        const char* name;
+        TabModel& model;
+    };
+    template <size_t N>
+    explicit PagedTab(const Page (&pages)[N]) : pages_(pages), n_(static_cast<int>(N)) {}
+
+    int count() const override { return 1 + std::min(now().count(), kPageRows); }
+    Shape shape(int i) const override { return i ? now().shape(i - 1) : Shape{0, 0, n_ - 1, Use::Rows}; }
+    const char* label(int i) const override { return i ? now().label(i - 1) : "Page"; }
+    const char* desc(int i) const override { return i ? now().desc(i - 1) : "Move left or right to see the other pages. Your changes on every page are kept."; }
+    bool restart(int i) const override { return i && now().restart(i - 1); }
+    const char* value_text(int i, int pos, char* out, size_t n) const override {
+        return i ? now().value_text(i - 1, pos, out, n) : pages_[std::clamp(pos, 0, n_ - 1)].name;
+    }
+    int def(int i) const override { return i ? now().def(i - 1) : 0; }
+    CaptureClient* capture(int i) const override { return i ? now().capture(i - 1) : nullptr; }
+
+    void open() override;
+    void commit(Apply& x) override;
+    void accept() override;
+    void revert() override;
+    void preview(int i, int pos) override;
+    void press(int i, int pos) override;
+    bool tap_presses(int i) const override { return i && now().tap_presses(i - 1); }
+    void pick(int i, int pos) override;
+    bool hidden_changes() const override;
+
+private:
+    TabModel& now() const { return pages_[page_].model; }
+    void push();   // this tab's cur / orig into the page on screen
+    void pull();   // and back
+
+    const Page* pages_;
+    int n_, page_ = 0;
+};
+
+// One touch on a far value, or a held direction, sends a run of presses about a tenth of a second apart: only the first of a run counts.
+class PressRun {
+public:
+    bool repeats();
+
+private:
+    double last_ = -1.0;
+};
+
+// Buttons: each runs at once and then shows what came of it.
+struct Action {
+    const char* label;
+    const char* desc;
+    settings::Key needs;             // it works only while this switch is on
+    bool (*run)(::Ctx*);             // true: it changed something
+    const char* (*result)();         // what came of it, in a few words; null: "Done" or "No Change"
+};
+class ActionRows final : public TabModel {
+public:
+    template <size_t N>
+    explicit ActionRows(const Action (&a)[N]) : actions_(a), n_(static_cast<int>(N)) {}
+
+    int count() const override { return n_; }
+    Shape shape(int) const override { return Shape{2, 0, 1, Use::Press}; }
+    const char* label(int i) const override { return actions_[i].label; }
+    const char* desc(int i) const override { return actions_[i].desc; }
+    bool restart(int) const override { return false; }
+    const char* value_text(int i, int pos, char*, size_t) const override { return pos && result_[i] ? result_[i] : "Start"; }
+    int def(int) const override { return 0; }
+    void open() override;
+    void commit(Apply&) override {}
+    void press(int i, int pos) override;
+
+private:
+    const Action* actions_;
+    int n_;
+    const char* result_[kSlots] = {};
+    PressRun run_;
+};
+
+// Text in a fixed buffer: s, or v in decimal, at out (end: the buffer's end), always ended with a 0. Returns where it ends.
+inline char* put_str(char* out, char* end, const char* s) {
+    while (*s && out < end - 1) *out++ = *s++;
+    *out = 0;
+    return out;
+}
+inline char* put_int(char* out, size_t n, int v) {
+    char tmp[16];
+    std::snprintf(tmp, sizeof tmp, "%d", v);
+    return put_str(out, out + n, tmp);
+}
+
 // ---- the tabs that are their own models ----
+TabModel& gameplay_tab();     // pkp_options_mods.cpp: the gameplay mods, by pages
+TabModel& inventory_tab();    // pkp_options_mods.cpp: boxes and crafting, the item editor, the item finder
+TabModel& all_cheats_tab();   // pkp_options_mods.cpp: the Cheats tab's pages
+TabModel& progress_tab();     // pkp_options_mods.cpp: the achievements, What's Missing, the Daily Checklist
+TabModel& item_finder_tab();  // pkp_options_item_finder.cpp: which boxes hold an item
+TabModel& missing_tab();      // pkp_missing.cpp: what the save still lacks, by name
+TabModel& checklist_tab();    // pkp_options_checklist.cpp: what is left to do today
 TabModel& time_tab();     // pkp_options_time.cpp: the game clock, applied when the screen commits
 TabModel& events_tab();   // pkp_options_time.cpp: an event to pick and a button that moves the clock to it, and the Time rows with it, at once
 TabModel& cheats_tab();   // pkp_options_cheats.cpp: the Cheats switch, then a button per cheat (pkp_cheats.h, pkp_unlocks.h, pkp_weather.h)

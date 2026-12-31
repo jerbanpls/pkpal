@@ -12,6 +12,7 @@
 // it back on placement / close. Two stacks merge when their packed words are equal and the count stays within the max stack
 // (layout::kMaxStack, one value for every item).
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -34,6 +35,11 @@ constexpr uint64_t kMoved = uint64_t{0x7fffffff} | kCountMask;
 constexpr uint64_t moved_of(uint64_t p) { return p & kMoved; }
 constexpr uint64_t moved_into(uint64_t dst, uint64_t src) { return (dst & ~kMoved) | (src & kMoved); }
 
+// The bag's slots the player has open now (the save's upgrades), never more than the bag holds.
+inline uint32_t bag_open_slots(::Ctx* c, uint64_t base) {
+    return std::min<uint32_t>(guest::call(c, base + layout::kBagCapacity, 0) & 0xff, layout::kBagSlots);
+}
+
 // An item's record in the item table (the table at +0 while the manager does not hold it yet, pkp_tables.h); 0 if none.
 inline uint64_t record(::Ctx* c, uint64_t base, uint32_t id) {
     const uint64_t row = tables::row_or_first(c, base, layout::kItemTable, id);
@@ -53,6 +59,18 @@ inline std::string name(::Ctx* c, uint64_t base, uint32_t id) {
         out += ch;
     }
     return out;
+}
+
+// The item's name without the markup tags (<...>), cut to out's room; empty when it has none.
+inline void plain_name(::Ctx* c, uint64_t base, uint32_t id, char* out, size_t len) {
+    size_t n = 0;
+    bool tag = false;
+    for (const char ch : name(c, base, id)) {
+        if (ch == '<') tag = true;
+        else if (ch == '>') tag = false;
+        else if (!tag && n + 1 < len) out[n++] = ch;
+    }
+    if (len) out[n] = 0;
 }
 
 }  // namespace nxrt::games::pkp::items

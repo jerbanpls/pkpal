@@ -495,9 +495,8 @@ const Row kController[] = {
 };
 
 // The gameplay mods (the gameplay() rows of pkp_settings_table.h). title_quit has no row (hidden by the repo owner); the inventory mods
-// have their own tab (kInventory). Every mod reads its keys when it installs, so these rows apply after a restart;
-// the shoulder camera's two distances are live keys (no switch: 0 / 0 is the game's own camera), in force when the screen commits. A tab has
-// kDirtySlot (13) rows; camera aim's debug view moved to Performance (an on-screen diagnostic) to keep this tab within that.
+// have their own tab (kInventory). A mod that reads its keys when it installs has rows that apply after a restart; a Live key is in force
+// when the screen commits. A page has kPageRows (12) rows; camera aim's debug view is in Performance (an on-screen diagnostic).
 using settings::Key;
 constexpr const char* kTextSpeeds[] = {"Game", "Fast", "Faster", "At once"};   // text_speed 0..3
 constexpr Row kGameplay[] = {
@@ -507,11 +506,49 @@ constexpr Row kGameplay[] = {
     key_row("Extra reach in blocks", "With camera aim: extra blocks of reach. Off is the game's own range.", Key::CameraAimReach, 1, "%.0f", 1, "Off"),
     key_row("Search in the crafting screen", "A Search button in the key guide of the crafting screen.", Key::CraftSearch),
     key_row("Save button in the pause menu", "Enables the Save prompt and the Quick Save Key. Both save your progress and keep you in the world.", Key::SaveNow),
-    key_row("Item editor (experimental)", "Adds rows to this screen that change how many of an item you hold or add one. Not during Link Play.", Key::ItemEditor),
+    key_row("Item editor (experimental)", "Adds rows to the Inventory tab that change how many of an item you hold or add one. Not during Link Play.", Key::ItemEditor),
     key_row("Walking speed", "How fast your character walks and runs. 100% is the game's own speed. Not during Link Play.", Key::WalkSpeed, 5, "%.0f%%"),
     with_list(key_row("Text speed", "How fast message text appears. A message still waits for your button.", Key::TextSpeed, 1, "%.0f"), kTextSpeeds),
+    key_row("Auto-Run", "Press the left stick in shortly to keep going forward. Move the stick or press it in again to stop. Not during Link Play.", Key::AutoRun),
+    key_row("Skip the Title", "After the game starts, the title screen continues your save by itself.", Key::TitleSkip),
+    key_row("Go Home When Stuck", "Hold L + R + ZL + ZR for 3 seconds to go home in the town you are in. Not during Link Play.", Key::GoHome),
+};
+// The Gameplay tab's other pages (pkp_options_mods.cpp).
+constexpr const char* kColorPresets[] = {"Game's Own", "Vivid", "Warm", "Cool", "Black and White"};
+constexpr const char* kColorAssists[] = {"Off", "Red-Blind", "Green-Blind", "Blue-Blind"};
+constexpr const char* kDayLengths[] = {"Game's Own", "1.5x", "2x", "2.5x", "3x"};
+constexpr const char* kTimes[] = {"Off", "2x", "3x", "4x", "5x"};
+constexpr const char* kWaterAreas[] = {"Game's Own", "25 Cells", "50 Cells", "75 Cells", "100 Cells"};
+constexpr Row kLooks[] = {
     key_row("Shoulder camera: side", "Moves the camera to the side so your character no longer blocks the view, in blocks. Right is positive, left negative; 0 is the game's own camera.", Key::CameraShoulderSide, 0.1, "%+.1f"),
     key_row("Shoulder camera: height", "Moves the camera up, in blocks. 0 is the game's own camera.", Key::CameraShoulderHeight, 0.1, "%+.1f"),
+    key_row("Camera Distance", "How far away the outdoor camera is. 100% is the game's own distance. Not during Link Play.", Key::CameraDistance, 5, "%.0f%%"),
+    key_row("Building Camera", "Outdoors, the camera moves up and back while you hold a block or furniture. Not during Link Play.", Key::BuildingCamera),
+    key_row("Free Photo Camera", "In photo mode, L + R lets the camera go: move it with the left stick, L and R. L + R again puts it back. Not during Link Play.", Key::PhotoCamera),
+    with_list(key_row("Color Presets", "The picture in other colors, menus too.", Key::ColorPreset, 1, "%.0f"), kColorPresets),
+    with_list(key_row("Colorblind Assist", "Moves apart colors that look alike to you. Pick the color you see least.", Key::ColorblindAssist, 1, "%.0f"), kColorAssists),
+    key_row("Hide Screen Info", "Hold the left stick in for a second to hide or show everything drawn over the world. Not during Link Play.", Key::HideInfo),
+    key_row("Play as a Resident", "You look like the resident nearest to you when you turn this on. A, B, Y, ZL or ZR turns you back for a moment. Not during Link Play.", Key::PlayAs),
+    key_row("Your Own Music", "Plays your own WAV files, from the folder named music beside your saves, in place of a town's music. Not during Link Play.", Key::OwnMusic),
+};
+constexpr Row kWorld[] = {
+    with_list(key_row("Longer Days", "The game's clock runs slower, so days last longer, and buildings take longer too. Off keeps the time you reached. Not during Link Play.", Key::DayLength, 50, "%.0f"), kDayLengths),
+    key_row("Minimap", "Shows the pause menu's town map on the left while you are outdoors. Not during Link Play.", Key::Minimap),
+    key_row("Look-At Info", "Shows the name of the block, furniture or resident you look at. Not during Link Play.", Key::LookAt),
+    key_row("Resident Finder", "Open a resident's Pokedex entry, and it gets a large picture on the pause menu's map. Not during Link Play.", Key::ResidentFinder),
+    key_row("Pokedex Teleport", "Press Minus on a Pokedex entry, then close the menus to stand beside that resident in this town. Not during Link Play.", Key::DexTeleport),
+    key_row("Legendary Tracker", "Says here whether a legendary can appear on your next Dream Island trip, and with which doll.", Key::LegendaryTracker),
+    key_row("Undo", "Notes the last ten blocks you placed or broke, for the button below. Not during Link Play.", Key::UndoBlock),
+    key_row("Resident Battle", "A friendly match between two residents, for the button below. Not during Link Play.", Key::ResidentBattle),
+};
+constexpr Row kSaveCheats[] = {
+    key_row("Free Crafting", "Crafting needs no materials and takes none. Not during Link Play.", Key::FreeCraft),
+    key_row("Free Building", "A building needs no materials and one helper. A kit that asks for a certain helper keeps all of its helpers. Not during Link Play.", Key::FreeBuild),
+    with_list(key_row("Gathering Boost", "Breaking and picking natural things gives this many times as much. Not during Link Play.", Key::GatheringBoost, 1, "%.0f"), kTimes),
+    with_list(key_row("Longer Food Power-Ups", "A move powered up by a meal stays so for this many times as many uses. Not during Link Play.", Key::LongPowerUps, 1, "%.0f"), kTimes),
+    with_list(key_row("Water Gun Area", "How many cells one shot of the Water Gun wets. Not during Link Play.", Key::WaterGunArea, 25, "%.0f"), kWaterAreas),
+    key_row("Bigger Stacks", "A slot holds up to 255 of an item. Turn it off with free slots left before Link Play or before playing elsewhere: large stacks can lose items there.", Key::BigStacks),
+    key_row("Cheaters Chest", "The shop sells a Storage Box for 500 Life Coins that has the same 120 slots in every town. Off keeps its items. Not during Link Play.", Key::CheatersChest),
 };
 // The inventory mods (bag, storage boxes), gameplay() rows like kGameplay's and labelled as in the launcher, in a tab of their own so the
 // Gameplay tab keeps room within its kDirtySlot (13) rows.
@@ -521,6 +558,8 @@ constexpr Row kInventory[] = {
     key_row("Storage box tabs", "Extra pages in storage boxes; L or R switches them. About the first 22 boxes (big boxes: 42) get every page. Off in Link Play.", Key::BoxTabs),
     key_row("Pages per storage box", "Pages per storage box, 2 to 12 (20 slots each). A page that holds items stays shown if you lower this.", Key::BoxTabPages, 1, "%.0f"),
     key_row("Tabs per big storage box", "Tabs of 60 slots per big storage box, 1 to 6 (6: 360 slots). A tab that holds items stays shown if you lower this.", Key::BigBoxTabs, 1, "%.0f"),
+    key_row("Crafting Range", "Crafting uses every storage box in the town and the Portal Pod, at any distance. Not during Link Play.", Key::CraftRange),
+    key_row("Bigger Portal Pod", "The Portal Pod has 140 slots on seven pages. While this is off, items on pages 5 to 7 wait in your save. Not during Link Play.", Key::PortalPod),
 };
 // clang-format on
 
@@ -546,7 +585,8 @@ static_assert(most_shown(kPerformance) <= static_cast<size_t>(kDirtySlot), "the 
 constinit const RowList kSoundRows = rows_of(kSound), kDisplayRows{kDisplay, static_cast<int>(std::size(kDisplay))}, kPerformanceRows{kPerformance, static_cast<int>(std::size(kPerformance))},
                         kGraphicsRows = rows_of(kGraphics), kPictureRows = rows_of(kPicture), kMouseRows = rows_of(kMouse),
                         kControllerRows = rows_of(kController), kGameplayRows = rows_of(kGameplay),
-                        kInventoryRows = rows_of(kInventory);
+                        kInventoryRows = rows_of(kInventory), kLooksRows = rows_of(kLooks), kWorldRows = rows_of(kWorld),
+                        kSaveCheatsRows = rows_of(kSaveCheats);
 
 void keep_open_resolution() { if (nxrt::host_is_phone()) g_res_open = phone_res_setting(); }
 

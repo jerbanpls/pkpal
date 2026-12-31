@@ -19,8 +19,12 @@ enum class Result : uint8_t {
     Refused,   // not now (save() said no) or the game's data could not be read: nothing was written
 };
 
-// Null when the cheats can run now, else why not, as a sentence for the player ("Cheats work in single-player only.").
+// Null when the cheats can run now, else why not, as a sentence for the player ("This works in single-player only.").
 const char* why_not(::Ctx* c);
+// The same without the Cheats switch: null when the player is in their own world, alone.
+const char* not_own_world(::Ctx* c);
+// The save root while not_own_world says null, else 0.
+uint64_t own_save(::Ctx* c);
 // The save root for a cheat called `what`, or 0 when it must not run (why_not); a refusal is logged.
 uint64_t save(::Ctx* c, const char* what);
 

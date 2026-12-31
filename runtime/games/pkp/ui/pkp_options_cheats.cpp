@@ -9,7 +9,6 @@
 
 #include "core/pkp_settings.h"
 #include "nxrt/kernel.h"
-#include "nxrt/qpc.h"
 #include "ui/pkp_cheats.h"
 #include "ui/pkp_options_model.h"
 #include "ui/pkp_unlocks.h"
@@ -91,11 +90,8 @@ public:
     void press(int row, int pos) override {
         ::Ctx* c = kernel::this_ctx();
         if (why_ || !c) return;
-        // One touch on a far value, or a held direction, sends a run of presses: only its first counts, so it never answers its own question.
-        const double now = qpc::seconds();
-        const bool same_run = now - last_press_ < kRunGap;
-        last_press_ = now;
-        if (same_run && (row != kWeatherRow || cur[kWeatherRow] == kWeatherAsk)) return;
+        // Only the first of a run of presses counts, so it never answers its own question.
+        if (run_.repeats() && (row != kWeatherRow || cur[kWeatherRow] == kWeatherAsk)) return;
         for (int i = kCoinsRow + 1; i < count(); ++i)   // another row's question is dropped
             if (i != row && i != kWeatherRow && cur[i] == Again) show(i, Start);
         if (row != kWeatherRow && cur[kWeatherRow] == kWeatherAsk) show(kWeatherRow, static_cast<int>(weather::held()));
@@ -124,8 +120,7 @@ private:
     }
     void show(int i, int pos) { cur[i] = orig[i] = pos; }
 
-    static constexpr double kRunGap = 0.5;   // seconds: a touch's presses come about a tenth of a second apart
-    double last_press_ = -kRunGap;
+    PressRun run_;
     const char* why_ = kUnavailable;   // why no cheat can run now; null: they can
 };
 

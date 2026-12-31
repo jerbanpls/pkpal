@@ -2024,4 +2024,106 @@ constexpr uint64_t kRunnerQty71 = 0x1690;     // runner + u32 qty result (0x71)
 constexpr uint64_t kRunnerQtyCfItem = 0x1628; // runner + u32 item_id, +4 cap, +8 result (0xcf)
 constexpr uint64_t kRunnerVariantOut = 0x16dc;// runner + u32s (0x4a)
 
+// ---- what the mods brought over from PKP2NX read (mods/, ui/), static reading of the 3.0.0 main ----
+constexpr uint64_t kMovies = M(0x36e3df0);   // the movie manager (0xeb1b8 starts a movie, 0x24c9d0 updates it once a frame):
+constexpr uint64_t kMovieState = 0x58;   // u32: 0 none, 1 called for, 2 loads or plays, 3 over
+constexpr uint64_t kSphereTest = M(0x83ba0);   // ({x, y, z, w, radius}, flags) -> bit 0: it touches something solid
+constexpr uint32_t kSphereSolid = 0x1180;   // the follow camera's own flags for it (0x7e3f8)
+// kTitleSetState(title object, state): stores the state, runs its start and takes the title's key guide away (state 1 shows it). After a
+// press of A the title plays its animation (state 2) and then stores the answer 1 with state kTitleClosed.
+constexpr uint64_t kTitleSetState = M(0x10831e8);
+constexpr uint32_t kTitleClosed = 12;
+// The world HUD (class 0x8c) is hidden while the UI owner ([main + kUiOwner]) has a reason: u32 +kHudReasons (player 1's at + 4), a bit
+// each. All but bit 18 hide it (kHudHiding, the game's own mask at 0x108c434). kHudHide(owner, player, reason) sets a bit, and the first
+// one hides the HUD's 17 parts and clears HUD +0xc8, which kHudAllows reads; kHudShow(owner, player, reason, delay in 60ths of a
+// second) clears it, and the last one shows them. A screen put on the open-screen stack (menu, bag, talk) sets bits 16 and 19
+// (0x11596c8), an empty stack clears them (0x115aed4).
+constexpr uint64_t kHudReasons = 0x1294, kHudHide = M(0x108c3b8), kHudShow = M(0x108ba50);
+constexpr uint32_t kHudHiding = 0x1fbffff;
+// kPartHandleAt(pool, chunk, x >> 5, y, z >> 5, x & 31, z & 31) -> the handle at a cell, 0 for none; chunk = u16 of kWorldChunkMap.
+// Record +12 u32: paint (bits 0..8), second color (9..13), third color (14..18).
+constexpr uint64_t kPartHandleAt = M(0x1c49f4);
+constexpr uint32_t kPressStatePlacing = 2;   // a block or furniture is out, to be placed
+// In-place skip (pkp_skip_build.cpp): record +0x10 f32 start (seconds of the day), building +0x38 f32 seconds built.
+// The building's record slot is kBuildSlot (obj+0x5d on 3.0.0); the day clock is the f32 at Root + kDaytime (Root = **(main + kCharaStatusRoot)).
+constexpr uint64_t kBuildRecordStart = 0x10, kBuildObjElapsed = 0x38;
+// 3.0.0 only. Game state u8, bit 1: this stage runs the Dream Island code (0xc5b80, asked before the seed is made at 0xa64b1c).
+constexpr uint64_t kStateDreams = 0xae;
+constexpr uint8_t kDreamsRun = 0x02;
+// Save root, own play: u8 bit 1 = a doll's island was visited today (read 0x62b8f8, set on arrival 0xa6649c), u8 that island's number
+// (row of table 0x14a, read 0x49fe8c, written 0x62d7a0).
+constexpr uint64_t kDreamUsed = 0x6ed4bb, kDreamToday = 0x75ee08;
+constexpr uint8_t kDreamUsedToday = 0x02;
+// (w0 player, w1 recipe_id, w2 how many at a time) -> w0: how many times the materials in the bag and the station's boxes allow, 0..99.
+constexpr uint64_t kCraftableCount = M(0xb9b8a8);
+// ---- Pokedex Teleport (ui/pkp_dex_teleport.cpp), game 3.0.0 only ----
+// The Pokedex's entry page (class 0xc4, vtable main + 0x34affb8): kDexPageFrame its per-frame function (slot 5, x0 = page); +kDexPageState
+// u32, 1 it opens, 2 it is open; +kDexPageKind u32, 0 from the list, 1 from a habitat, others a new registration; +kDexPageCreature u16.
+constexpr uint64_t kDexPageFrame = M(0x10a70c0), kDexPageState = 0x90, kDexPageKind = 0xa4, kDexPageCreature = 0xa8;
+// (&actor id) -> u16, the creature a live resident is, the Pokedex's number (0x3f5614 hands it to the Pokedex 0xb7c084).
+constexpr uint64_t kActorCreature = M(0x2ac698);
+// (&position) -> the room there, 0 outdoors; (&position) -> bit 0, the place off the map where hidden characters wait. World + kWorldRoom
+// u32: the room the player is in (0x2a048c).
+constexpr uint64_t kRoomAt = M(0x80e2d8), kParkedAt = M(0xa3fdd4), kWorldRoom = 0x8bdff44;
+// (cell x, y, z) -> bit 0: the cell is solid; it and the one above are free; it holds no liquid. Cell = (position + 102400) / 100 for x
+// and z, position / 100 for y.
+constexpr uint64_t kCellSolid = M(0xc93ec), kCellRoom = M(0xc9590), kCellDry = M(0x290f0);
+// ---- Resident Finder (ui/pkp_resident_finder.cpp), game 3.0.0 only ----
+// The pause menu's town map draws its residents' pictures in 0x10788c0(widget), every frame. kMapFacesEnd its one way out: x29 -
+// kMapFacesMap the map (0: nothing drawn), x29 - kMapFacesArgs what it hands to kMapFace(args, -, position x and y, z and w, picture),
+// which draws one, centered; at kMapFaceSize x9 is the picture's size, two i32. (creature) -> u16 its picture's number.
+constexpr uint64_t kMapFacesEnd = M(0x1078abc), kMapFacesMap = 0x10, kMapFacesArgs = 0x30;
+constexpr uint64_t kMapFace = M(0x107986c), kMapFaceSize = M(0x107999c), kCreatureFace = M(0xba635c);
+// The camera manager: *(main + kCameraManager); + kFollowCamera the follow camera of the first player, embedded. In it: kCameraLook the
+// point it looks at, kCameraEye where it is (vec4 each).
+constexpr uint64_t kCameraManager = M(0x36e3e90), kFollowCamera = 0x10, kCameraLook = 0x50, kCameraEye = 0x60;
+// In the manager: the first player's cameras (pointers), and the i8 index of the active one (0x963b0..0x963c4).
+constexpr uint64_t kCameras = 0xc98, kActiveCamera = 0xd08;
+// ---- Look-At Info (mods/pkp_look_at.cpp), game 3.0.0 only ----
+// The world HUD's Nearby Habitats box (vtable main + 0x34aeac0, frame function 0x107aa94). mid kHomeBoxFilled: x19 the box, w21 the player's
+// number, only while kHudAllows; the search 0xb7239c has just put the home and the room near the player (u32 each, 0 none) at
+// + kHomeBoxHome. Both 0: the box hides. + kHomeBoxFaces: pointer, count, room for (u32 each: u16 name id, u8 mark), drawn by
+// kHomeBoxDrawFaces(box). Text slots: kHomeBoxHeading, written once (0x107a540), and kHomeBoxName, written each frame a home is near.
+constexpr uint64_t kHomeBoxFilled = M(0x107aad8), kHomeBoxDrawFaces = M(0x107a780), kHomeBoxHome = 0xa4, kHomeBoxFaces = 0xb0;
+constexpr uint32_t kHomeBoxHeading = 0xb, kHomeBoxName = 0xc;
+// Texts of the bank kTextString uses: (widget, slot, text) and (widget, slot, text, number, a second number or 0). The item name with a
+// capital letter (number: the item) and a character's name (number: u16 at its CharacterStatus record + kCharaStatusName).
+constexpr uint64_t kTextPlain = M(0xfb5100), kTextNumber = M(0xfb54e0), kCharaStatusName = 0x24;
+constexpr uint32_t kTextNearbyHabitats = 64, kTextItemName = 15, kTextCharaName = 29;
+// (block id) -> the row of the part it is made of, 0 for none; the row's record at + 8, u16 + kPartRowItem the item (as kPartItem reads it).
+constexpr uint64_t kBlockPart = M(0xb1d400), kPartRowItem = 6;
+// ---- Daily Checklist (ui/pkp_options_checklist.cpp), game 3.0.0 only ----
+// Challenges: save record (kSaveChallenges) +1 bit 1 = drawn for today (0x6b45d8). (CM, id) -> bit 0: drawn today, and open to play now
+// (table flag 8 needs a Link Play session). (CM, id, -1) -> progress, at most the target; (-, id) -> the target, as the screen compares
+// them (0x10022b4). Table +0x230: row + 8 -> data, u16 +0x12 title id, u8 +0x2d category, 2 = daily.
+constexpr uint8_t kChallengeDrawn = 0x02, kChallengeDaily = 2;
+constexpr uint64_t kChallengeToday = M(0x6b44d0), kChallengeProgress = M(0x6af16c), kChallengeTarget = M(0x6b3d1c);
+constexpr uint64_t kChallengeTable = 0x230, kChallengeTitleId = 0x12, kChallengeCategory = 0x2d;
+// (title id) -> its UTF-8 text with tags; main + kTextSlot -> u8, the slot the game passes to kTextExpand (0xf93e18, 0xf93ee8).
+constexpr uint64_t kChallengeTitle = M(0xb183d4), kTextSlot = M(0x361b660);
+// Shop: save root + kShopStock + entry * 8, bit 2 = drawn as one of today's Today Only goods. (entry, 0, 0) -> bit 0: the shop shows it;
+// (entry) -> how many are left, 99 for goods without a limit.
+constexpr uint64_t kShopStock = 0x6c3918, kShopShown = M(0xf7bd14), kShopGoodsLeft = M(0xf7bff0);
+constexpr uint32_t kShopEntryMax = 0x7ff;
+constexpr uint8_t kShopTodayOnly = 0x04;
+// Stamp rally: save root u8, bit 3 = one runs now (0x6cad5c). kStampCardWriteC only reads: (-, u32* why) -> bit 0: can stamp now;
+   // why 3 = stamped today. kStampCurrent: a byte per place on the card, 1..kStampKinds = stamped (0x6cb6a8).
+constexpr uint64_t kStampFlags = 0x75f539;
+constexpr uint8_t kStampRallyOn = 0x08;
+constexpr uint32_t kStampDoneToday = 3, kStampKinds = 24;
+// ---- What's Missing (ui/pkp_missing.cpp), game 3.0.0 only: what the game's own lists show ----
+// Pokedex, by creature id 1..kCreatureMax (the list 0xb7d0e0): the number shown (s32, below 1: not listed), its tab, its content pack (u8);
+// (id, 0 the player's own) -> bit 0 the entry shows its name (save byte kSaveDex + kDexNumber's value); (id) -> UTF-8 name (0x10a774c).
+constexpr uint64_t kDexShownNumber = M(0xb9cfc0), kDexShownTab = M(0xb9d274), kDexShownPack = M(0xb9d0e0), kDexKnown = M(0xba1390);
+constexpr uint64_t kCreatureName = M(0xb15528);
+// Habitats, by habitat id (the list 0xb7d680), the same three; (id, form 0) -> UTF-8 name.
+constexpr uint64_t kHabitatShownNumber = M(0xb9d718), kHabitatShownTab = M(0xb9d838), kHabitatShownPack = M(0xb9d958);
+constexpr uint64_t kHabitatName = M(0xb160d8);
+// Both lists: tabs 1 and 2 always, tab 3 with bit 1 of this save byte, tab 4 with bit 1 of the next one (0xb7d744..0xb7d778).
+constexpr uint64_t kSaveListTabs = 0x6ed4be;
+constexpr uint64_t kPackOpen = M(0xba1c08);   // (content pack, 0 none) -> bit 0: the player has it
+constexpr uint64_t kItemPackOpen = M(0xb9b440);   // (item id) -> bit 0: the same for the item's pack
+// The item list (0x1147580): item record u8 category 1..20, one it shows ((category) -> bit 0), and u8 group 1..10.
+constexpr uint64_t kItemCategory = 0x26, kItemGroup = 0x2d, kItemCategoryShown = M(0xba1730);
+
 }  // namespace nxrt::games::pkp::layout

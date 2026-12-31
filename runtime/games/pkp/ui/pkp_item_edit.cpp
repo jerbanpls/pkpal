@@ -141,7 +141,7 @@ uint32_t add_item(::Ctx* c, uint32_t id, uint32_t count) {
         left -= put;
         NXLOG_I(kTag, "item editor: slot %u item 0x%x count %u -> %u", i, id, have, have + put);
     }
-    const uint32_t unlocked = std::min<uint32_t>(call(c, g.base + layout::kBagCapacity, 0) & 0xff, layout::kBagSlots);
+    const uint32_t unlocked = items::bag_open_slots(c, g.base);
     for (uint32_t i = 0; i < unlocked && left; ++i) {   // then the empty slots the player has
         const uint64_t p = rd<uint64_t>(payload(i));
         if (items::id_of(p) || items::count_of(p)) continue;

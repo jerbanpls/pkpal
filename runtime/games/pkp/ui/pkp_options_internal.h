@@ -5,6 +5,7 @@
 //   pkp_options_model.h    what a tab is to the screen (TabModel); pkp_options_model.cpp: StaticTab, the tabs of Row tables
 //   pkp_options_capture.h  the key capture of capture rows (the Mouse Mode Key)
 //   pkp_options_rows.cpp   the rows of the PC settings tabs (Sound, Display, ... Controller) and of the Gameplay tab
+//   pkp_options_mods.cpp   the tabs with pages: Gameplay, Inventory, Cheats, Achievements
 //   pkp_options_time.cpp   the Time and Events tabs: their rows, the event list and the game clock
 //   pkp_options_items.cpp  the item rows of the Inventory tab: the item editor's screen (pkp_item_edit.h)
 //   pkp_options_icons.cpp  the icons of our tabs in the tab bar
@@ -154,7 +155,7 @@ constexpr RowList rows_of(const Row (&r)[N]) {
 
 // ---- pkp_options_rows.cpp ----
 extern const RowList kSoundRows, kDisplayRows, kPerformanceRows, kGraphicsRows, kPictureRows, kMouseRows, kControllerRows, kGameplayRows,
-    kInventoryRows;
+    kInventoryRows, kLooksRows, kWorldRows, kSaveCheatsRows;
 void refresh_audio_devices();                 // the Output Device row's list, read again when the screen opens
 void keep_open_resolution();                  // a phone's Resolution row: its entries hold the value the screen opens with
 

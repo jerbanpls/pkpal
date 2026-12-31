@@ -12,6 +12,8 @@
 
 #include "core/pkp_settings.h"
 #include "nxrt/extras.h"
+#include "nxrt/kernel.h"
+#include "nxrt/qpc.h"
 #include "play_game.h"
 
 namespace nxrt::games::pkp::options_detail {
@@ -160,6 +162,13 @@ void JoinedTab::open() {
     pull();
 }
 
+void JoinedTab::enter() {
+    push();
+    a_.enter();
+    b_.enter();
+    pull();
+}
+
 void JoinedTab::commit(Apply& x) {
     push();
     a_.commit(x);
@@ -200,6 +209,97 @@ void JoinedTab::pick(int i, int pos) {
     if (in_a(i)) a_.pick(i, pos);
     else b_.pick(i - a_.count(), pos);
     pull();
+}
+
+// ---- PagedTab ----
+
+void PagedTab::push() {
+    for (int i = 1; i < count(); ++i) now().cur[i - 1] = cur[i], now().orig[i - 1] = orig[i];
+}
+
+void PagedTab::pull() {
+    cur[0] = orig[0] = page_;
+    for (int i = 1; i < count(); ++i) cur[i] = now().cur[i - 1], orig[i] = now().orig[i - 1];
+}
+
+void PagedTab::open() {
+    page_ = 0;
+    for (int p = 0; p < n_; ++p) pages_[p].model.open();
+    now().enter();
+    pull();
+}
+
+void PagedTab::commit(Apply& x) {
+    push();
+    for (int p = 0; p < n_; ++p) pages_[p].model.commit(x);
+    pull();
+}
+
+void PagedTab::accept() {
+    push();
+    for (int p = 0; p < n_; ++p) pages_[p].model.accept();
+    pull();
+}
+
+void PagedTab::revert() {
+    push();
+    for (int p = 0; p < n_; ++p) pages_[p].model.revert();
+    pull();
+}
+
+void PagedTab::preview(int i, int pos) {
+    push();
+    if (i) now().preview(i - 1, pos);
+    pull();
+}
+
+void PagedTab::press(int i, int pos) {
+    push();
+    if (i) now().press(i - 1, pos);
+    pull();
+}
+
+void PagedTab::pick(int i, int pos) {
+    push();
+    if (i) {
+        now().pick(i - 1, pos);
+    } else {
+        page_ = std::clamp(pos, 0, n_ - 1);
+        now().enter();
+    }
+    pull();
+}
+
+bool PagedTab::hidden_changes() const {
+    for (int p = 0; p < n_; ++p)
+        if (p == page_ ? pages_[p].model.hidden_changes() : pages_[p].model.changed()) return true;
+    return false;
+}
+
+// ---- ActionRows ----
+
+bool PressRun::repeats() {
+    constexpr double kGap = 0.5;   // seconds
+    const double now = qpc::seconds(), before = last_;
+    last_ = now;
+    return before >= 0 && now - before < kGap;
+}
+
+void ActionRows::open() {
+    for (int i = 0; i < n_; ++i) cur[i] = orig[i] = 0, result_[i] = nullptr;
+}
+
+void ActionRows::press(int i, int) {
+    ::Ctx* c = kernel::this_ctx();
+    if (!c || run_.repeats()) return;
+    const Action& a = actions_[i];
+    if (!settings::get_bool(a.needs)) {
+        result_[i] = "Switch It On First";
+    } else {
+        const bool did = a.run(c);
+        result_[i] = a.result ? a.result() : did ? "Done" : "No Change";
+    }
+    cur[i] = orig[i] = 1;
 }
 
 }  // namespace nxrt::games::pkp::options_detail

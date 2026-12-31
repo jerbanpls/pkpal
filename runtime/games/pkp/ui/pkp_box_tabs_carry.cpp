@@ -84,7 +84,7 @@ Parked park(::Ctx* c, uint64_t base, uint64_t screen) {
     if (id - 1 >= kMaxItemId || count == 0 || count > 0xff) return p;
     p.count = static_cast<uint8_t>(count);
     // A free slot the player has unlocked, in the bag copy (the bag panel's own slot numbers).
-    const uint32_t usable = std::min<uint32_t>(call(c, base + layout::kBagCapacity, 0) & 0xff, layout::kBagSlots);
+    const uint32_t usable = items::bag_open_slots(c, base);
     bool found = false;
     for (uint32_t s = 0; s < usable && !found; ++s) {
         const uint64_t slot = bag_slot(base, p.player, s);

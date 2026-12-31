@@ -90,16 +90,16 @@ struct Tab {
     const char* title;      // nullptr: the game's own title
     uint8_t group;          // record +0x12
     TabModel* model;        // nullptr: none of our rows
+    bool mods = false;      // the mods' rows only: not there in Vanilla Mode
     int8_t icon = -1;       // ours: the icon tools/settings_tab_icons.py baked for it (its place in kOurTabs)
 };
 
 StaticTab g_sound{kSoundRows, &refresh_audio_devices}, g_display{kDisplayRows, &keep_open_resolution}, g_performance{kPerformanceRows}, g_graphics{kGraphicsRows},
-    g_picture{kPictureRows}, g_mouse{kMouseRows}, g_controller{kControllerRows}, g_gameplay{kGameplayRows},
-    g_inventory{kInventoryRows};
-JoinedTab g_inventory_items{g_inventory, items_tab()}, g_time_events{time_tab(), events_tab()};
+    g_picture{kPictureRows}, g_mouse{kMouseRows}, g_controller{kControllerRows};
+JoinedTab g_time_events{time_tab(), events_tab()};
 
-// The bar has 16 cells (kFirstCell) and its layout table (hook_bar_state) has 16 entries, all used. Two joins make room (owner calls):
-// Time and Events are one tab (2026-12-21), and the Items rows are part of the Inventory tab (2026-12-17).
+// The bar has 16 cells (kFirstCell) and its layout table (hook_bar_state) has 16 entries, all used. So Time and Events are one tab (owner's
+// call, 2026-12-21), and the mods' tabs have pages (pkp_options_mods.cpp).
 
 // The game's own tabs in its bar order: a game tab's index is the game's, its group the one the game's tab change writes
 // (main+0x298701c: 1, 2, 4, 3).
@@ -119,29 +119,31 @@ const Tab kOurTabs[] = {
     {"Picture", 7, &g_picture},
     {"Keyboard & Mouse", 8, &g_mouse},
     {"Controller", 9, &g_controller},
-    {"Gameplay", 10, &g_gameplay},
-    {"Inventory", 17, &g_inventory_items},
+    {"Gameplay", 10, &gameplay_tab(), true},
+    {"Inventory", 17, &inventory_tab(), true},
     {"Time & Events", 11, &g_time_events},
     {"Players & Online", 16, &players_tab()},   // player requests and online events
-    {"Cheats", 12, &cheats_tab()},
-    {"Achievements", 14, &achievements_tab()},
+    {"Cheats", 12, &all_cheats_tab(), true},
+    {"Achievements", 14, &progress_tab(), true},
 };
 static_assert(std::size(kOurTabs) == icons::kTabs, "one baked icon per tab of ours");
-constexpr int kTabCount = kGameTabs + static_cast<int>(std::size(kOurTabs));
-static_assert(kTabCount <= 16, "the tab bar has 16 cells");
+static_assert(kGameTabs + std::size(kOurTabs) <= 16, "the tab bar has 16 cells");
 
-// The tabs of the bar: the game's, then ours with their icons.
-std::array<Tab, kTabCount> make_tabs() {
-    std::array<Tab, kTabCount> out{};
-    int n = 0;
-    for (const Tab& t : kGameOwnTabs) out[n++] = t;
-    for (size_t i = 0; i < std::size(kOurTabs); ++i) {
-        out[n] = kOurTabs[i];
-        out[n++].icon = static_cast<int8_t>(i);
-    }
-    return out;
+// The tabs of the bar: the game's, then ours with their icons. Made once, when the settings are known.
+const std::vector<Tab>& tabs() {
+    static const std::vector<Tab> all = [] {
+        const bool vanilla = settings::get_bool(settings::Key::Vanilla);
+        std::vector<Tab> out(std::begin(kGameOwnTabs), std::end(kGameOwnTabs));
+        for (size_t i = 0; i < std::size(kOurTabs); ++i) {
+            if (vanilla && kOurTabs[i].mods) continue;
+            out.push_back(kOurTabs[i]);
+            out.back().icon = static_cast<int8_t>(i);
+        }
+        return out;
+    }();
+    return all;
 }
-const std::array<Tab, kTabCount> kTabs = make_tabs();
+int tab_count() { return static_cast<int>(tabs().size()); }
 
 // ---- state -------------------------------------------------------------------------------------------------------------------------
 
@@ -164,27 +166,27 @@ using guest::call;
 void set_text(::Ctx* c, uint64_t widget, uint32_t slot, const char* s) { text::set_string(c, g.base, widget, slot, s); }
 
 int row_slot(uint32_t id) { return id >= kFirstId && id < kFirstId + kDirtySlot ? static_cast<int>(id - kFirstId) : -1; }
-int row_count(int tab) { return kTabs[tab].model ? kTabs[tab].model->count() : 0; }
+int row_count(int tab) { return tabs()[tab].model ? tabs()[tab].model->count() : 0; }
 // The shown tab's model when the id is one of its rows, else nullptr; *row is the row.
 TabModel* shown(uint32_t id, int* row) {
     *row = row_slot(id);
-    return g.active && *row >= 0 && *row < row_count(g.tab) ? kTabs[g.tab].model : nullptr;
+    return g.active && *row >= 0 && *row < row_count(g.tab) ? tabs()[g.tab].model : nullptr;
 }
 
 constexpr int kNoValues[kSlots] = {};
-const int* cur_of(int tab) { return kTabs[tab].model ? kTabs[tab].model->cur : kNoValues; }
-const int* orig_of(int tab) { return kTabs[tab].model ? kTabs[tab].model->orig : kNoValues; }
+const int* cur_of(int tab) { return tabs()[tab].model ? tabs()[tab].model->cur : kNoValues; }
+const int* orig_of(int tab) { return tabs()[tab].model ? tabs()[tab].model->orig : kNoValues; }
 
 // Changes the vector does not hold: every other tab's, and the shown tab's rows that are not on screen.
 bool has_changes(int shown_tab) {
-    for (int t = 0; t < kTabCount; ++t)
-        if (const TabModel* m = kTabs[t].model)
+    for (int t = 0; t < tab_count(); ++t)
+        if (const TabModel* m = tabs()[t].model)
             if (t == shown_tab ? m->hidden_changes() : m->changed()) return true;
     return false;
 }
 
 void write_records(int tab) {
-    const TabModel* m = kTabs[tab].model;
+    const TabModel* m = tabs()[tab].model;
     for (int slot = 0; slot < kSlots; ++slot) {
         uint8_t* r = g.rec[slot];
         if (!r) continue;
@@ -197,7 +199,7 @@ void write_records(int tab) {
         r[0x13] = 2;                                 // general options: a slot stays in the value vector whatever the tab
         r[0x16] = 3;                                 // as every other row
         r[0x15] = static_cast<uint8_t>(kFirstOrder + slot);   // a nonzero order is what makes the row exist
-        r[0x12] = row ? kTabs[tab].group : kNoGroup;
+        r[0x12] = row ? tabs()[tab].group : kNoGroup;
         r[4] = row && !sh.choices ? 2 : 1;
         r[6] = 1;                                    // the dirty scan skips rows with 0 here
         r[5] = r[7] = 0;
@@ -218,7 +220,7 @@ template <class F> void each_slot_element(F&& f) {
 }
 
 void vector_to_store() {
-    TabModel* m = kTabs[g.tab].model;
+    TabModel* m = tabs()[g.tab].model;
     if (!m) return;
     each_slot_element([m](int slot, uint64_t e) { if (slot != kDirtySlot) m->cur[slot] = rd<int>(e + 4); });
 }
@@ -237,10 +239,10 @@ void store_to_vector() {
 
 // What each tab of this build is, once per open: a run's log shows the game's own tabs and groups (6.8).
 void log_tabs() {
-    for (int t = 0; t < kTabCount; ++t) {
-        const Tab& tab = kTabs[t];
-        NXLOG_I(kTag, "options: tab %d: group %u, %s%s, %d rows of the game's, %d rows of ours, icon %d", t, static_cast<unsigned>(tab.group),
-                tab.title ? tab.title : "the game's", tab.model == &g_inventory_items ? " (with the Items rows)" : "", ids::game_rows(tab.group),
+    for (int t = 0; t < tab_count(); ++t) {
+        const Tab& tab = tabs()[t];
+        NXLOG_I(kTag, "options: tab %d: group %u, %s, %d rows of the game's, %d rows of ours, icon %d", t, static_cast<unsigned>(tab.group),
+                tab.title ? tab.title : "the game's", ids::game_rows(tab.group),
                 tab.model ? tab.model->count() : 0, static_cast<int>(tab.icon));
     }
 }
@@ -264,10 +266,10 @@ int hook_open(::Ctx* c, uint64_t, void*) {
     }
     const bool returning = rd<uint8_t>(child + 0x388ull) != 0;   // back from Button Assignments: the changes so far stay
     g.child = child;
-    g.tab = std::clamp(rd<int>(child + kTabIndex), 0, kTabCount - 1);
-    if (g.tab >= kGameTabs) wr<uint8_t>(child + kGroup, kTabs[g.tab].group);   // the game's table only knows its own tabs
+    g.tab = std::clamp(rd<int>(child + kTabIndex), 0, tab_count() - 1);
+    if (g.tab >= kGameTabs) wr<uint8_t>(child + kGroup, tabs()[g.tab].group);   // the game's table only knows its own tabs
     if (!returning)
-        for (const Tab& t : kTabs)
+        for (const Tab& t : tabs())
             if (t.model) t.model->open();
     write_records(g.tab);
     log_tabs();
@@ -286,13 +288,13 @@ int hook_commit(::Ctx* c, uint64_t, void*) {
     vector_to_store();
     if (c->x[1] & 1) {
         Apply a{play::current_settings()};
-        for (const Tab& t : kTabs)
+        for (const Tab& t : tabs())
             if (t.model) t.model->commit(a);
         if (a.changed) play::apply_settings(a.s);   // main thread, next frame; also writes controls.ini
-        for (const Tab& t : kTabs)
+        for (const Tab& t : tabs())
             if (t.model) t.model->accept();
     } else if (rd<uint8_t>(g.child + 0x37a) != 0 || rd<int>(g.child + 0x354) != 0) {   // "No": the game puts its own rows back too; with both 0 it only redraws
-        for (const Tab& t : kTabs)
+        for (const Tab& t : tabs())
             if (t.model) t.model->revert();
     }
     store_to_vector();
@@ -380,9 +382,9 @@ int change_tab(::Ctx* c, int dir) {
         return 1;
     }
     vector_to_store();
-    g.tab = (g.tab + dir + kTabCount) % kTabCount;
+    g.tab = (g.tab + dir + tab_count()) % tab_count();
     wr<int>(child + kTabIndex, g.tab);
-    wr<uint8_t>(child + kGroup, kTabs[g.tab].group);
+    wr<uint8_t>(child + kGroup, tabs()[g.tab].group);
     show_tab(c);
     call(c, g.base + kCursor, child, 1);
     c->x[0] = 1;
@@ -391,7 +393,7 @@ int change_tab(::Ctx* c, int dir) {
 int hook_tab_prev(::Ctx* c, uint64_t, void*) { return change_tab(c, -1); }
 int hook_tab_next(::Ctx* c, uint64_t, void*) { return change_tab(c, 1); }
 
-void hook_list_cap(::Ctx* c, uint64_t, void*) { c->x[1] = kTabCount; }
+void hook_list_cap(::Ctx* c, uint64_t, void*) { c->x[1] = static_cast<uint64_t>(tab_count()); }
 
 // The kind the game gives each entry of the bar's list, in its low word (`mov w10, #0x34`).
 constexpr uint64_t kBarEntryKind = 0x34;
@@ -399,16 +401,16 @@ constexpr uint64_t kBarEntryKind = 0x34;
 void hook_bar_list(::Ctx* c, uint64_t, void*) {
     const uint32_t mode = rd<uint32_t>(c->x[19] + kScreenMode);
     g.bar_extended = mode != 9;
-    wr<int>(c->x[0] + 0x78, g.bar_extended ? kTabCount : kGameTabs);   // the list's columns: L and R only move within a row of the grid
+    wr<int>(c->x[0] + 0x78, g.bar_extended ? tab_count() : kGameTabs);   // the list's columns: L and R only move within a row of the grid
     const uint64_t list = rd<uint64_t>(c->x[0] + 8);
     const uint64_t game_entries = list ? rd<uint64_t>(list + 8) : 0;
     if (!g.bar_logged) {   // the game's own entry count is what tells its tab count (4; 2 in mode 9)
         g.bar_logged = true;
         NXLOG_I(kTag, "options: tab bar build: mode %u, %s, %llu entries of the game's, %d tabs of this build (%d the game's)", mode,
-                g.bar_extended ? "ours added" : "the game's only", static_cast<unsigned long long>(game_entries), kTabCount, kGameTabs);
+                g.bar_extended ? "ours added" : "the game's only", static_cast<unsigned long long>(game_entries), tab_count(), kGameTabs);
     }
     if (!g.bar_extended || !list) return;
-    for (uint64_t i = kGameTabs; i < kTabCount; ++i) {   // the list's {ptr, size, capacity} of {u64 (index << 32 | kind), u32 0}
+    for (uint64_t i = kGameTabs; i < static_cast<uint64_t>(tab_count()); ++i) {   // the list's {ptr, size, capacity} of {u64 (index << 32 | kind), u32 0}
         const uint64_t size = rd<uint64_t>(list + 8);
         if (size == rd<uint64_t>(list + 0x10)) break;
         const uint64_t e = rd<uint64_t>(list) + size * 12;
@@ -420,8 +422,8 @@ void hook_bar_list(::Ctx* c, uint64_t, void*) {
 
 void hook_bar_state(::Ctx* c, uint64_t, void*) {
     if (!g.bar_extended) return;
-    wr<uint8_t>(c->x[21] + 0xa4, kTabCount);
-    c->x[1] = rd<uint32_t>(c->x[9] + (kTabCount - 1) * 4);   // the 16 entries are 17 - the tab count
+    wr<uint8_t>(c->x[21] + 0xa4, static_cast<uint8_t>(tab_count()));
+    c->x[1] = rd<uint32_t>(c->x[9] + (tab_count() - 1) * 4);   // the 16 entries are 17 - the tab count
 }
 
 // The game sets the icons of its own three cells after this; ours get theirs here (pkp_options_icons.cpp).
@@ -430,11 +432,11 @@ void hook_bar_icons(::Ctx* c, uint64_t, void*) {
     const uint64_t bar = c->x[21];
     const uint64_t cls = (c->x[31] - 0x20) & ~uint64_t{0xf};
     const bool painted = icons::prepare(c, g.base, cls, cls - 0x10);
-    for (uint32_t i = kGameTabs; i < kTabCount; ++i) {
+    for (uint32_t i = kGameTabs; i < static_cast<uint32_t>(tab_count()); ++i) {
         wr<uint16_t>(cls, 0);
         const uint64_t cell = call(c, g.base + kChildOf, bar + 0x48, kFirstCell + i, cls, 0, 0, cls - 0x10);
         if (!cell || rd<uint16_t>(cls) != kCellClass) continue;
-        icons::set_cell(c, g.base, cell + 0x30, kTabs[i].icon, painted, cls - 0x10);
+        icons::set_cell(c, g.base, cell + 0x30, tabs()[i].icon, painted, cls - 0x10);
     }
 }
 
@@ -444,8 +446,8 @@ int hook_bar_title(::Ctx* c, uint64_t, void*) {
     const uint64_t ret = c->x[30] - g.base;
     if (!g.bar_extended || (ret != kBarTitleBuild && ret != kBarTitleChange && ret != kBarTitleChangeAlt)) return 0;
     const int tab = rd<int>(c->x[19] + 0xac);
-    if (tab < kGameTabs || tab >= kTabCount) return 0;
-    set_text(c, c->x[0], kTitleSlot, kTabs[tab].title);
+    if (tab < kGameTabs || tab >= tab_count()) return 0;
+    set_text(c, c->x[0], kTitleSlot, tabs()[tab].title);
     return 1;
 }
 
@@ -497,7 +499,7 @@ int hook_text_by_id(::Ctx* c, uint64_t, void*) {
     const uint32_t id = c->x[2] & 0xffff;
     if (id < kCustomText || id >= kCustomText + kDirtySlot) return 0;
     const int row = static_cast<int>(id - kCustomText);
-    const TabModel* m = g.active && row < row_count(g.tab) ? kTabs[g.tab].model : nullptr;
+    const TabModel* m = g.active && row < row_count(g.tab) ? tabs()[g.tab].model : nullptr;
     if (!m) return 1;
     char buf[512];
     std::snprintf(buf, sizeof buf, "%s%s", m->desc(row), m->restart(row) ? " Applies after a restart." : "");
@@ -519,7 +521,7 @@ void game_frame(::Ctx* c) {
     g_press_row.store(press_row_now(), std::memory_order_relaxed);
     if (g.rebuild && --g.rebuild == 0) rebuild_here(c);
     if (!client) return;
-    const TabModel* model = kTabs[g.tab].model;
+    const TabModel* model = tabs()[g.tab].model;
     if (!model) return;
     for (int row = 0; row < model->count(); ++row) {
         if (model->capture(row) != client) continue;
@@ -553,7 +555,7 @@ void install(const FeatureInstall& in) {
     in.hooks.add_inline(base + kBarIcons, &hook_bar_icons);
     in.hooks.add_entry(base + kBarTitle, &hook_bar_title);
     ids::install(in.hooks, base);
-    NXLOG_I(kTag, "options: PC settings in the game's menu are on (%d tabs)", kTabCount);
+    NXLOG_I(kTag, "options: PC settings in the game's menu are on (%d tabs)", tab_count());
 }
 
 }  // namespace
