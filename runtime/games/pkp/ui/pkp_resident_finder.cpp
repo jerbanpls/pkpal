@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 PKP2NX contributors
-// Switch-only. Resident Finder (Key::ResidentFinder): the resident of the Pokedex entry opened last gets a picture of twice the size on
+// Resident Finder (Key::ResidentFinder): the resident of the Pokedex entry opened last gets a picture of twice the size on
 // the pause menu's town map. The map's widget draws its residents' pictures anew every frame (0x10788c0); once it is done, ours is
 // drawn on top by the game's own call with the game's own picture, so nothing is made or kept. That call also leaves out a place the
 // map does not show (0x1164b8c: another floor, or not explored yet). The page and the map are both frames of the game's screens.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What's Missing (pkp_missing.h): "List" picks items, habitats, dishes or the Pokedex, "Page" kPerPage of the missing ones; a read-only row
+// What's Missing (pkp_missing.h): "List" picks items, habitats, dishes or the Pokedex, "List Page" kPerPage of the missing ones; a read-only row
 // each. A list is read when the player comes to the page or picks it, on the game thread: the save cannot change while Settings is open.
 //
 // Listed is what the game's own list would show (the tests are beside the addresses in pkp_layout.h) and what has a name in the player's
@@ -63,7 +63,7 @@ public:
         if (!save_ || i >= kFirst) return Shape{2, 0, 1, Use::ReadOnly};
         return Shape{0, 0, i == 0 ? kLists - 1 : std::max(1, pages() - 1), Use::Rows};   // a slider needs two positions
     }
-    const char* label(int i) const override { return !save_ ? "What's Missing" : i == 0 ? "List" : i == 1 ? "Page" : rows_[i - kFirst].name; }
+    const char* label(int i) const override { return !save_ ? "What's Missing" : i == 0 ? "List" : i == 1 ? "List Page" : rows_[i - kFirst].name; }
     const char* desc(int i) const override {
         static char note[160];
         char* const end = note + sizeof note;

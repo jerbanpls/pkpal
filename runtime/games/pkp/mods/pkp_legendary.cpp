@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Switch-only. Legendary Tracker. No hook: the Settings screen asks status() for the row's description.
+// Legendary Tracker. No hook: the Settings screen asks status() for the row's description.
 //
 // How the game decides it (main 3.0.0):
 //  * The island's theme is the doll the player gives Drifloon, so it is chosen at the visit and not by the day.

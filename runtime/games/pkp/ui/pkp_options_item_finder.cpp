@@ -31,7 +31,7 @@ public:
     }
     const char* label(int i) const override {
         if (!items()) return "Items";
-        if (i < kFirst) return i == 0 ? "Page" : "Item";
+        if (i < kFirst) return i == 0 ? "Item List" : "Item";
         static char text[72];
         char* const end = text + sizeof text;
         const Box& b = found_.box[i - kFirst];

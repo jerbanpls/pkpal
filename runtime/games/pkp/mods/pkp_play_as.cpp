@@ -20,9 +20,10 @@
 // skipped for ours. Most tools need the human body: their button gives it back, and the look returns after a quiet moment, but
 // not while something is in the hand: the change would put it away.
 // A comes first to the game: it offers talks to a resident's body too, and loses the press when the body changes in the same moment (seen
-// in play). Only when nothing has come of it after kAskFrames does A give the human body back.
+// in play). Only when nothing has come of it after kAskTime does A give the human body back.
 #include "mods/pkp_play_as.h"
 
+#include "core/pkp_frame_time.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
@@ -48,15 +49,16 @@ constexpr uint16_t kHuman = 1, kIdMax = 0x3ff;       // 0x28efb8
 constexpr uint16_t kOwnForms[] = {kHuman, 0x46, 0x1f, 0x99, 0xce, 0x128};   // those the game gives the player: they come with moves
 constexpr uint64_t kAsk = 1ull << 0, kTools = 1ull << 1 | 1ull << 3 | 1ull << 8 | 1ull << 9;   // A; B, Y, ZL, ZR
 constexpr size_t kMostHeld = 8;
-constexpr uint32_t kAskFrames = 30, kQuiet = 180, kBuildLimit = 300;   // frames
+constexpr float kAskTime = 1.0f, kQuiet = 6.0f, kBuildLimit = 10.0f;   // seconds
 
 struct State {
     uint64_t base = 0;
     uint16_t number = 0, id = 0;   // the chosen resident
     std::bitset<kIdMax + 1> held;  // the residents whose motions are loaded for the player
-    uint32_t quiet = 0;            // frames without a work button
-    uint32_t worn = 0;             // frames in its body
-    uint32_t asked = 0;            // frames since A was pressed in it
+    FrameTime time;
+    float quiet = 0;               // seconds without a work button
+    float worn = 0;                // seconds in its body
+    float asked = 0;               // seconds since A was pressed in it
     bool back = false;             // the human body is wanted
     bool ready = false, told = false;
 } g;
@@ -123,19 +125,20 @@ void frame(::Ctx* c) {
     if (screen_open()) return;
     const bool on = wanted && !(guest::call(c, g.base + layout::kIsOnline, 0) & 1);
     const uint64_t buttons = hid::sampled_buttons();
-    g.quiet = buttons & (kAsk | kTools) ? 0 : g.quiet < kQuiet ? g.quiet + 1 : kQuiet;
+    const float passed = g.time.step();
+    g.quiet = buttons & (kAsk | kTools) ? 0 : g.quiet + passed;
     const uint16_t now = rd<uint16_t>(player + layout::kPlayerForm);
     const uint64_t request = player + layout::kFormRequest;
     const bool busy = rd<uint16_t>(request + kRequestNumber) || rd<uint8_t>(request + kRequestScene);
 
     if (g.number && now == g.number) {
-        ++g.worn;
-        if (g.asked || buttons & kAsk) ++g.asked;
-        g.back |= buttons & kTools || g.asked > kAskFrames || !on;
+        g.worn += passed;
+        if (g.asked > 0 || buttons & kAsk) g.asked += passed;
+        g.back |= buttons & kTools || g.asked > kAskTime || !on;
         if (g.back && !busy && (complete(player) || g.worn >= kBuildLimit)) ask(c, player, kHuman);
         return;
     }
-    if (g.worn || !complete(player)) g.quiet = 0;   // the quiet time starts with the complete human body
+    if (g.worn > 0 || !complete(player)) g.quiet = 0;   // the quiet time starts with the complete human body
     g.worn = g.asked = 0, g.back = false;
     if (now != kHuman || busy) return;
     if (!on) {

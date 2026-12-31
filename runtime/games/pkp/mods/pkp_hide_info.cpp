@@ -5,6 +5,7 @@
 // (layout::kHudAllows) follow, and menus, talks and questions, which are screens of their own, are not touched.
 // Any reason of the game's, as an open menu or talk (bits 16 and 19), ends ours: it all comes back when that screen closes.
 #include "core/pkp_feature.h"
+#include "core/pkp_frame_time.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
@@ -14,15 +15,17 @@
 namespace nxrt::games::pkp {
 namespace {
 constexpr uint64_t kStickIn = 1ull << 4;   // the left stick's click: no use of it in the world was found in the game's button table
-constexpr uint32_t kHoldFrames = 30;
+constexpr float kHold = 1.0f;              // seconds
 constexpr uint32_t kReason = 20;           // none of the game's code sets or asks for this one
 
 uint64_t g_base;
-uint32_t g_held;
+FrameTime g_time;
+float g_held;   // seconds
 
 void frame(::Ctx* c) {
-    g_held = hid::sampled_buttons() & kStickIn ? g_held + 1 : 0;
-    const bool pressed = g_held == kHoldFrames;   // once per hold
+    const float before = g_held, passed = g_time.step();
+    g_held = hid::sampled_buttons() & kStickIn ? g_held + passed : 0;
+    const bool pressed = before < kHold && g_held >= kHold;   // once per hold
     const uint64_t ui = guest::deref(g_base + layout::kUiOwner);
     uint32_t reasons = 0;
     if (!ui || !guest::read(ui + layout::kHudReasons, reasons)) return;

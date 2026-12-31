@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Switch-only. Go home when stuck (Key::GoHome): L + R + ZL + ZR held for three seconds files the game's own return-home move to the
+// Go home when stuck (Key::GoHome): L + R + ZL + ZR held for three seconds files the game's own return-home move to the
 // town the player is in, as the map's "Which home would you like to return to?" does (kMoveByStage(record, stage, 0, 1, ...)).
 // The town is left and loaded again, so an event, a lock or a screen that never ends goes with it.
 // Offline only. Never while a town loads: a move filed before the loader has settled stops the game for good (kLoaderSettled).
 #include "mods/pkp_rescue.h"
 
+#include "core/pkp_frame_time.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
@@ -19,11 +20,14 @@ using guest::rd;
 
 constexpr const char* kTag = "pkp";
 constexpr uint64_t kCombo = (1ull << 6) | (1ull << 7) | (1ull << 8) | (1ull << 9);   // L, R, ZL, ZR; Minus is Save & Quit in the menu
-constexpr uint32_t kHoldFrames = 90, kLoaderQuiet = 30;
+constexpr float kHold = 3.0f;           // seconds
+constexpr uint32_t kLoaderQuiet = 30;   // frames: the loader steps once in each while a town loads
 
 struct State {
     uint64_t base = 0;
-    uint32_t tick = 0, held = 0, loader_seen = 0, loader_state = 0;
+    FrameTime time;
+    float held = 0;   // seconds
+    uint32_t tick = 0, loader_seen = 0, loader_state = 0;
     bool loaded = false;
 } g;
 
@@ -47,11 +51,13 @@ const char* refused(::Ctx* c, uint64_t state) {
 
 void frame(::Ctx* c) {
     ++g.tick;
+    const float before = g.held, passed = g.time.step();
     if ((hid::sampled_buttons() & kCombo) != kCombo || !settings::live_bool(settings::Key::GoHome)) {
         g.held = 0;
         return;
     }
-    if (++g.held != kHoldFrames) return;   // once per hold
+    g.held += passed;
+    if (before >= kHold || g.held < kHold) return;   // once per hold
     const uint64_t state = guest::deref(g.base + layout::kGameState);
     if (const char* why = refused(c, state)) {
         NXLOG_I(kTag, "go home: not now: %s (loader %u, %u frames ago)", why, g.loader_state, g.tick - g.loader_seen);

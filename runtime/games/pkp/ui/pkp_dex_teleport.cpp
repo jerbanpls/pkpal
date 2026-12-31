@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 PKP2NX contributors
-// Switch-only. Pokedex Teleport (Key::DexTeleport): Minus on an open Pokedex entry asks for the resident it shows, and once every screen
+// Pokedex Teleport (Key::DexTeleport): Minus on an open Pokedex entry asks for the resident it shows, and once every screen
 // is closed the player stands beside it. The prompt in the entry's key guide is the notice: it says when the way is ready, or why not.
 // The screen's side (page_frame and the key guide client) only leaves requests; the game's frame looks for the resident and moves.
 // The prompt borrows the game's own "Search" key guide, as the pause menu's Save prompt does: the entry's sets do not hold it.

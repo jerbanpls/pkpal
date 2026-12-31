@@ -224,7 +224,7 @@ public:
     const char* label(int i) const override { return actions_[i].label; }
     const char* desc(int i) const override { return actions_[i].desc; }
     bool restart(int) const override { return false; }
-    const char* value_text(int i, int pos, char*, size_t) const override { return pos && result_[i] ? result_[i] : "Start"; }
+    const char* value_text(int i, int pos, char*, size_t) const override { return !pos ? "Start" : result_[i] ? result_[i] : ""; }
     int def(int) const override { return 0; }
     void open() override;
     void commit(Apply&) override {}

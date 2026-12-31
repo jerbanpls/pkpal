@@ -13,6 +13,7 @@
 // The hook runs in no other place, so "it did not run for a while" is "the player is not in control".
 #include "mods/pkp_auto_run.h"
 
+#include "core/pkp_frame_time.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
@@ -32,13 +33,14 @@ constexpr uint64_t kStickClick = 1ull << 4;
 constexpr uint64_t kPhotoCamera = M(0x3396e60);   // its table of functions, as 0x93e50 stores it
 // What starts a talk, a tool, a screen or a menu: A, X, Y, L, ZL, ZR, Plus, Minus. Not B and R: run and jump, either way round.
 constexpr uint64_t kOther = 1ull << 0 | 1ull << 2 | 1ull << 3 | 1ull << 6 | 1ull << 8 | 1ull << 9 | 1ull << 10 | 1ull << 11;
-constexpr uint32_t kShortPress = 15;           // frames; Hide Screen Info answers at 30
+constexpr float kShortPress = 0.5f;            // seconds; Hide Screen Info answers at 1
 constexpr uint32_t kLostFrames = 10;           // the game may skip its movement for a frame or two
 
 struct State {
     uint64_t base = 0, buttons = 0;
     uint32_t since_read = kLostFrames;         // frames since the game last read the stick for the player
-    uint32_t held = 0;                         // frames the stick is held in; kShortPress: this press does nothing more
+    FrameTime time;
+    float held = 0;                            // seconds the stick is held in; from kShortPress on this press does nothing more
     bool on = false;
     bool rested = false;                       // the stick was let go since the start: from then on moving it ends the run
 } g;
@@ -72,7 +74,8 @@ void frame(::Ctx* c) {
     const uint64_t buttons = hid::sampled_buttons(), pressed = buttons & ~g.buttons;
     g.buttons = buttons;
     const bool let_go = !(buttons & kStickClick) && g.held > 0 && g.held < kShortPress;
-    g.held = !(buttons & kStickClick) ? 0 : g.held < kShortPress ? g.held + 1 : g.held;
+    const float passed = g.time.step();
+    g.held = buttons & kStickClick ? g.held + passed : 0;
     if (g.since_read < kLostFrames) ++g.since_read;
     const bool control = g.since_read < kLostFrames;
     if (g.on) {
