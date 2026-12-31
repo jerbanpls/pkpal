@@ -37,6 +37,8 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "nxrt/hooks.h"
 #include "nxrt/log.h"
@@ -167,6 +169,26 @@ int hook_arena_config(::Ctx* c, uint64_t, void*) {
     return 0;
 }
 
+// Where the game writes all the time (mem::heap_busy_parts). Its heap is the told memory less kGameHeapKept, in 2 MiB steps, and the
+// arena is the end of it, the general pool first: that pool takes about two thirds of all writes (buffers of every frame), the
+// render-target pool behind it next to none. The rest is spread over the objects before the arena: kBusy, MiB from the arena's start,
+// holds two thirds of that. Measured on 3.0.0 with the kernel's soft-dirty bits in three runs with two heap sizes: the places kept.
+// A wrong place costs nothing but the gain.
+constexpr int kBusy[][2] = {{-2784, -2751}, {-2656, -2591}, {-2432, -2399}, {-1888, -1855}, {-1760, -1727}, {-1696, -1663}, {-1152, -1023},
+                            {-992, -959}, {-928, -895}, {-768, -735}, {-480, -415}, {-384, -351}, {-128, -95}};
+
+void tell_busy_parts(const GfxHeapPlan& plan) {
+    const uint64_t told = svc_total_memory(), step = 2 * kMiB;
+    const uint64_t heap = std::min(told > kGameHeapKept ? told - kGameHeapKept : 0, mem::heap_planned()) / step * step;
+    if (heap <= plan.arena) return;
+    const int64_t arena = static_cast<int64_t>((heap - plan.arena) / kMiB);
+    std::vector<std::pair<uint64_t, uint64_t>> parts;
+    for (const auto& [first, second] : kBusy)
+        if (arena + first >= 0) parts.emplace_back((arena + first) * kMiB, (arena + second) * kMiB);
+    parts.emplace_back(arena * kMiB, (arena + 1) * kMiB + plan.general);
+    mem::heap_busy_parts(std::move(parts));
+}
+
 }  // namespace
 
 GfxHeapPlan gfx_heap_plan(int w, int h) {
@@ -205,6 +227,7 @@ void gfx_heap_install(uint64_t base, const GfxHeapPlan& capped, HookSet& hooks) 
     hp.plan = plan;
     if (plan.extra_general == 0 && plan.extra_rt == 0) {
         NXLOG_I(kTag, "graphics pools: the console's (game targets %dx%d), not hooked", plan.w, plan.h);
+        tell_busy_parts(plan);
         return;
     }
     hooks.add_mid(base + kPassConfig, &hook_pass_config);
@@ -220,6 +243,7 @@ void gfx_heap_install(uint64_t base, const GfxHeapPlan& capped, HookSet& hooks) 
                 static_cast<unsigned long long>(room / kMiB), static_cast<unsigned long long>(grow / kMiB),
                 static_cast<unsigned long long>(section / kMiB));
     svc_add_total_memory(std::min(grow, room), "the grown graphics arena");
+    tell_busy_parts(plan);
     NXLOG_I(kTag, "graphics pools for %dx%d game targets: general +%llu MiB (%llu MiB), render targets +%llu MiB (%llu MiB), arena 0x%llx (+%llu MiB)",
             plan.w, plan.h, static_cast<unsigned long long>(plan.extra_general / kMiB), static_cast<unsigned long long>(plan.general / kMiB),
             static_cast<unsigned long long>(plan.extra_rt / kMiB), static_cast<unsigned long long>(plan.rt / kMiB),

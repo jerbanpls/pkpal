@@ -61,7 +61,7 @@ struct SectionObj : Obj {
     int fd = -1;
     uint64_t size = 0;
     std::string name;
-    // Android, a section in a file ([memory] section_dir): these byte ranges [first, second) are in busy_fd (a memfd) in every view
+    // Android, a section in a file (keep_busy_parts): these byte ranges [first, second) are in busy_fd (a memfd) in every view
     int busy_fd = -1;
     std::vector<std::pair<uint64_t, uint64_t>> busy;
     explicit SectionObj() : Obj(Kind::Section) {}
@@ -733,21 +733,17 @@ constexpr uint64_t kSectionFileNeed = (45ull << 30) / 10 + (1ull << 30);
     return false;
 }
 
-// [memory] section_busy: parts of a section file in MiB ("5436-5512,9708-9749"). The kernel writes every changed page of a file to the
-// flash within seconds, again and again for the ones the game writes all the time. Those parts are anonymous shared memory instead.
+// The parts of a section file the game writes all the time (nxrt/memory.h heap_busy_parts) are anonymous shared memory instead.
 [[maybe_unused]] static void keep_busy_parts(SectionObj& s) {
 #if defined(__ANDROID__)
-    const std::string list = nxrt::config_get_str("memory", "section_busy", "");
-    uint64_t sum = 0;
-    for (const char* p = list.c_str(); *p;) {
-        char* e = nullptr;
-        const uint64_t a = std::strtoull(p, &e, 10) << 20;
-        if (e == p || *e != '-') break;
-        const uint64_t b = std::min<uint64_t>(std::strtoull(p = e + 1, &e, 10) << 20, s.size);
-        if (e == p) break;
-        if (a < b && (s.busy.empty() || a >= s.busy.back().second)) { s.busy.emplace_back(a, b); sum += b - a; }
-        p = *e == ',' ? e + 1 : e;
-        if (*e && *e != ',') break;
+    uint64_t sum = 0, last = 0;
+    for (auto [first, second] : nxrt::mem::heap_busy_parts()) {
+        first = std::max(first, last) & ~uint64_t{0xffff};
+        second = std::min((second + 0xffff) & ~uint64_t{0xffff}, s.size);
+        if (first >= second) continue;
+        s.busy.emplace_back(first, second);
+        sum += second - first;
+        last = second;
     }
     if (s.busy.empty()) return;
     s.busy_fd = ::memfd_create("nxrt-section-busy", MFD_CLOEXEC);
@@ -756,7 +752,7 @@ constexpr uint64_t kSectionFileNeed = (45ull << 30) / 10 + (1ull << 30);
         s.busy.clear();
         return;
     }
-    NXLOG_I("mem", "section file: %zu busy parts, %llu MiB, in anonymous shared memory", s.busy.size(), static_cast<unsigned long long>(sum >> 20));
+    NXLOG_I("mem", "section file: %zu busy parts, %llu MiB, kept in memory", s.busy.size(), static_cast<unsigned long long>(sum >> 20));
 #else
     (void)s;
 #endif

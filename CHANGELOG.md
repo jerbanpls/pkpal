@@ -42,7 +42,8 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
 ### Slower Phones
-- **Performance Mode:** One switch in the app's **Settings**, under **Display**, raises the frame rate for a softer picture without cast shadows. It is off, and switching it off brings your own values back. (Android)
+- **8 GB Phones:** While you played, Android kept writing the busiest parts of the game's memory to the phone's storage. They now stay in memory. On our Razr 2024, that writing went from about 75 to 135 MB per second down to about 1 MB. (Android)
+- **Performance Mode:** One switch in the app's **Settings**, under **Display**, raises the frame rate for a softer, blockier picture without cast shadows: on our Razr 2024 from about 11 to between 21 and 25 frames per second, standing in a town. It is off, and switching it off brings your own values back. (Android)
 
 ### Fixes
 - **Mouse Indoors:** The mouse now turns the camera inside houses and rooms and when you look around, and a click uses your move there too.
@@ -52,6 +53,8 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **12 GB Phones with a Mali Graphics Chip:** They now use the memory savers however large their swap space is. (Android)
 - **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
 - **Saving While You Play:** After the pause menu had been open, the button that saves there could also save each time you picked something up. It now saves only while the pause menu is open.
+- **Settings Pages in the Game:** Switching a mod with its own list off, for example Item Finder, and pressing Save could close the game. Its rows now also appear as soon as you switch it on.
+- **Item Counts in Boxes:** The counts include every box that game update 3.0.0 has room for, and no longer show huge wrong numbers.
 - **Pokedex Search:** Its button says "Search" again after the pause menu was open, not "Save".
 - **Crafting Search in Link Play:** It is now off for the host too, as it already was for visitors.
 - **Korean, Japanese, and Chinese Names:** The keyboard that asks for a name shows them, with a font from your own system, instead of "?".

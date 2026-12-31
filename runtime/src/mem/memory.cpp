@@ -554,6 +554,19 @@ bool heap_section_planned() {
     return g_heap_size ? g_section != nullptr : section_wanted();
 }
 
+static std::mutex g_busy_mu;
+static std::vector<std::pair<uint64_t, uint64_t>> g_busy_parts;
+
+void heap_busy_parts(std::vector<std::pair<uint64_t, uint64_t>> parts) {
+    std::lock_guard lk(g_busy_mu);
+    g_busy_parts = std::move(parts);
+}
+
+std::vector<std::pair<uint64_t, uint64_t>> heap_busy_parts() {
+    std::lock_guard lk(g_busy_mu);
+    return g_busy_parts;
+}
+
 bool heap_create(uint64_t reserve_bytes) {
     if (!initialised() && !init()) return false;
     std::lock_guard lk(g_heap_mu);

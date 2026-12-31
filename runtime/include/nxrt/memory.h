@@ -90,6 +90,11 @@ bool heap_section_planned();                    // the same, or before the heap 
 // elsewhere; an ini or environment value wins. No lock: safe from any thread, also while the heap lock is held.
 bool zero_reclaim_on();
 uint64_t heap_reserved();                       // section size
+// Heap offsets [first, second) the game writes all the time, in order; told by the game layer before the heap exists. A section in a file
+// ([memory] section_dir) keeps them in memory: the kernel writes every changed page of a file to the flash within seconds, so there the
+// same few hundred MiB went out again and again (an 8 GB phone: 75 to 135 MB/s in play, now under 1). No effect on any other heap.
+void heap_busy_parts(std::vector<std::pair<uint64_t, uint64_t>> parts);
+std::vector<std::pair<uint64_t, uint64_t>> heap_busy_parts();
 uint64_t heap_planned();                        // section size, or before the heap exists the size heap_create(0) makes
 // True when every page of [addr, +size) is in the heap, committed and read-write as far as the guest is concerned (pages the write tracker
 // made read-only count as read-write). False also means "not known here": ask the host. Takes the heap lock, so never with a region lock of
