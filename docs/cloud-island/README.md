@@ -32,6 +32,9 @@ file then goes through it, encrypted. The game encrypts everything else itself.
 
 ## Limits
 
+- Go to an island one after another: wait until the first player stands on it, then the next one opens the destination page. The game looks
+  for other players when that page opens. If two players open it before either has arrived, each gets a room alone, and only the last
+  saved island stays. If that happened, one of you goes home and visits again.
 - Not on phones and computers behind strict routers: there is no relay for Cloud Islands.
 - "Send a report" in the game does nothing useful: no server answers it.
 - Two copies of one save are the same player, and the host refuses its own number (error 9005). `save_uuid.py <save dir> reroll` gives a copy
