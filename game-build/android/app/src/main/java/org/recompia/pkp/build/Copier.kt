@@ -15,6 +15,8 @@ interface Node {
     val name: String
     val isDir: Boolean
     val length: Long
+    /** When it was last written, in milliseconds; 0: not known. */
+    val modified: Long get() = 0
     fun children(): List<Node>
     fun child(name: String): Node? = children().firstOrNull { it.name.equals(name, ignoreCase = true) }
     fun open(): InputStream
@@ -24,24 +26,27 @@ class FileNode(val file: File) : Node {
     override val name: String get() = file.name
     override val isDir: Boolean get() = file.isDirectory
     override val length: Long get() = file.length()
+    override val modified: Long get() = file.lastModified()
     override fun children() = file.listFiles()?.map { FileNode(it) }.orEmpty()
     override fun child(name: String) = File(file, name).takeIf { it.exists() }?.let { FileNode(it) } ?: super.child(name)
     override fun open(): InputStream = file.inputStream()
 }
 
 /** A document of a picked tree. A listing that fails or stops short is an error, never an empty folder: what is copied here can take a save's place. */
-class DocNode private constructor(private val ctx: Context, private val uri: Uri, override val name: String, override val isDir: Boolean, override val length: Long) : Node {
-    constructor(ctx: Context, root: DocumentFile) : this(ctx, root.uri, root.name.orEmpty(), root.isDirectory, root.length())
+class DocNode private constructor(private val ctx: Context, private val uri: Uri, override val name: String, override val isDir: Boolean, override val length: Long,
+                                  override val modified: Long) : Node {
+    constructor(ctx: Context, root: DocumentFile) : this(ctx, root.uri, root.name.orEmpty(), root.isDirectory, root.length(), root.lastModified())
 
     override fun children(): List<Node> {
         val list = DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getDocumentId(uri))
-        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE,
+            Document.COLUMN_LAST_MODIFIED)
         return (ctx.contentResolver.query(list, columns, null, null, null) ?: throw IOException("cannot list $name")).use { c ->
             c.extras?.getString(DocumentsContract.EXTRA_ERROR)?.let { throw IOException("cannot list $name: $it") }
             if (c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true) throw IOException("cannot list $name: it is still loading, try again")
             buildList {
                 while (c.moveToNext()) add(DocNode(ctx, DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0)), c.getString(1).orEmpty(),
-                    c.getString(2) == Document.MIME_TYPE_DIR, if (c.isNull(3)) 0 else c.getLong(3)))
+                    c.getString(2) == Document.MIME_TYPE_DIR, if (c.isNull(3)) 0 else c.getLong(3), if (c.isNull(4)) 0 else c.getLong(4)))
             }
         }
     }

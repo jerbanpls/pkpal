@@ -122,9 +122,10 @@ pub fn list(game_dir: &Path) -> Result<Vec<Copy>> {
     Ok(manifests(game_dir, &account::locate(game_dir).1)?.iter().map(Manifest::copy).collect())
 }
 
-type Listing = Vec<(String, u64, u128)>;
+pub(super) type Listing = Vec<(String, u64, u128)>;
 
-fn listing(folder: &Path) -> io::Result<Listing> {
+/// Path, size and time of every file below `folder`: the same before and after a copy when nobody wrote meanwhile.
+pub(super) fn listing(folder: &Path) -> io::Result<Listing> {
     fn walk(dir: &Path, base: &Path, out: &mut Listing) -> io::Result<()> {
         let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<std::result::Result<_, _>>()?;
         entries.sort_by_key(|e| e.file_name());

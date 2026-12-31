@@ -3,7 +3,7 @@
 //! Bringing a save over from Eden, Ryujinx, a folder or a zip. The new save is staged beside the live one; the present one is
 //! copied to `save-backups/` and moved to `<save folder>.before-<time>/`, which is never removed.
 
-use super::{account, backup, swap, zip};
+use super::{account, backup, check, swap, zip};
 use crate::jobs::Job;
 use crate::{fsutil, i18n, Error, Explain, Result};
 use std::cmp::Reverse;
@@ -75,10 +75,11 @@ fn is_save(dir: &Path) -> bool {
 
 /// The save in what the player picked: the folder itself, its `save` folder, or the one account save below either (our zip, the
 /// phone's, another install), or right in it (the zip of one player's folder). Several: the one of `key`, else the player must pick.
-fn resolve(picked: &Path, key: &str) -> Result<PathBuf> {
+/// Returns also whether there were several.
+fn resolve(picked: &Path, key: &str) -> Result<(PathBuf, bool)> {
     let bases = [picked.to_path_buf(), picked.join("save")];
     if let Some(direct) = bases.iter().find(|d| is_save(d)) {
-        return Ok(direct.clone());
+        return Ok((direct.clone(), false));
     }
     let mut accounts: Vec<PathBuf> = [picked.to_path_buf(), picked.join("account"), picked.join("save/account")]
         .iter()
@@ -87,13 +88,20 @@ fn resolve(picked: &Path, key: &str) -> Result<PathBuf> {
         .filter(|p| is_save(p) && p.file_name().is_some_and(|n| !n.to_string_lossy().contains('.')))
         .collect();
     if let Some(own) = accounts.iter().find(|p| p.file_name().is_some_and(|n| n == key)) {
-        return Ok(own.clone());
+        return Ok((own.clone(), accounts.len() > 1));
     }
     match accounts.len() {
-        1 => Ok(accounts.remove(0)),
+        1 => Ok((accounts.remove(0), false)),
         0 => Err(Error::new("players.import_none")),
         _ => Err(Error::new("players.import_many")),
     }
+}
+
+/// Whether this account save is a co-op world of Recompia: the world's server keeps its own files beside `account/`. Such a save holds
+/// the shared world and no player to go on with alone.
+fn is_world(save: &Path) -> bool {
+    let account = save.parent().filter(|p| p.file_name().is_some_and(|n| n == "account"));
+    account.and_then(Path::parent).is_some_and(|world| world.join("server.toml").is_file() || world.join("world-server").is_dir())
 }
 
 fn unpack(zip_file: &Path, into: &Path) -> Result<()> {
@@ -123,12 +131,20 @@ pub fn import(job: &Job, game_dir: &Path, source: &Path) -> Result<String> {
     put(job, game_dir, &save, &key, source)
 }
 
+/// What the save's files look like now; another program may be playing it.
+fn state(from: &Path) -> std::io::Result<Vec<backup::Listing>> {
+    PARTS.iter().map(|part| from.join(part)).filter(|part| part.is_dir()).map(|part| backup::listing(&part)).collect()
+}
+
 fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Result<String> {
-    let from = resolve(source, key)?;
+    let (from, several) = resolve(source, key)?;
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     // another folder in there is fine: a player who was removed from the list, whose save stayed
     if real(&from).starts_with(real(&save.join("account").join(key))) {
         return Err(Error::new("players.import_inside"));
+    }
+    if is_world(&real(&from)) {
+        return Err(Error::new("players.import_world"));
     }
     // another install's save that its game has not finished moving in is part old, part new
     let marker = from.file_name().map(|n| from.with_file_name(format!("{}.commit", n.to_string_lossy())));
@@ -140,6 +156,7 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
     let stamp = fsutil::file_stamp();
     let staged = fsutil::temp_beside(&accounts.join(format!("{key}.import-{stamp}")));
     let ready = (|| -> Result<()> {
+        let before = state(&from).or_error("players.import_failed")?;
         let mut files = 0;
         for part in PARTS {
             job.check()?;
@@ -150,7 +167,11 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
         if files == 0 {
             return Err(Error::new("players.import_none"));
         }
+        if !state(&from).is_ok_and(|after| after == before) {
+            return Err(Error::new("players.import_changed"));
+        }
         job.check()?;
+        check::whole(&staged)?;
         backup::make(game_dir, backup::Kind::Before)?;
         Ok(())
     })();
@@ -167,7 +188,11 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
     let meta = accounts.join(format!("{key}.meta"));
     let new_meta = (!meta.is_file()).then(|| account::meta_text(key));
     swap::swap(save, key, &staged, new_meta.as_deref().map(str::as_bytes), &aside.join("account")).or_error("players.import_failed")?;
-    Ok(i18n::t("players.imported").into())
+    let mut said = i18n::t("players.imported").to_string();
+    if several {
+        said = format!("{said} {}", i18n::tf("players.imported_from", &[("folder", &key)]));
+    }
+    Ok(said)
 }
 
 #[cfg(test)]

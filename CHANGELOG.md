@@ -37,6 +37,8 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Save Now:** It says "Not saved" when a save was refused, for example on a full disk.
 - **After a Failed Save:** An unfinished save is completed before anything new is written.
 - **Read-Only Copies:** You can keep saving after you bring in a save from a read-only drive.
+- **Safer Save Import:** A damaged or half-copied save is refused, and yours stays as it was. A save from a newer or modded game is taken.
+- **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
 ### Fixes
 - **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)

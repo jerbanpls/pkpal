@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.recompia.pkp
 
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.DeflaterOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -10,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.recompia.pkp.build.FileNode
+import org.recompia.pkp.build.Node
 
 class SaveImportTest {
     @get:Rule
@@ -104,5 +110,76 @@ class SaveImportTest {
         saves.delete()
         assertEquals(listOf("account", "coop-uid.txt", "holiday.jpg"), own.list()!!.sorted())
         assertEquals(listOf("notes.txt"), File(own, "account").list()!!.toList())
+    }
+
+    private fun refused(picked: Node): SaveImport.Refused = assertThrows(SaveImport.Refused::class.java) {
+        SaveImport.stage(picked, SaveFolder(phone(), true), mine, File(tmp.newFolder(), "out"))
+    }
+
+    /** A CMNDAT.BIN as the game lays it out, of this version. */
+    private fun common(version: Int): ByteArray {
+        val packed = ByteArrayOutputStream().also { o -> DeflaterOutputStream(o).use { it.write(ByteArray(200_000) { i -> (i * i / 7).toByte() }) } }.toByteArray()
+        val head = ByteBuffer.allocate(0x130).order(ByteOrder.LITTLE_ENDIAN).putInt(0, 0x31227687).putInt(4, version).putInt(0x10, 0x130 + packed.size)
+        return head.array() + packed + ByteArray(40)
+    }
+
+    @Test
+    fun onlyADamagedSaveIsRefusedNeverANewerOne() {
+        val pc = tmp.newFolder()
+        val folder = save(pc, stranger, "brought")
+        fun give(path: String, data: ByteArray) = File(folder, path).writeBytes(data)
+        fun damaged(path: String) = refused(FileNode(pc)).let { assertEquals(SaveImport.Refusal.DAMAGED to path, it.why to it.file) }
+        val good = common(0x2000258)
+        val torn = good.copyOf().also { it.fill(0, 0x140, 0x180) }
+        for (bad in listOf(good.copyOf(good.size / 2), ByteArray(5000), ByteArray(0), torn)) {
+            give("G00/CMNDAT.BIN", bad)
+            damaged("G00/CMNDAT.BIN")
+        }
+        give("G00/CMNDAT.BIN", good)
+        give("G00/STGDAT01.BIN", good.copyOf(good.size / 2))
+        damaged("G00/STGDAT01.BIN")
+        give("G00/STGDAT01.BIN", good)
+        give("S00/SYDAT.BIN", ByteArray(0x70))
+        damaged("S00/SYDAT.BIN")
+        give("S00/SYDAT.BIN", ByteArray(0x71))
+        // a newer game's version, and a damaged file whose other copy is whole
+        give("G00/CMNDAT.BIN", common(0x2000999))
+        assertTrue(File(stage(pc), "account/$mine/G00/CMNDAT.BIN").isFile)
+        give("G00/CMNDAT.BIN", ByteArray(5000))
+        give("B00/CMNDAT.BIN", good)
+        assertTrue(File(stage(pc), "account/$mine/B00/CMNDAT.BIN").isFile)
+    }
+
+    @Test
+    fun aCoOpWorldIsNoSoloSave() {
+        for (own in listOf("server.toml", "world-server/players.txt")) {
+            val world = tmp.newFolder()
+            val folder = save(world, stranger, "shared")
+            File(world, own).apply { parentFile!!.mkdirs(); writeText("x") }
+            for (picked in listOf(world, File(world, "account"), folder)) assertEquals("$picked", SaveImport.Refusal.WORLD, refused(FileNode(picked)).why)
+        }
+    }
+
+    @Test
+    fun aSaveWhoseGameWasCutOffIsNeitherTakenNorExported() {
+        val pc = tmp.newFolder()
+        val folder = save(pc, stranger, "half")
+        assertFalse(SaveFolder(pc, true).unfinished())
+        File(pc, "account/$stranger.commit").writeText("marker")
+        assertTrue(SaveFolder(pc, true).unfinished())
+        for (picked in listOf(pc, File(pc, "account"), folder)) assertEquals("$picked", SaveImport.Refusal.UNFINISHED, refused(FileNode(picked)).why)
+    }
+
+    /** A folder in which another program writes: every look at a file finds a later time. */
+    private class Busy(private val n: FileNode, private val looks: AtomicLong = AtomicLong()) : Node by n {
+        override val modified: Long get() = looks.incrementAndGet()
+        override fun children(): List<Node> = n.children().map { Busy(it, looks) }
+        override fun child(name: String): Node? = (n.child(name) as FileNode?)?.let { Busy(it, looks) }
+    }
+
+    @Test
+    fun aSaveThatIsWrittenMeanwhileIsNotTaken() {
+        val pc = tmp.newFolder().also { save(it, stranger, "brought") }
+        assertEquals(SaveImport.Refusal.CHANGED, refused(Busy(FileNode(pc))).why)
     }
 }

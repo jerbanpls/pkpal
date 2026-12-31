@@ -3,6 +3,8 @@ package org.recompia.pkp.ui
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -190,6 +192,10 @@ fun SavesScreen(vm: AppViewModel, onBack: () -> Unit) {
 /** Zips the saves; returns the number of files. */
 private fun exportSaves(ctx: Context, uri: Uri): Int {
     val saves = SaveFolder.current()
+    if (saves.unfinished()) {
+        runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }   // the picker has made an empty file
+        error(ctx.getString(R.string.ui_saves_unfinished))
+    }
     val root = saves.dir
     var n = 0
     (ctx.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write $uri")).use { os ->
@@ -219,13 +225,17 @@ private fun importSaves(ctx: Context, uri: Uri, folder: Boolean): String {
             else FileNode(File(tmp, "zip").also { unzip(ctx, uri, it) })
         val content = File(tmp, "save")
         try {
-            SaveImport.stage(picked, saves, Profiles.accountKeyOf(Profiles.load().activeProfile().uid), content)
+            SaveImport.stage(picked, saves, Profiles.accountKeyOf(Profiles.load().activeProfile().uid), content) { Log.i(Paths.TAG, it) }
         } catch (e: SaveImport.Refused) {
-            error(ctx.getString(when {
-                e.why == SaveImport.Refusal.SEVERAL -> R.string.ui_saves_several
-                folder -> R.string.ui_saves_bad_folder
-                else -> R.string.ui_saves_bad_zip
-            }))
+            Log.w(Paths.TAG, "import refused: ${e.message}")
+            error(when (e.why) {
+                SaveImport.Refusal.NONE -> ctx.getString(if (folder) R.string.ui_saves_bad_folder else R.string.ui_saves_bad_zip)
+                SaveImport.Refusal.SEVERAL -> ctx.getString(R.string.ui_saves_several)
+                SaveImport.Refusal.WORLD -> ctx.getString(R.string.ui_saves_world)
+                SaveImport.Refusal.UNFINISHED -> ctx.getString(R.string.ui_saves_unfinished)
+                SaveImport.Refusal.CHANGED -> ctx.getString(R.string.ui_saves_changed)
+                SaveImport.Refusal.DAMAGED -> ctx.getString(R.string.ui_saves_damaged, e.file)
+            })
         }
         if (GameSession.gameRunning(ctx)) error(ctx.getString(R.string.ui_storage_running))   // opened since the import began
         val backup = File(beside, "save-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))

@@ -4,6 +4,8 @@ package org.recompia.pkp
 
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 
 /**
  * What the app may take away or replace in the save folder [dir]. PKPal's own `save/` is the game's as a whole ([ours]). A folder the
@@ -26,8 +28,25 @@ class SaveFolder(val dir: File, val ours: Boolean) {
         dir.mkdirs()
     }
 
-    /** Puts [content] in place; what was there goes to [backup]. All three are on one drive. When it fails, the old save is back. */
+    /** The game was cut off after it had decided on a save: that player's folder is part old, part new until the game's next start. */
+    fun unfinished(): Boolean = File(dir, "account").list().orEmpty().any { SAVE.matches(it) && it.endsWith(".commit") }
+
+    /** Puts a file or folder on the disk. A drive that cannot do that for a folder is no error. */
+    private fun flush(f: File) {
+        val folder = f.isDirectory
+        try {
+            FileChannel.open(f.toPath(), if (folder) StandardOpenOption.READ else StandardOpenOption.WRITE).use { it.force(true) }
+        } catch (e: IOException) {
+            if (!folder) throw e
+        }
+    }
+
+    /**
+     * Puts [content] in place, once all of it is on the disk; what was there goes to [backup]. All three are on one drive. When it fails,
+     * the old save is back.
+     */
     fun replace(content: File, backup: File) {
+        content.walkBottomUp().forEach(::flush)
         if (ours) {
             if (dir.exists() && !dir.renameTo(backup)) throw IOException("cannot move $dir to $backup")
             if (!content.renameTo(dir)) { backup.renameTo(dir); throw IOException("cannot move the imported save into place") }

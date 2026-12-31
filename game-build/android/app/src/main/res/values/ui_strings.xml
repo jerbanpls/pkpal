@@ -566,6 +566,10 @@
     <string name="ui_saves_bad_zip">That zip does not hold a save folder.</string>
     <string name="ui_saves_bad_folder">That folder does not hold a save. Pick the save folder, or the folder that holds it.</string>
     <string name="ui_saves_several">That holds several players\' saves. Pick the folder of one.</string>
+    <string name="ui_saves_damaged">That save is damaged or only half copied (%1$s). Copy it again, then try once more. Your save was not changed.</string>
+    <string name="ui_saves_changed">That save changed while it was being copied. Close the game that uses it, then try again. Your save was not changed.</string>
+    <string name="ui_saves_world">That is a co-op world, not a solo save. Pick the save you play alone with. Your save was not changed.</string>
+    <string name="ui_saves_unfinished">The last save was cut off. Start the game once so that it can finish it, then try again.</string>
     <string name="ui_logs_none">No logs yet. They appear after the game or a build runs.</string>
     <string name="ui_logs_empty">This log is empty.</string>
     <string name="ui_logs_flight">A co-op flight recording (binary). Save a copy and attach it to the bug report. It holds co-op message bytes, so a player name can be in it.</string>

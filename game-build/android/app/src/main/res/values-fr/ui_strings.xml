@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">Ce zip ne contient pas de dossier de sauvegardes.</string>
     <string name="ui_saves_bad_folder">Ce dossier ne contient pas de sauvegarde. Choisissez le dossier des sauvegardes, ou le dossier qui le contient.</string>
     <string name="ui_saves_several">Cela contient les sauvegardes de plusieurs joueurs. Choisissez le dossier d\'un seul.</string>
+    <string name="ui_saves_damaged">Cette sauvegarde est abîmée ou copiée à moitié (%1$s). Copiez-la de nouveau, puis réessayez. Votre sauvegarde n\'a pas été modifiée.</string>
+    <string name="ui_saves_changed">Cette sauvegarde a changé pendant la copie. Fermez le jeu qui l\'utilise, puis réessayez. Votre sauvegarde n\'a pas été modifiée.</string>
+    <string name="ui_saves_world">C\'est un monde coopératif, pas une sauvegarde solo. Choisissez la sauvegarde avec laquelle vous jouez seul. Votre sauvegarde n\'a pas été modifiée.</string>
+    <string name="ui_saves_unfinished">La dernière sauvegarde a été interrompue. Lancez le jeu une fois pour qu\'il la termine, puis réessayez.</string>
     <string name="ui_logs_none">Pas encore de journaux. Ils apparaissent après une partie ou une compilation.</string>
     <string name="ui_logs_empty">Ce journal est vide.</string>
     <string name="ui_logs_flight">Un enregistrement de vol coop (binaire). Enregistrez une copie et joignez-la au rapport de bogue. Il contient des octets de messages coop : un nom de joueur peut donc s\'y trouver.</string>
