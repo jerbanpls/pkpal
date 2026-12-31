@@ -766,7 +766,7 @@ static bool begin_draw(int mode, bool indexed, int index_type, VkPrimitiveTopolo
 static void count_primitives(uint32_t mode, uint32_t count, uint32_t instances) {
     if (!S.render_enable) return;
     const uint64_t per = mode == NVN_DRAW_PRIMITIVE_PATCHES ? count / std::max<uint32_t>(1, S.patch_size) : primitives_for(static_cast<int>(mode), count);   // patches: input patches
-    const uint64_t prims = per * std::max<uint32_t>(1, instances);
+    const uint64_t prims = per * instances;
     g_q.prims_generated += prims;
     if (g_xfb.active) g_q.prims_xfb += prims;
 }
@@ -884,31 +884,43 @@ static void draw_census(uint32_t count, uint32_t instances) {
     if (count < 100) r.small++;
 }
 
+// A direct draw of no instances draws nothing, as an indirect one does (the calls without an instance count are recorded with 1). Left out
+// before any set-up: the state it would have bound stays dirty for the next draw.
+static bool draws_nothing(uint32_t instances) {
+    if (instances) return false;
+    static bool noted = false;
+    if (!noted) { noted = true; NXLOG_I("nvn.replay", "replay: draw of 0 instances left out (first)"); }
+    counters().draws_skipped.fetch_add(1);
+    return true;
+}
+
 void do_draw_arrays(const P_DrawArrays& p) {
+    if (draws_nothing(p.instance_count)) return;
     count_primitives(p.mode, p.count, p.instance_count);
     g_sets.draw_base_instance = p.base_instance;
     VkPrimitiveTopology topo;
     if (!begin_draw(static_cast<int>(p.mode), false, 0, &topo)) { counters().draws_skipped.fetch_add(1); return; }
     const PrimConversion conv = prim_conversion(static_cast<int>(p.mode));
-    note_draw(p.count, std::max<uint32_t>(1, p.instance_count), 0, false);
-    draw_census(p.count, std::max<uint32_t>(1, p.instance_count));
+    note_draw(p.count, p.instance_count, 0, false);
+    draw_census(p.count, p.instance_count);
     if (conv == PrimConversion::None) {
         TRACE("    vertices %u instances %u first %u", p.count, p.instance_count, p.first);
-        vkCmdDraw(F->cb, p.count, std::max<uint32_t>(1, p.instance_count), p.first, p.base_instance);
+        vkCmdDraw(F->cb, p.count, p.instance_count, p.first, p.base_instance);
     } else {
         // QUADS / QUAD_STRIP / POLYGON / LINE_LOOP: generate an index buffer
         const uint32_t first = p.first;
         const uint64_t m = bind_prim_indices(conv, p.count, [first](uint32_t k) { return first + k; });
         if (!m) return;
-        vkCmdDrawIndexed(F->cb, static_cast<uint32_t>(m), std::max<uint32_t>(1, p.instance_count), 0, 0, p.base_instance);
+        vkCmdDrawIndexed(F->cb, static_cast<uint32_t>(m), p.instance_count, 0, 0, p.base_instance);
     }
     counters().draws.fetch_add(1, std::memory_order_relaxed); ft::split_count(ft::kCntDraws);
     P.draws++;
-    P.verts += static_cast<uint64_t>(p.count) * std::max<uint32_t>(1, p.instance_count);
+    P.verts += static_cast<uint64_t>(p.count) * p.instance_count;
     if (g_trace) trace_snap_after_draw();
 }
 
 void do_draw_elements(const P_DrawElements& p) {
+    if (draws_nothing(p.instance_count)) return;
     PoolReasonScope pr_(kReasonIndex);
     count_primitives(p.mode, p.count, p.instance_count);
     g_sets.draw_base_instance = p.base_instance;
@@ -919,21 +931,21 @@ void do_draw_elements(const P_DrawElements& p) {
     const uint32_t isz = index_size_bytes(static_cast<int>(p.type));
     const PrimConversion conv = prim_conversion(static_cast<int>(p.mode));
     const uint8_t* src = host_ptr(p.index_address);
-    note_draw(p.count, std::max<uint32_t>(1, p.instance_count), 0, false);
-    draw_census(p.count, std::max<uint32_t>(1, p.instance_count));
+    note_draw(p.count, p.instance_count, 0, false);
+    draw_census(p.count, p.instance_count);
     if (conv != PrimConversion::None || isz == 1) {
         // widen to 32 bit and/or convert the primitive
         const uint64_t m = bind_prim_indices(conv, p.count, [src, isz](uint32_t i) { return read_index(src, isz, i); });
         if (!m) return;
-        vkCmdDrawIndexed(F->cb, static_cast<uint32_t>(m), std::max<uint32_t>(1, p.instance_count), 0, p.base_vertex, p.base_instance);
+        vkCmdDrawIndexed(F->cb, static_cast<uint32_t>(m), p.instance_count, 0, p.base_vertex, p.base_instance);
     } else {
         BufRef br = resolve_read(p.index_address, static_cast<uint64_t>(p.count) * isz, kReadIndex);
         bind_index_buffer(F->cb, br.buffer, br.offset, vk_index_type(static_cast<int>(p.type)));
-        vkCmdDrawIndexed(F->cb, p.count, std::max<uint32_t>(1, p.instance_count), 0, p.base_vertex, p.base_instance);
+        vkCmdDrawIndexed(F->cb, p.count, p.instance_count, 0, p.base_vertex, p.base_instance);
     }
     counters().draws.fetch_add(1, std::memory_order_relaxed); ft::split_count(ft::kCntDraws);
     P.draws++;
-    P.verts += static_cast<uint64_t>(p.count) * std::max<uint32_t>(1, p.instance_count);
+    P.verts += static_cast<uint64_t>(p.count) * p.instance_count;
     if (g_trace) trace_snap_after_draw();
 }
 
