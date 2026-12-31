@@ -121,6 +121,29 @@ int hook_panel_init(::Ctx* c, uint64_t, void*) {
     return 1;
 }
 
+// One u16 of main's constants, which are write protected once the game is loaded. False when the game has another value there.
+bool set_constant(uint64_t at, uint16_t was, uint16_t to) {
+    uint16_t v = 0;
+    if (!guest::read(at, v) || v != was) return false;
+    const uint64_t page = at & ~(mem::kPage - 1);
+    if (!mem::protect(page, mem::kPage, mem::Prot::RW)) return false;
+    wr<uint16_t>(at, to);
+    mem::protect(page, mem::kPage, mem::Prot::R);
+    return true;
+}
+
+constexpr uint16_t kWasSlots = 60, kWasFirst = 20;
+uint64_t slots_at() { return g.base + layout::kContainerSlotCounts + kType * 2; }
+uint64_t first_at() { return g.base + layout::kContainerSlotBases + kType * 2; }
+
+// The first frame: main is loaded only after install.
+bool set_table() {
+    if (set_constant(slots_at(), kWasSlots, kSlots) && set_constant(first_at(), kWasFirst, kFirst)) return true;
+    NXLOG_W(kTag, "the game's box table is not the one of 3.0.0: off");
+    set_constant(slots_at(), kSlots, kWasSlots);
+    return g.ready = false;
+}
+
 bool find_row(::Ctx* c) {
     if (g.row) return true;
     const uint64_t mgr = guest::deref(g.base + layout::kTables), table = mgr ? guest::deref(mgr + kShopTable) : 0;
@@ -138,7 +161,7 @@ bool find_row(::Ctx* c) {
 
 // Twice a second: the shop row follows the switch; on, an entry the save has never sold gets one in stock.
 void frame(::Ctx* c) {
-    if (!g.ready || ++g.tick % 30) return;
+    if (!g.ready || (!g.tick && !set_table()) || ++g.tick % 30) return;
     const bool on = active(c);
     if (on != g.on) {
         if (!find_row(c)) return;
@@ -156,21 +179,6 @@ void frame(::Ctx* c) {
     NXLOG_I(kTag, "one in stock");
 }
 
-// One u16 of main's constants, which are write protected once the game is loaded. False when the game has another value there.
-bool set_constant(uint64_t at, uint16_t was, uint16_t to) {
-    uint16_t v = 0;
-    if (!guest::read(at, v) || v != was) return false;
-    const uint64_t page = at & ~(mem::kPage - 1);
-    if (!mem::protect(page, mem::kPage, mem::Prot::RW)) return false;
-    wr<uint16_t>(at, to);
-    mem::protect(page, mem::kPage, mem::Prot::R);
-    return true;
-}
-
-constexpr uint16_t kWasSlots = 60, kWasFirst = 20;
-uint64_t slots_at() { return g.base + layout::kContainerSlotCounts + kType * 2; }
-uint64_t first_at() { return g.base + layout::kContainerSlotBases + kType * 2; }
-
 void restore() {
     if (!g.base) return;
     set_constant(slots_at(), kSlots, kWasSlots);
@@ -180,11 +188,6 @@ void restore() {
 
 void install(const FeatureInstall& in) {
     g.base = in.base;
-    if (!set_constant(slots_at(), kWasSlots, kSlots) || !set_constant(first_at(), kWasFirst, kFirst)) {
-        NXLOG_W(kTag, "the game's box table is not the one of 3.0.0: off");
-        restore();
-        return;
-    }
     g.ready = in.hooks.add_mid(g.base + kShopGive, &hook_shop_give) && in.hooks.add_entry(g.base + kPageCount, &hook_page_count) &&
               in.hooks.add_entry(g.base + kPanelInit, &hook_panel_init) && in.hooks.add_entry(g.base + kScreenSetup, &hook_screen_setup);
     if (!g.ready) NXLOG_W(kTag, "a hook was refused: off");

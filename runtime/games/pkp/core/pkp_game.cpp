@@ -82,6 +82,7 @@
 #include <array>
 #include <cstring>
 #include <iterator>
+#include <utility>
 
 #include "core/pkp_settings_table.h"
 
@@ -246,8 +247,18 @@ template <class Fn> void for_running(Fn fn) {
         if (r.runs[i]) fn(kFeatures[i]);
 }
 
+// The first frame, with the game loaded: names the features whose hook places the game code on this device does not have.
+void log_absent() {
+    const Registry& r = reg();
+    for (size_t i = 0; i < kFeatureCount; ++i)
+        if (const size_t n = r.sets[i].absent())
+            NXLOG_W("pkp", "%s: %zu place(s) are not in the game code on this device: Set up has to run again", kFeatures[i]->name, n);
+}
+
 // The game thread, once a frame: every feature's game-frame callback (before the frame-rate hook at the same site, pkp_frame_rate.cpp).
 int hook_game_frame(::Ctx* c, uint64_t, void*) {
+    static bool checked;
+    if (!std::exchange(checked, true)) log_absent();
     for_running([c](const Feature* f) {
         if (f->game_frame) f->game_frame(c);
     });
@@ -280,10 +291,7 @@ void install_all(uint64_t base, play::GameHost* host, const play::Settings& s) {
 #endif
     r.tick.add_mid(base + layout::kFrameStep, &hook_game_frame);
     for (size_t i = 0; i < kFeatureCount; ++i)
-        if (r.runs[i] && kFeatures[i]->install) {
-            kFeatures[i]->install(FeatureInstall{base, host, s, r.sets[i]});
-            if (r.sets[i].absent()) NXLOG_W("pkp", "%s: %zu place(s) are not in the game code on this device: Set up has to run again", kFeatures[i]->name, r.sets[i].absent());
-        }
+        if (r.runs[i] && kFeatures[i]->install) kFeatures[i]->install(FeatureInstall{base, host, s, r.sets[i]});
     r.installed = true;
 }
 void frame_all(bool in_game, double step_seconds, play::GameFrame* out) {
