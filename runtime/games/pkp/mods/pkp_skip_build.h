@@ -15,7 +15,7 @@ namespace nxrt::games::pkp::skip_build {
 bool finish_all(::Ctx* c);
 
 // The last finish_all's result in a few words for the row ("Done", "Done; needs a builder", "Not started yet", "Already finishing",
-// "Nothing being built", "Host only", "No change"). Game thread.
+// "Nothing being built", "Host only", "No Change"). Game thread.
 const char* result_text();
 
 extern const Feature kSkipBuildFeature;

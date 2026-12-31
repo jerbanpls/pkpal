@@ -3,7 +3,7 @@
 // Time: the game clock moved to a date and time (nxrt::services::timetravel, time.cpp). The date rows show the game's clock; "Time Travel"
 // On sets the game to them when the screen commits, Off puts the clock back on the real time. Nothing reaches Settings or the save file.
 // Events: "Event" picks a line of [pkp] events_file (pokopia_events.tsv, read every time the screen opens; no file: the built-in list
-// of pkp_time.cpp); "Go to event" sets the game clock to noon on the day it starts, at once, and fills the Time rows with it.
+// of pkp_time.cpp); "Go to Event" sets the game clock to noon on the day it starts, at once, and fills the Time rows with it.
 #include "ui/pkp_options_model.h"
 
 #include <algorithm>
@@ -71,7 +71,7 @@ int event_chosen(const S&) {
 constexpr const char* kChoose[4] = {"Choose", "Chosen"};
 const Row kEventRows[] = {
     dynamic("Event", "", &event_name, &event_max, [](const S&) { return g_event; }, [](S&, int) {}),
-    choice("Go to event", "", kChoose, 2, &event_chosen, [](S&, int) {}),
+    choice("Go to Event", "", kChoose, 2, &event_chosen, [](S&, int) {}),
 };
 
 // clang-format on
@@ -163,7 +163,7 @@ public:
     }
 };
 
-// Both rows act at once (Use::Press), so the screen has nothing to save: "Event" shows another event, "Go to event" moves the clock.
+// Both rows act at once (Use::Press), so the screen has nothing to save: "Event" shows another event, "Go to Event" moves the clock.
 class EventsTab final : public StaticTab {
 public:
     explicit EventsTab(TabModel& time) : StaticTab(rows_of(kEventRows)), time_(time) {}

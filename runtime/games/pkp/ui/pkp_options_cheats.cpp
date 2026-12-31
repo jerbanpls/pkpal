@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // In-game Options, the Cheats tab (pkp_options_model.h): the Cheats switch, then a row per cheat (pkp_cheats.h, pkp_unlocks.h,
 // world/pkp_weather.h). The rows act on the save in memory at once, except "Add Life Coins", whose amount is added once when the screen
-// commits. An unlock cannot be taken back, so its button asks once ("Press again"). While the cheats cannot run (switched off, at the
+// commits. An unlock cannot be taken back, so its button asks once ("Press Again"). While the cheats cannot run (switched off, at the
 // title, Link Play) one read-only row says why. The screen's hooks run on the game thread, as the cheats ask.
 #include <algorithm>
 #include <cstdio>
@@ -21,10 +21,10 @@ using cheats::Result;
 
 constexpr uint32_t kCoins[] = {0, 1000, 5000, 10000, 50000, 100000, 500000};
 constexpr const char* kUnavailable = "Unavailable";
-constexpr const char* kWeathers[] = {"Game", "Clear", "Rain", "Press again"};   // weather::Kind, then the question
+constexpr const char* kWeathers[] = {"Game", "Clear", "Rain", "Press Again"};   // weather::Kind, then the question
 constexpr int kWeatherAsk = 3;
 enum Button : int { Start, Again, Done, Nothing };               // a button's positions
-constexpr const char* kButton[] = {"Start", "Press again", "Done", "No change"};
+constexpr const char* kButton[] = {"Start", "Press Again", "Done", "No Change"};
 
 struct Cheat {
     const char* label;
@@ -36,16 +36,16 @@ constexpr int kCoinsRow = 0, kWeatherRow = 3;
 // clang-format off
 constexpr Cheat kCheats[] = {
     {"Add Life Coins", "Adds this many Life Coins when you leave this screen.", nullptr, false},
-    {"Refill ability PP", "Fills your PP to the most you have had since the game started.", &cheats::refill_pp, false},
-    {"Fill bag stacks", "Raises every item in your bag to a full stack.", &cheats::fill_stacks, false},
+    {"Refill Ability PP", "Fills your PP to the most you have had since the game started.", &cheats::refill_pp, false},
+    {"Fill Bag Stacks", "Raises every item in your bag to a full stack.", &cheats::fill_stacks, false},
     {"Weather", "Holds this weather, also in your save, until you choose Game. It asks first when the game's story may be holding the weather.", nullptr, false},
-    {"Learn all recipes", "Learns every crafting recipe. This cannot be undone: back up your save first.", &unlocks::recipes, true},
-    {"Complete item list", "Marks every item as found in your item list. You do not get the items. This cannot be undone: back up your save first.", &unlocks::items, true},
-    {"Learn all moves", "Learns every move with its extras. This cannot be undone: back up your save first.", &unlocks::moves, true},
-    {"Learn all emotes", "Learns every emote. This cannot be undone: back up your save first.", &unlocks::emotes, true},
-    {"Unlock photo styles", "Unlocks every photo frame and filter. This cannot be undone: back up your save first.", &unlocks::photo_styles, true},
-    {"Complete catalogue", "Fills in every creature, habitat and dish. This cannot be undone: back up your save first.", &unlocks::catalogue, true},
-    {"Max friendship nearby", "Raises the creatures near you that you have met to their highest friendship. This cannot be undone: back up your save first.", &unlocks::friendship, true},
+    {"Learn All Recipes", "Learns every crafting recipe. This cannot be undone: back up your save first.", &unlocks::recipes, true},
+    {"Complete Item List", "Marks every item as found in your item list. You do not get the items. This cannot be undone: back up your save first.", &unlocks::items, true},
+    {"Learn All Moves", "Learns every move with its extras. This cannot be undone: back up your save first.", &unlocks::moves, true},
+    {"Learn All Emotes", "Learns every emote. This cannot be undone: back up your save first.", &unlocks::emotes, true},
+    {"Unlock Photo Styles", "Unlocks every photo frame and filter. This cannot be undone: back up your save first.", &unlocks::photo_styles, true},
+    {"Complete Catalog", "Fills in every creature, habitat and dish. This cannot be undone: back up your save first.", &unlocks::catalogue, true},
+    {"Max Friendship Nearby", "Raises the creatures near you that you have met to their highest friendship. This cannot be undone: back up your save first.", &unlocks::friendship, true},
 };
 // clang-format on
 

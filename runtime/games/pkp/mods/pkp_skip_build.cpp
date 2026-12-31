@@ -63,7 +63,7 @@ const char* skip_name(Skip k) {
 }
 
 // The last run's result, for the row's text (the Settings screen, game thread).
-const char* g_result = "No change";
+const char* g_result = "No Change";
 
 // One record: skip its building's build time in place (A+B). rec is mapped (checked by the caller).
 Skip finish_one(::Ctx* c, uint64_t root, uint32_t slot, uint64_t rec) {
@@ -120,7 +120,7 @@ void install(const FeatureInstall& in) { g_base = in.base; }
 }  // namespace
 
 bool finish_all(::Ctx* c) {
-    g_result = "No change";
+    g_result = "No Change";
     if (!g_base || !c) return false;
     if ((guest::call(c, g_base + layout::kIsOnline, 0) & 1) && !(guest::call(c, g_base + layout::kIsHost, 0) & 1)) {
         NXLOG_I(kTag, "building time skip: refused, Link Play and this player is not the host");
