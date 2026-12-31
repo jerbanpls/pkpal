@@ -21,6 +21,7 @@
 #include <cstring>
 #include <exception>
 #include <mutex>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -29,7 +30,9 @@
 #include "nxrt/dispatch.h"
 #include "nxrt/gauge.h"
 #include "nxrt/log.h"
+#include "nxrt/memguard.h"
 #include "nxrt/symbols.h"
+#include "perf_system.h"
 #include "stackwalk.h"
 
 namespace nxrt {
@@ -494,6 +497,22 @@ LONG WINAPI crash_vectored(EXCEPTION_POINTERS* ep) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+// The memory figures of an allocation nothing could serve. Runs on the thread that threw, in normal code, not in a signal handler. The guard's
+// last reading comes first: it needs no memory. The current figures read files and may run out themselves; the report goes on without them.
+void log_memory() {
+    uint64_t last = 0, peak = 0;
+    if (memguard_reading(&last, &peak))
+        NXLOG_E("crash", "out of memory: the game used %llu MiB at the last count, %llu MiB at most", static_cast<unsigned long long>(last >> 20),
+                static_cast<unsigned long long>(peak >> 20));
+    try {
+        const uint64_t used = memguard_footprint(), swapped = diag::perf_self_swap(), left = diag::perf_mem_available();
+        NXLOG_E("crash", "out of memory: now %llu MiB used, %llu MiB swapped out, %llu MiB available on the system (0: unknown)",
+                static_cast<unsigned long long>(used >> 20), static_cast<unsigned long long>(swapped >> 20), static_cast<unsigned long long>(left >> 20));
+    } catch (...) {
+        NXLOG_E("crash", "out of memory: no memory left to read the current figures");
+    }
+}
+
 // A C++ exception nothing caught. The ABORT report that follows starts in the C++ library and cannot say what was thrown (on
 // Linux it has no frame of ours either), so the exception's own text goes into the log first.
 [[noreturn]] void on_terminate() {
@@ -502,6 +521,7 @@ LONG WINAPI crash_vectored(EXCEPTION_POINTERS* ep) {
             std::rethrow_exception(e);
         } catch (const std::exception& x) {
             NXLOG_E("crash", "uncaught C++ exception: %s", x.what());
+            if (dynamic_cast<const std::bad_alloc*>(&x)) log_memory();
         } catch (...) {
             NXLOG_E("crash", "uncaught C++ exception of a type without a message");
         }
