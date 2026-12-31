@@ -9,7 +9,6 @@
 
 namespace nxrt::games::pkp::dex_resident {
 using guest::rd;
-using guest::wr;
 
 uint16_t entry_creature(uint64_t page) {
     const uint32_t state = rd<uint32_t>(page + layout::kDexPageState), kind = rd<uint32_t>(page + layout::kDexPageKind);
@@ -28,13 +27,13 @@ Town town(::Ctx* c, uint64_t base, uint8_t* stage) {
 
 bool next(::Ctx* c, uint64_t base, uint32_t creature, uint32_t* slot, Place* out) {
     const uint64_t pm = guest::deref(base + layout::kPlayerManager), save = guest::deref(base + layout::kSaveRoot);
-    const uint64_t sp = guest::scratch(c), id = sp + 0x10;
+    const uint64_t sp = guest::scratch(c);
     while (*slot < layout::kManagerKind2Count) {
         const uint32_t s = (*slot)++;
         const uint64_t actor = rd<uint64_t>(pm + layout::kManagerKind2 + s * 8);
         if (!actor || rd<uint8_t>(actor + layout::kActorRemovedStateOff) == 8) continue;   // 8: it is leaving
-        wr<uint16_t>(id, static_cast<uint16_t>(layout::kResidentIdKind | s));
-        if ((guest::call(c, base + layout::kActorCreature, id, 0, 0, 0, 0, sp) & 0xffff) != creature) continue;
+        const uint16_t id = static_cast<uint16_t>(layout::kResidentIdKind | s);
+        if ((guest::call(c, base + layout::kActorCreature, reinterpret_cast<uint64_t>(&id), 0, 0, 0, 0, sp) & 0xffff) != creature) continue;
         const uint32_t chara = rd<uint32_t>(actor + layout::kResidentChara);
         if (chara >= layout::kCharaCount) continue;
         const uint64_t at = save + layout::kCharaStatus + chara * layout::kCharaStatusStride + 0x10;
