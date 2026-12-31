@@ -151,7 +151,7 @@ void present_on_render_thread(Window* w, int index, bool again) {
     const bool fsr1_out = extras::upscale_mode() == extras::UpscaleMode::Fsr1 ||
                           (extras::upscale_temporal() && (fi.extent.width > e.width || fi.extent.height > e.height));
     if (op && (extras::dlssg::ready() || hs.scene_hdr || hs.output != extras::OutputKind::Sdr8 || fsr1_out ||
-               extras::upscale_mode() == extras::UpscaleMode::Nis || pic.active)) {
+               extras::upscale_mode() == extras::UpscaleMode::Nis || pic.active || pic.matrix)) {
         extras::OutputParams prm;
         prm.src = src;
         prm.src_extent = VkExtent2D{e.width, e.height};
@@ -171,6 +171,8 @@ void present_on_render_thread(Window* w, int index, bool again) {
         prm.pic[2] = pic.black;
         prm.pic[3] = pic.gamma;
         prm.pic[4] = pic.brightness;
+        prm.matrix = pic.matrix;
+        for (int i = 0; i < 9; ++i) prm.cm[i] = pic.cm[i];
         if (extras::dlssg::ready()) extras::dlssg::prepare(device(), fi.cmd, tex_image(t), rend->format(), fi.extent, prm, again);
         op->record(fi.cmd, fi.view, rend->format(), fi.extent, prm);
     } else {

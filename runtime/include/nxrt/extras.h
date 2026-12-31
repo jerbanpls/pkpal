@@ -152,9 +152,13 @@ void temporal_note_game_jitter(float x_ndc, float y_ndc);
 struct PictureLive {
     float contrast = 1, saturation = 1, black = 0, gamma = 1, brightness = 1;
     bool active = false;             // false: all neutral, the present step skips the adjustment
+    bool matrix = false;             // multiply the picture with cm first (set_color_matrix)
+    float cm[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
 };
 PictureLive picture_live();
 void set_picture_live(const PictureSettings& p);   // only the live copy; set_settings() also sets it
+// The picture's colors through a 3x3 matrix (by rows, on the sRGB-encoded picture), before the controls above; null: none. Any thread.
+void set_color_matrix(const float* rows);
 void set_upscale_sharpness_live(float v);   // only the live [upscale] sharpness (a settings row's preview); set_settings() also sets it
 void set_scene_scale_live(int pct);                // only the live [upscale] scene_scale (a settings row's preview); set_settings() also sets it
 

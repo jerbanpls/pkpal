@@ -38,6 +38,8 @@ struct OutputParams {
     float sharpness = 0.8f;                  // 0..1 (RCAS / NIS)
     bool picture = false;                    // apply the picture controls (nxrt/extras.h PictureSettings) in the encode
     float pic[5] = {1, 1, 0, 1, 1};          // contrast, saturation, black, gamma, brightness (above 0: the encode's switch for them)
+    bool matrix = false;                     // multiply with cm first, on the sRGB-encoded picture (set_color_matrix)
+    float cm[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
 };
 
 class OutputPass {
@@ -63,7 +65,7 @@ public:
 private:
     VkPipeline encode_pipeline(VkFormat fmt);
     void encode(VkCommandBuffer cb, VkImageView dst_view, VkFormat dst_format, VkExtent2D dst_extent, VkImageView src, VkExtent2D src_extent, const int32_t crop[4],
-                bool keep_aspect, bool flip_y, int mode, float paper, float peak, VkImageLayout src_layout, const float* pic);
+                bool keep_aspect, bool flip_y, int mode, float paper, float peak, VkImageLayout src_layout, const float* pic, const float* cm);
 
     gfx::Device* dev_ = nullptr;
     VkSampler linear_ = VK_NULL_HANDLE, nearest_ = VK_NULL_HANDLE;

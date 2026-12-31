@@ -34,6 +34,8 @@ std::atomic<float> g_scene_fx{1.0f}, g_scene_fy{1.0f};   // scene_fraction
 std::atomic<int> g_upscale_quality{static_cast<int>(UpscaleQuality::Quality)};
 std::atomic<float> g_pic_contrast{1.0f}, g_pic_saturation{1.0f}, g_pic_black{0.0f}, g_pic_gamma{1.0f}, g_pic_brightness{1.0f};
 std::atomic<bool> g_pic_active{false};
+std::atomic<bool> g_matrix_on{false};
+std::atomic<float> g_matrix[9];
 
 // The state is a handful of floats read by the render thread, the guest threads (hooks) and the UI. A seqlock keeps readers lock-free
 // and consistent without a mutex on the hot path.
@@ -182,9 +184,18 @@ void set_picture_live(const PictureSettings& in) {
     g_pic_active.store(!p.neutral(), std::memory_order_release);
 }
 
+void set_color_matrix(const float* rows) {
+    if (rows)
+        for (int i = 0; i < 9; ++i) g_matrix[i].store(rows[i], std::memory_order_relaxed);
+    g_matrix_on.store(rows != nullptr, std::memory_order_release);
+}
+
 PictureLive picture_live() {
     upscale_mode();      // reads the settings once
     PictureLive l;
+    l.matrix = g_matrix_on.load(std::memory_order_acquire);
+    if (l.matrix)
+        for (int i = 0; i < 9; ++i) l.cm[i] = g_matrix[i].load(std::memory_order_relaxed);
     l.active = g_pic_active.load(std::memory_order_acquire);
     if (!l.active) return l;
     l.contrast = g_pic_contrast.load(std::memory_order_relaxed);
