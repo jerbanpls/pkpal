@@ -3,6 +3,7 @@
 #include "lan_sock.h"
 #include "net_policy.h"
 #include "relay_server.h"
+#include "vnet.h"
 #include "win_sock.h"
 
 #include <winsock2.h>
@@ -40,20 +41,29 @@ uint32_t route_address(uint32_t to) {
 }
 
 bool home_address(uint32_t* ip, uint32_t* bcast, std::string* seen) {
-    const uint32_t prefer = route_address(kInternet);
-    bool found = false;
+    static constexpr const char* kKind[] = {"network card", "a service that joins homes", "virtual adapter", "VPN, tunnel or mobile data"};
+    const uint32_t internet = route_address(kInternet);
+    unsigned best = ~0u;
+    std::string taken;
     for (const vnet::LocalAddr& a : vnet::local_ipv4()) {
         const char* why = nullptr;
         if (!vnet::is_lan_ipv4(a.ip)) why = "not a home network";
         else if (a.mask == 0 || (~a.mask) < 7u) why = "point to point (no room for other devices)";
+        vnet::AdapterKind kind = a.kind;
+        // a virtual adapter with the way to the internet is the home network behind a bridge or a Hyper-V external switch
+        if (kind == vnet::AdapterKind::Virtual && a.ip == internet) kind = vnet::AdapterKind::Home;
+        const std::string what = std::string(kKind[static_cast<size_t>(kind)]) + (a.ip == internet ? ", the way to the internet" : "");
         if (!seen->empty()) *seen += ", ";
-        *seen += net::format_v4(a.ip) + " on " + a.adapter + (why ? std::string(" (") + why + ")" : std::string());
-        if (why || (found && a.ip != prefer)) continue;
+        *seen += net::format_v4(a.ip) + " on " + a.adapter + " (" + (why ? why : what.c_str()) + ")";
+        const unsigned rank = static_cast<unsigned>(kind) * 4 + (vnet::is_link_local(a.ip) ? 2 : 0) + (a.ip == internet ? 0 : 1);
+        if (why || rank >= best) continue;
+        best = rank;
         *ip = a.ip;
         *bcast = a.ip | ~a.mask;
-        found = true;
+        taken = "; taken: " + a.adapter + ", " + what;
     }
-    return found;
+    *seen += taken;
+    return best != ~0u;
 }
 
 Handle udp_open(uint16_t port, int recv_timeout_ms, std::string* err) {

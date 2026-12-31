@@ -62,9 +62,19 @@ struct FoundRelay {
 // for wait_ms (the whole window), one entry per address:port.
 std::vector<FoundRelay> discover_relays(uint16_t port, int wait_ms);
 
+// What an adapter is, by its name, description and type, the best first for players in one home. The launcher sorts the addresses it
+// shows by the same kinds (launcher/app/src/net/addresses.rs).
+enum class AdapterKind : uint8_t {
+    Home,      // a network card, or nothing known against it
+    Overlay,   // a service that joins homes (Tailscale, ZeroTier and such)
+    Virtual,   // of virtual machines and containers, Bluetooth
+    Tunnel,    // a VPN, a tunnel, mobile data
+};
+
 struct LocalAddr {
     uint32_t ip = 0, mask = 0;   // host order
     std::string adapter;         // the friendly name
+    AdapterKind kind = AdapterKind::Home;
 };
 // This PC's IPv4 addresses on adapters that are up, loopback left out.
 std::vector<LocalAddr> local_ipv4();

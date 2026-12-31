@@ -254,7 +254,9 @@ std::vector<Adapter> collect_adapters() {
             out.push_back(Adapter{});
             it = out.end() - 1;
             it->name = i->ifa_name;
-            it->if_type = (i->ifa_flags & IFF_LOOPBACK) ? IF_TYPE_SOFTWARE_LOOPBACK : IF_TYPE_ETHERNET_CSMACD;
+            it->if_type = (i->ifa_flags & IFF_LOOPBACK)      ? IF_TYPE_SOFTWARE_LOOPBACK
+                          : (i->ifa_flags & IFF_POINTOPOINT) ? IF_TYPE_TUNNEL
+                                                             : IF_TYPE_ETHERNET_CSMACD;
 #if defined(__APPLE__)
             it->mtu = i->ifa_data ? static_cast<unsigned long>(static_cast<struct if_data*>(i->ifa_data)->ifi_mtu)
                                   : 1500ul;

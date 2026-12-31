@@ -41,6 +41,53 @@ constexpr char kDiscRequest[8] = {'P', 'K', 'P', 'D', 'I', 'S', 'C', '1'};
 constexpr char kDiscReply[8] = {'P', 'K', 'P', 'H', 'O', 'S', 'T', '1'};
 constexpr size_t kDiscReplyHdr = 20;   // magic 8 + nonce 8 + u16 port + u8 open rooms + u8 nickname length
 
+AdapterKind kind_of(const std::string& name, const std::string& description, unsigned long type) {
+    struct Word {
+        const char* text;
+        AdapterKind kind;
+    };
+    // the services come first: some call themselves a VPN, yet players use them to reach each other
+    static constexpr Word kAnywhere[] = {
+        {"tailscale", AdapterKind::Overlay}, {"zerotier", AdapterKind::Overlay}, {"radmin", AdapterKind::Overlay}, {"hamachi", AdapterKind::Overlay},
+        {"vethernet", AdapterKind::Virtual}, {"hyper-v", AdapterKind::Virtual}, {"wsl", AdapterKind::Virtual}, {"virtualbox", AdapterKind::Virtual},
+        {"vmware", AdapterKind::Virtual}, {"vmnet", AdapterKind::Virtual}, {"host-only", AdapterKind::Virtual}, {"docker", AdapterKind::Virtual},
+        {"npcap", AdapterKind::Virtual}, {"loopback adapter", AdapterKind::Virtual}, {"bluetooth", AdapterKind::Virtual},
+        {"pseudo", AdapterKind::Virtual}, {"wi-fi direct", AdapterKind::Virtual}, {"hosted network", AdapterKind::Virtual},
+        {"tunnel", AdapterKind::Tunnel}, {"wintun", AdapterKind::Tunnel}, {"tap-windows", AdapterKind::Tunnel}, {"tap adapter", AdapterKind::Tunnel},
+        {"openvpn", AdapterKind::Tunnel}, {"wireguard", AdapterKind::Tunnel}, {"nordlynx", AdapterKind::Tunnel}, {"vpn", AdapterKind::Tunnel},
+        {"anyconnect", AdapterKind::Tunnel}, {"globalprotect", AdapterKind::Tunnel}, {"fortinet", AdapterKind::Tunnel},
+    };
+    const std::string all = text::lower(name + " " + description);
+    for (const Word& w : kAnywhere)
+        if (all.find(w.text) != std::string::npos) return w.kind;
+#if !defined(_WIN32)   // interface names, which say it in their first letters
+    static constexpr Word kStart[] = {
+        {"zt", AdapterKind::Overlay}, {"feth", AdapterKind::Overlay} /* ZeroTier on a Mac */, {"ham", AdapterKind::Overlay},
+        {"br-", AdapterKind::Virtual}, {"virbr", AdapterKind::Virtual}, {"veth", AdapterKind::Virtual}, {"vnet", AdapterKind::Virtual},
+        {"vboxnet", AdapterKind::Virtual}, {"vmenet", AdapterKind::Virtual}, {"bridge1", AdapterKind::Virtual} /* a Mac's virtual machines */,
+        {"lxc", AdapterKind::Virtual}, {"lxd", AdapterKind::Virtual}, {"incus", AdapterKind::Virtual}, {"podman", AdapterKind::Virtual},
+        {"cni", AdapterKind::Virtual}, {"waydroid", AdapterKind::Virtual}, {"dummy", AdapterKind::Virtual},
+        {"tun", AdapterKind::Tunnel}, {"tap", AdapterKind::Tunnel}, {"utun", AdapterKind::Tunnel}, {"wg", AdapterKind::Tunnel},
+        {"ppp", AdapterKind::Tunnel}, {"rmnet", AdapterKind::Tunnel}, {"ccmni", AdapterKind::Tunnel}, {"wwan", AdapterKind::Tunnel},
+        {"pdp_ip", AdapterKind::Tunnel},
+    };
+    for (const Word& w : kStart)
+        if (all.rfind(w.text, 0) == 0) return w.kind;
+#endif
+    return type == IF_TYPE_PPP || type == IF_TYPE_TUNNEL ? AdapterKind::Tunnel : AdapterKind::Home;
+}
+
+std::string utf8(const WCHAR* w) {
+    std::string out;
+    const int k = w ? WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr) : 0;
+    if (k > 1) {
+        out.resize(static_cast<size_t>(k));
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, out.data(), k, nullptr, nullptr);
+        out.resize(static_cast<size_t>(k - 1));
+    }
+    return out;
+}
+
 }  // namespace
 
 bool is_discovery(const uint8_t* b, size_t n) { return n == kDiscoveryLen && std::memcmp(b, kDiscRequest, sizeof kDiscRequest) == 0; }
@@ -68,15 +115,8 @@ std::vector<LocalAddr> local_ipv4() {
     if (r != NO_ERROR) return out;
     for (auto* a = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buf.data()); a; a = a->Next) {
         if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
-        std::string name;
-        if (a->FriendlyName) {
-            const int k = WideCharToMultiByte(CP_UTF8, 0, a->FriendlyName, -1, nullptr, 0, nullptr, nullptr);
-            if (k > 1) {
-                name.resize(static_cast<size_t>(k));
-                WideCharToMultiByte(CP_UTF8, 0, a->FriendlyName, -1, name.data(), k, nullptr, nullptr);
-                name.resize(static_cast<size_t>(k - 1));
-            }
-        }
+        const std::string name = utf8(a->FriendlyName);
+        const AdapterKind kind = kind_of(name, utf8(a->Description), a->IfType);
         for (auto* u = a->FirstUnicastAddress; u; u = u->Next) {
             const sockaddr* sa = u->Address.lpSockaddr;
             if (!sa || sa->sa_family != AF_INET) continue;
@@ -84,7 +124,7 @@ std::vector<LocalAddr> local_ipv4() {
             if (!ip || (ip >> 24) == 127) continue;
             const ULONG pl = u->OnLinkPrefixLength;
             const uint32_t mask = pl == 0 || pl > 32 ? 0 : pl == 32 ? 0xFFFFFFFFu : 0xFFFFFFFFu << (32 - pl);
-            out.push_back({ip, mask, name});
+            out.push_back({ip, mask, name, kind});
         }
     }
     return out;

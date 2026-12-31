@@ -29,8 +29,9 @@ constexpr uint32_t kInternet = 0xC0000201u;   // 192.0.2.1 (TEST-NET-1, nobody's
 
 // This device's address on its home network, for lan Link Play: an up, non-loopback IPv4 address on a home network (10/8, 172.16/12,
 // 192.168/16, 169.254/16) whose netmask leaves room for other devices (/29 or wider: a phone's mobile-data link is a /30 or /32 point to
-// point link, a tailnet address a /32), preferring the one on the way to the internet when it is one of them.
-// *bcast: that network's broadcast address. *seen: every address looked at and why it was or was not taken, for the log.
+// point link, a tailnet address a /32), of the best kind of adapter there is (relay_server.h AdapterKind: a network card before a virtual
+// adapter or a VPN), and there the one on the way to the internet.
+// *bcast: that network's broadcast address. *seen: every address looked at and what it is, then the one taken, for the log.
 // false when none qualifies.
 bool home_address(uint32_t* ip, uint32_t* bcast, std::string* seen);
 
