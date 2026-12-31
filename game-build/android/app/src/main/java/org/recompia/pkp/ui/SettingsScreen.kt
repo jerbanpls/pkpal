@@ -246,9 +246,14 @@ private fun CameraCard() {
  */
 @Composable
 private fun LinkPlayCard() {
+    val ctx = LocalContext.current
     val now = remember { LinkPlay.read(Ini.load(Paths.pkpIni)) }
     var choice by remember { mutableStateOf(now.choice) }
     var address by remember { mutableStateOf(now.server.takeIf { LinkPlay.portOf(it) != null }.orEmpty()) }
+    var build by remember(ctx) {
+        val pkp = runCatching { Profiles.playerSettings(ctx).effectivePkp(Paths.dataRoot) }.getOrElse { Ini.load(Paths.pkpIni) }
+        mutableStateOf(SettingsModel.truthy(pkp.get("pkp", "link_interact_everywhere")))
+    }
     val save = {
         val c = choice; val a = address
         writer.execute { runCatching {
@@ -271,6 +276,9 @@ private fun LinkPlayCard() {
         if (choice != LinkPlay.Choice.OFF) {
             Text(stringResource(if (choice == LinkPlay.Choice.HOME) R.string.ui_set_linkplay_home_note else R.string.ui_set_linkplay_internet_note),
                 style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
+            SwitchRow(stringResource(R.string.ui_set_linkplay_build), build,
+                { build = it; writePkp(ctx, "link_interact_everywhere", if (it) "true" else "false") })
+            Text(stringResource(R.string.ui_set_linkplay_build_note), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
         }
         Text(stringResource(R.string.ui_set_linkplay_applies), style = MaterialTheme.typography.bodySmall, color = Rc.text3, modifier = Modifier.padding(horizontal = 12.dp))
     }

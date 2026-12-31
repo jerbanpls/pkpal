@@ -95,7 +95,7 @@ over the internet.
 
 ## Options everyone must share
 
-On the launcher's Play together page:
+On the launcher's Play together page. On Android: **Settings**, **Link Play**:
 
 | Option | What it does |
 |---|---|

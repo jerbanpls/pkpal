@@ -475,6 +475,8 @@
     <string name="ui_set_linkplay_internet">Internet</string>
     <string name="ui_set_linkplay_relay">Address of the relay or the host</string>
     <string name="ui_set_linkplay_internet_note">Type the address of a relay that you or a friend runs (port 47610, for example 192.0.2.10:47610), or of the player who hosts without one (port 39660). Internet is not saved without it. Rooms there show up in Visit a Friend. Whoever runs the relay can read the game traffic that goes through it.</string>
+    <string name="ui_set_linkplay_build">Visitors can build everywhere</string>
+    <string name="ui_set_linkplay_build_note">Visitors can use moves and items and build in the story areas too. Every player in the visit needs the same setting; PKP2NX consoles have it on.</string>
     <string name="ui_set_linkplay_applies">Applies the next time the game starts. In the game: Link Play, Local connection.</string>
     <string name="ui_set_prompt_size">Prompt size</string>
     <string name="ui_set_touch_running">The game is running: changes here apply the next time the game starts.</string>

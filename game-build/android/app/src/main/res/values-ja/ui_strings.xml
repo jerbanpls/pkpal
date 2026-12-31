@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">インターネット</string>
     <string name="ui_set_linkplay_relay">リレーまたはホストのアドレス</string>
     <string name="ui_set_linkplay_internet_note">あなたかフレンドが動かすリレーのアドレス（ポート47610、例: 192.0.2.10:47610）か、リレーなしでホストするプレイヤーのアドレス（ポート39660）を入力します。入力するまで、インターネットの設定は保存されません。そこのルームは「友だちを訪問する」に表示されます。リレーを動かしている人は、そこを通るゲームの通信を読むことができます。</string>
+    <string name="ui_set_linkplay_build">訪問者がどこでも建築できる</string>
+    <string name="ui_set_linkplay_build_note">ストーリーのエリアでも、訪問者がわざや道具を使い、建築できます。参加する全員が同じ設定にしてください。PKP2NXの本体ではオンになっています。</string>
     <string name="ui_set_linkplay_applies">次回のゲーム起動時に有効になります。ゲーム内では、Link Play、「ローカル接続」の順に選びます。</string>
     <string name="ui_set_prompt_size">ボタン表示のサイズ</string>
     <string name="ui_set_touch_running">ゲームが実行中です。ここでの変更は、次回のゲーム起動時に有効になります。</string>

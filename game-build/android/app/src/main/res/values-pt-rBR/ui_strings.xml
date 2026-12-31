@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">Internet</string>
     <string name="ui_set_linkplay_relay">Endereço do relay ou do anfitrião</string>
     <string name="ui_set_linkplay_internet_note">Digite o endereço de um relay rodado por você ou por um amigo (porta 47610, por exemplo 192.0.2.10:47610), ou o do jogador que hospeda sem relay (porta 39660). A opção Internet não é salva sem ele. As salas de lá aparecem em Visitar um Amigo. Quem roda o relay pode ler o tráfego do jogo que passa por ele.</string>
+    <string name="ui_set_linkplay_build">Visitantes podem construir em qualquer lugar</string>
+    <string name="ui_set_linkplay_build_note">Os visitantes também podem usar golpes e itens e construir nas áreas da história. Todos os jogadores da visita precisam da mesma configuração; nos consoles com PKP2NX ela está ativada.</string>
     <string name="ui_set_linkplay_applies">Vale a partir da próxima vez que o jogo iniciar. No jogo: Link Play, Local connection.</string>
     <string name="ui_set_prompt_size">Tamanho das dicas</string>
     <string name="ui_set_touch_running">O jogo está em execução: as mudanças feitas aqui valem a partir da próxima vez que ele iniciar.</string>

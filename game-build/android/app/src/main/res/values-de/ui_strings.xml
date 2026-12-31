@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">Internet</string>
     <string name="ui_set_linkplay_relay">Adresse des Relays oder des Hosts</string>
     <string name="ui_set_linkplay_internet_note">Gib die Adresse eines Relays ein, das du oder ein Freund betreibt (Port 47610, zum Beispiel 192.0.2.10:47610), oder die des Spielers, der ohne Relay hostet (Port 39660). Ohne Adresse wird Internet nicht gespeichert. Räume dort erscheinen unter „Einen Freund besuchen“. Wer das Relay betreibt, kann den Spielverkehr mitlesen, der darüber läuft.</string>
+    <string name="ui_set_linkplay_build">Besucher dürfen überall bauen</string>
+    <string name="ui_set_linkplay_build_note">Besucher können auch in den Story-Gebieten Attacken und Items benutzen und bauen. Alle Spieler eines Besuchs brauchen dieselbe Einstellung; bei Konsolen mit PKP2NX ist sie an.</string>
     <string name="ui_set_linkplay_applies">Gilt ab dem nächsten Spielstart. Im Spiel: Link Play, Lokale Verbindung.</string>
     <string name="ui_set_prompt_size">Größe der Tastenhinweise</string>
     <string name="ui_set_touch_running">Das Spiel läuft: Änderungen hier gelten ab dem nächsten Spielstart.</string>

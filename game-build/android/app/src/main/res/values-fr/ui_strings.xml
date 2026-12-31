@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">Internet</string>
     <string name="ui_set_linkplay_relay">Adresse du relais ou de l\'hôte</string>
     <string name="ui_set_linkplay_internet_note">Saisissez l\'adresse d\'un relais lancé par vous ou par un ami (port 47610, par exemple 192.0.2.10:47610), ou celle du joueur qui héberge sans relais (port 39660). Internet n\'est pas enregistré sans elle. Les salons qui s\'y trouvent apparaissent dans Rendre visite à un ami. Celui qui fait tourner le relais peut lire le trafic du jeu qui passe par lui.</string>
+    <string name="ui_set_linkplay_build">Les visiteurs peuvent construire partout</string>
+    <string name="ui_set_linkplay_build_note">Les visiteurs peuvent aussi utiliser des capacités et des objets et construire dans les zones de l\'histoire. Tous les joueurs de la visite doivent avoir le même réglage ; il est activé sur les consoles avec PKP2NX.</string>
     <string name="ui_set_linkplay_applies">S\'applique au prochain démarrage du jeu. Dans le jeu : Link Play, Connexion locale.</string>
     <string name="ui_set_prompt_size">Taille des indications</string>
     <string name="ui_set_touch_running">Le jeu est en cours d\'exécution : les changements faits ici s\'appliquent au prochain démarrage du jeu.</string>

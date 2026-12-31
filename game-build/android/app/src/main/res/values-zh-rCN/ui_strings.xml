@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">互联网</string>
     <string name="ui_set_linkplay_relay">中继或主持端的地址</string>
     <string name="ui_set_linkplay_internet_note">输入由你或好友运行的中继的地址（端口 47610，例如 192.0.2.10:47610），或不使用中继的主持玩家的地址（端口 39660）。没有地址时不会保存“互联网”。那里的房间会显示在“拜访好友”中。运行中继的人可以读取经过它的游戏数据。</string>
+    <string name="ui_set_linkplay_build">访客可以在任何地方建造</string>
+    <string name="ui_set_linkplay_build_note">访客在剧情区域也可以使用招式和道具并进行建造。同一次访问中的所有玩家需要相同的设置；使用 PKP2NX 的主机上此项为开启。</string>
     <string name="ui_set_linkplay_applies">下次启动游戏时生效。游戏内：Link Play，本地连接。</string>
     <string name="ui_set_prompt_size">按键提示大小</string>
     <string name="ui_set_touch_running">游戏正在运行：此处的更改将在下次启动游戏时生效。</string>

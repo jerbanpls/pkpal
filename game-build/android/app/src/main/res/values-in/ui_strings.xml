@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">Internet</string>
     <string name="ui_set_linkplay_relay">Alamat relay atau host</string>
     <string name="ui_set_linkplay_internet_note">Ketik alamat relay yang dijalankan oleh Anda atau teman (port 47610, misalnya 192.0.2.10:47610), atau alamat pemain yang menjadi host tanpa relay (port 39660). Internet tidak disimpan tanpa alamat itu. Ruang di sana muncul di Kunjungi Teman. Siapa pun yang menjalankan relay dapat membaca lalu lintas game yang melewatinya.</string>
+    <string name="ui_set_linkplay_build">Tamu boleh membangun di mana saja</string>
+    <string name="ui_set_linkplay_build_note">Tamu juga bisa memakai jurus dan item serta membangun di area cerita. Semua pemain dalam kunjungan perlu pengaturan yang sama; di konsol dengan PKP2NX pengaturan ini aktif.</string>
     <string name="ui_set_linkplay_applies">Berlaku saat game dijalankan berikutnya. Di dalam game: Link Play, Local connection.</string>
     <string name="ui_set_prompt_size">Ukuran petunjuk</string>
     <string name="ui_set_touch_running">Game sedang berjalan: perubahan di sini berlaku saat game dijalankan berikutnya.</string>

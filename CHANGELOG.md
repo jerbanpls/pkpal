@@ -30,6 +30,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Cloud Islands With a VPN or Another Network:** The other players get the address that leads to your server, also after your network changes.
 - **Link Play With a VPN or Virtual Machines:** **Home network** uses your home network card, not a VPN or a virtual one.
 - **Wrong Certificate File:** PKPal says so when the file you choose for your Cloud Islands server is not its `ca.der`.
+- **Visitors Can Build Everywhere on Android:** The app now has this switch, in its **Settings** under **Link Play**. Without it, a phone could not join a PC that had it on, and could only look around in the towns of a console. (Android)
 - **Cloud Islands on Android:** You can copy the certificate file after you type the address of the server.
 - **A Player Who Lost the Connection:** The place in the visit is free again after about half a minute on Linux, Android, and macOS.
 
@@ -42,7 +43,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
 ### Slower Phones and PCs
-- **PCs With Built-In Graphics:** A new install starts with the **Laptop** quality preset, which draws the game at 75% of the resolution. PKPal's **Settings** change it back. If you already play, your settings stay as they are. (Windows and Linux)
+- **PCs With Built-In Graphics:** A new install starts with the **Laptop** quality preset, which draws the game at 75% of the resolution. On our laptop with an Intel Core i3-1115G4, a town ran at about 24 frames per second in place of 22. PKPal's **Settings** change it back. If you already play, your settings stay as they are. (Windows and Linux)
 - **8 GB Phones:** While you played, Android kept writing the busiest parts of the game's memory to the phone's storage. They now stay in memory. On our Razr 2024, that writing went from about 75 to 135 MB per second down to about 1 MB. (Android)
 - **Performance Mode:** One switch in the app's **Settings**, under **Display**, raises the frame rate for a softer, blockier picture without cast shadows: on our Razr 2024 from about 11 to between 21 and 25 frames per second, standing in a town. It is off, and switching it off brings your own values back. (Android)
 

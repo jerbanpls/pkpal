@@ -390,6 +390,8 @@
     <string name="ui_set_linkplay_internet">網際網路</string>
     <string name="ui_set_linkplay_relay">中繼或主持人的位址</string>
     <string name="ui_set_linkplay_internet_note">輸入由你或好友執行的中繼的位址（連接埠 47610，例如 192.0.2.10:47610），或不使用中繼的主持玩家的位址（連接埠 39660）。沒有位址時不會儲存「網際網路」。那裡的房間會顯示在「拜訪好友」中。執行中繼的人可以讀取經過它的遊戲資料。</string>
+    <string name="ui_set_linkplay_build">訪客可以在任何地方建造</string>
+    <string name="ui_set_linkplay_build_note">訪客在劇情區域也可以使用招式和道具並進行建造。同一次造訪中的所有玩家需要相同的設定；使用 PKP2NX 的主機上此項為開啟。</string>
     <string name="ui_set_linkplay_applies">下次啟動遊戲時生效。在遊戲中：Link Play、「本機連線」。</string>
     <string name="ui_set_prompt_size">按鈕提示大小</string>
     <string name="ui_set_touch_running">遊戲正在執行：此處的變更會在下次啟動遊戲時生效。</string>
