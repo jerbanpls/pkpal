@@ -7,7 +7,8 @@ original servers: their names lead to the address you typed, or nowhere. Without
 ## Set it up
 
 1. Start the server, and keep its certificate file (`ca.der`) at hand. Whoever runs it opens the ports its own guide names.
-2. On a computer: open **Play together** in the launcher, then **Cloud Islands**, type the server's IPv4 address and choose the certificate file.
+2. On a computer: open **Play together** in the launcher, then **Cloud Islands**, type the server's IPv4 address,
+   choose the certificate file and switch it on. While the switch is off, the game says it cannot connect (error 2006).
    On Android: copy the file to `/sdcard/PKPal/cloud_ca.der`, then type the address in the app's **Settings**, **Home Cloud Islands server**.
 3. Start the game. Each player needs a save of their own.
 

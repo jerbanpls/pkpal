@@ -35,7 +35,7 @@ namespace {
 void note_request_refused() {
     static std::atomic<bool> said{false};
     if (!said.exchange(true))
-        NXLOG_I("net", "nifm: connection request refused: reporting online, but no Cloud Islands server is set ([net] cloud_server); the game shows its communication error");
+        NXLOG_I("net", "nifm: connection request refused: reporting online, but no Cloud Islands server is set ([net] cloud_server is empty, or the launcher's Cloud Islands switch is off); the game shows its communication error");
 }
 
 std::shared_ptr<ipc::Service> make_scan_request() {
