@@ -50,6 +50,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Pokedex Search:** Its button says "Search" again after the pause menu was open, not "Save".
 - **Crafting Search in Link Play:** It is now off for the host too, as it already was for visitors.
 - **Korean, Japanese, and Chinese Names:** The keyboard that asks for a name shows them, with a font from your own system, instead of "?".
+- **When Android Closes the Game:** The game's log ends with the reason Android gives, for example low memory. It stays on your phone. (Android)
 
 ## PKPal 1.0.0-pre6
 

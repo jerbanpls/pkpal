@@ -2,6 +2,7 @@
 package org.recompia.pkp.ui
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -81,6 +82,7 @@ object GameSession {
             val failed = if (!first && j.optBoolean("driver")) j.optInt("failed") + 1 else 0
             j.put("evaluated", true).put("first", first).put("crashed", reportSince(j.getLong("start"))).put("fallback", fallback ?: "").put("end", end).put("failed", failed)
             write(ctx, j)
+            noteExit(ctx, j.getLong("start"), log)
         }
         return Outcome(
             (j.optLong("end") - j.optLong("start")).coerceAtLeast(0), j.optBoolean("first"), j.optBoolean("crashed"), j.optString("fallback").ifEmpty { null },
@@ -93,6 +95,30 @@ object GameSession {
 
     private fun reportSince(start: Long) =
         Paths.dataRoot.listFiles()?.any { f -> ERROR_REPORTS.any(f.name::endsWith) && f.lastModified() >= start } == true
+
+    /** Why the game's process ended, by Android's own record, as the last line of the session's [log]: a log that just stops does not say it. */
+    private fun noteExit(ctx: Context, start: Long, log: File?) {
+        val exit = runCatching {
+            ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 0)
+                .firstOrNull { it.processName == ctx.packageName + ":game" && it.timestamp >= start }   // newest first
+        }.getOrNull()
+        val line = "game session: Android's reason for the end of the game: " + if (exit == null) "none recorded" else
+            "${reasonName(exit.reason)}, status ${exit.status}, importance ${exit.importance}, memory ${exit.rss / 1024} MB, ${exit.description ?: "no description"}"
+        Log.i(Paths.TAG, line)
+        runCatching { log?.appendText("\n$line\n") }
+    }
+
+    private fun reasonName(reason: Int): String = when (reason) {
+        ApplicationExitInfo.REASON_EXIT_SELF -> "it ended itself"
+        ApplicationExitInfo.REASON_SIGNALED -> "a signal"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+        ApplicationExitInfo.REASON_CRASH -> "a crash in the app"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "a crash in native code"
+        ApplicationExitInfo.REASON_ANR -> "not responding"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive resource usage"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "the player closed it"
+        else -> "reason $reason"   // the numbers of ApplicationExitInfo
+    }
 
     /** The runtime log of the last session: pkp.ini [log] path (the app sets <dataRoot>/logs/pkp.log), relative to the data root. */
     private fun logFile(): File? {
