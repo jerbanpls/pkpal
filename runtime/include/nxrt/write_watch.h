@@ -12,7 +12,8 @@
 //    readers call before_os_write() on the destination first (services/fs_*.cpp).
 //  * Reads by the operating system from guest memory (WriteFile from a buffer, ReadProcessMemory) fail the same way on a guarded page
 //    (PAGE_NOACCESS, the read guards below). Callers hold an OsReadScope over the source first.
-//  * Granularity is the 4 KiB page.
+//  * Granularity is the 4 KiB page. Where the host's pages are larger (16 KiB), the pages of one host page are armed and released together,
+//    each with its own valid bit, and those of a host page the region covers only in part are banned.
 #pragma once
 #include <cstdint>
 #include <vector>

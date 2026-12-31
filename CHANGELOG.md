@@ -30,6 +30,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)
 - **Overlays and Recorders:** If another program's overlay keeps the game's graphics from starting, PKPal starts them once more without it. (Windows and Linux)
 - **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)
+- **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
 
 ## PKPal 1.0.0-pre6
 
