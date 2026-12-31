@@ -345,6 +345,7 @@
   "players.import_none": "那里没有找到本游戏的存档。",
   "players.import_many": "那里有多位玩家的存档，请选择其中一个文件夹。",
   "players.import_inside": "那是游戏正在使用的存档，请选择它以外的副本。",
+  "players.import_world": "那是合作世界，不是单人存档。请选择你单人游玩的存档。你的存档未被更改。",
   "players.import_failed": "无法导入存档，存档未被更改。",
   "players.import_damaged": "该存档已损坏或只复制了一部分（{file}）。请重新复制后再试。你的存档未被更改。",
   "players.import_changed": "该存档在复制过程中发生了变化。请关闭正在使用它的游戏，然后再试。你的存档未被更改。",

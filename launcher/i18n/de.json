@@ -345,6 +345,7 @@
   "players.import_none": "Dort wurde kein Spielstand dieses Spiels gefunden.",
   "players.import_many": "Dort liegen Spielstände mehrerer Spieler. Wähle den Ordner von einem.",
   "players.import_inside": "Das ist der Spielstand, den das Spiel schon benutzt. Wähle eine Kopie außerhalb davon.",
+  "players.import_world": "Das ist eine Koop-Welt, kein Einzelspieler-Spielstand. Wähle den Spielstand, mit dem du allein spielst. Dein Spielstand wurde nicht geändert.",
   "players.import_failed": "Der Spielstand konnte nicht übernommen werden. Dein Spielstand wurde nicht geändert.",
   "players.import_damaged": "Dieser Spielstand ist beschädigt oder nur halb kopiert ({file}). Kopiere ihn neu und versuche es dann noch einmal. Dein Spielstand wurde nicht geändert.",
   "players.import_changed": "Dieser Spielstand hat sich während des Kopierens geändert. Schließe das Spiel, das ihn benutzt, und versuche es dann noch einmal. Dein Spielstand wurde nicht geändert.",

@@ -345,6 +345,7 @@
   "players.import_none": "No save of this game was found there.",
   "players.import_many": "That holds several players' saves. Pick the folder of one.",
   "players.import_inside": "That is the save the game already plays. Pick a copy outside it.",
+  "players.import_world": "That is a co-op world, not a solo save. Pick the save you play alone with. Your save was not changed.",
   "players.import_failed": "The save could not be brought over. Your save was not changed.",
   "players.import_damaged": "That save is damaged or only half copied ({file}). Copy it again, then try once more. Your save was not changed.",
   "players.import_changed": "That save changed while it was being copied. Close the game that uses it, then try again. Your save was not changed.",

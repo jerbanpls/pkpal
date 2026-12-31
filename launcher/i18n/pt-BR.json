@@ -345,6 +345,7 @@
   "players.import_none": "Nenhum jogo salvo deste jogo foi encontrado ali.",
   "players.import_many": "Há jogos salvos de vários jogadores ali. Escolha a pasta de um.",
   "players.import_inside": "Esse é o jogo salvo que o jogo já usa. Escolha uma cópia fora dele.",
+  "players.import_world": "Isso é um mundo cooperativo, não um jogo salvo solo. Escolha o jogo salvo com que você joga sozinho. Seu jogo salvo não foi alterado.",
   "players.import_failed": "Não foi possível trazer o jogo salvo. Seu jogo salvo não foi alterado.",
   "players.import_damaged": "Esse jogo salvo está danificado ou foi copiado pela metade ({file}). Copie de novo e tente outra vez. Seu jogo salvo não foi alterado.",
   "players.import_changed": "Esse jogo salvo mudou durante a cópia. Feche o jogo que o usa e tente de novo. Seu jogo salvo não foi alterado.",

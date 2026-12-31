@@ -345,6 +345,7 @@
   "players.import_none": "Aucune sauvegarde de ce jeu n'a été trouvée ici.",
   "players.import_many": "Cela contient les sauvegardes de plusieurs joueurs. Choisissez le dossier d'un seul.",
   "players.import_inside": "C'est la sauvegarde que le jeu utilise déjà. Choisissez une copie située ailleurs.",
+  "players.import_world": "C'est un monde coopératif, pas une sauvegarde solo. Choisissez la sauvegarde avec laquelle vous jouez seul. Votre sauvegarde n'a pas été modifiée.",
   "players.import_failed": "Impossible de reprendre la sauvegarde. Votre sauvegarde n'a pas été modifiée.",
   "players.import_damaged": "Cette sauvegarde est abîmée ou copiée à moitié ({file}). Copiez-la de nouveau, puis réessayez. Votre sauvegarde n'a pas été modifiée.",
   "players.import_changed": "Cette sauvegarde a changé pendant la copie. Fermez le jeu qui l'utilise, puis réessayez. Votre sauvegarde n'a pas été modifiée.",

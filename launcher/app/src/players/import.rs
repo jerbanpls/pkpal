@@ -96,6 +96,13 @@ fn resolve(picked: &Path, key: &str) -> Result<PathBuf> {
     }
 }
 
+/// Whether this account save is a co-op world of Recompia: the world's server keeps its own files beside `account/`. Such a save holds
+/// the shared world and no player to go on with alone.
+fn is_world(save: &Path) -> bool {
+    let account = save.parent().filter(|p| p.file_name().is_some_and(|n| n == "account"));
+    account.and_then(Path::parent).is_some_and(|world| world.join("server.toml").is_file() || world.join("world-server").is_dir())
+}
+
 fn unpack(zip_file: &Path, into: &Path) -> Result<()> {
     if fs::metadata(zip_file).or_error("players.import_failed")?.len() > zip::LIMIT {
         return Err(Error::new("players.zip_bad"));
@@ -134,6 +141,9 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
     // another folder in there is fine: a player who was removed from the list, whose save stayed
     if real(&from).starts_with(real(&save.join("account").join(key))) {
         return Err(Error::new("players.import_inside"));
+    }
+    if is_world(&real(&from)) {
+        return Err(Error::new("players.import_world"));
     }
     // another install's save that its game has not finished moving in is part old, part new
     let marker = from.file_name().map(|n| from.with_file_name(format!("{}.commit", n.to_string_lossy())));

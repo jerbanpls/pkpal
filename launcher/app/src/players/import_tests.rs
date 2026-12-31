@@ -219,3 +219,21 @@ fn a_source_that_is_written_meanwhile_is_noticed() {
     put(&other, "E00/NEW.BIN", "x");
     assert_ne!(state(&other).unwrap(), longer);
 }
+
+#[test]
+fn a_co_op_world_is_no_solo_save() {
+    let d = install("import-world");
+    let before = all(&d);
+    for (name, own) in [("import-world-a", "server.toml"), ("import-world-b", "world-server/players.txt")] {
+        let other = crate::fsutil::TestDir::new(name);
+        for part in ["B00", "G00", "S00"] {
+            put(&other, &format!("account/{KEY_B}/{part}/{part}.BIN"), "shared");
+        }
+        put(&other, own, "x");
+        // the world's folder, its account folder and the save itself
+        for picked in [other.to_path_buf(), other.join("account"), other.join("account").join(KEY_B)] {
+            assert!(matches!(run_import(&d, &picked), Outcome::Failed(e) if e.key == "players.import_world"), "{picked:?}");
+        }
+    }
+    assert_eq!(all(&d), before);
+}
