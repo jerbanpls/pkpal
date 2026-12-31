@@ -29,6 +29,7 @@ using guest::wr;
 constexpr uint32_t kEveryFrames = 4;
 constexpr int kReach = 8;                   // cells from the player
 constexpr float kBodyRadius = 70.f, kBodyMiddle = 50.f;   // a resident: a ball on the ground (a cell is 100)
+constexpr uint32_t kFillFrames = 120;       // the box is filled this long after it comes up: right after a trip it loses the name once more
 constexpr uint32_t kNoRoom = ~0u;           // 0x7aa4c0 compares it with u8 numbers
 
 // A target: what it is << 16 | its number. The number is an item's, or for a resident its name's.
@@ -38,6 +39,7 @@ uint64_t g_base;
 std::atomic<uint32_t> g_target;             // written by the game's frame, read where the box is updated
 uint32_t g_tick, g_seen, g_logs;            // the game's frame: the thing seen last
 uint32_t g_shown;                           // the box: the target it shows
+uint32_t g_filled;                          // the box: how many frames it was up with this target and filled
 uint64_t g_box;                             // the box that has our heading
 
 // The thing in the middle of the picture: 1 << 16 | part, 2 << 16 | block, 3 << 16 | a resident's name; 0 for nothing near.
@@ -130,11 +132,13 @@ void hook_box(::Ctx* c, uint64_t, void*) {
     }
     wr<uint32_t>(box + layout::kHomeBoxHome, 0);
     wr<uint32_t>(box + layout::kHomeBoxHome + 4, kNoRoom);
-    // Hidden, the box loses its text, and the game shows it right after this: then it is filled now and once more.
+    // Hidden, the box loses its text, and the game shows it right after this: then it is filled now and for a while after.
     const bool up = rd<uint32_t>(box + layout::kWidgetShown) - 1 < 2;
-    if (up && g_box == box && g_shown == target) return;
+    if (!up || g_box != box || g_shown != target) g_filled = 0;
+    else if (g_filled >= kFillFrames) return;
     g_box = box;
-    g_shown = up ? target : 0;
+    g_shown = target;
+    g_filled += up;
     const uint32_t number = target & 0xffff;
     const bool face = target >> 16 == kResident && rd<uint64_t>(box + layout::kHomeBoxFaces + 0x10);   // + 0x10: room for this many
     if (face) wr<uint32_t>(rd<uint64_t>(box + layout::kHomeBoxFaces), number);
