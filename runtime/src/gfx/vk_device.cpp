@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <cstring>
 #include <map>
@@ -228,6 +229,10 @@ size_t pick_gpu(const std::vector<GpuCandidate>& gpus, const char* want, bool* m
 
 // ---- private state ----------------------------------------------------------------------------------------------------
 struct Device::Impl {
+    // for a failed start (Device::create): the Vulkan layers on this system but our own, and whether the instance or the device was refused
+    std::string layers;
+    bool refused = false;
+
     // validation counters (written from any thread by the layer callback)
     std::atomic<uint64_t> errors{0}, warnings{0}, infos{0}, verbose{0};
     std::mutex first_error_mu;
@@ -452,16 +457,48 @@ int vk_guard_discount_heap(const VkPhysicalDeviceMemoryProperties& mp, VkPhysica
 uint64_t vk_guard_gpu_bytes() { return gpu_bytes_for_guard(); }
 
 // ---- creation ---------------------------------------------------------------------------------------------------------
+namespace {
+// Overlays, recorders and frame rate tools put implicit layers into every Vulkan program, and a broken one makes vkCreateInstance or
+// vkCreateDevice fail. The Vulkan loader leaves them out when this variable says so; it reads it at every vkCreateInstance (loader 1.3.234
+// and newer, an older one ignores it). False: it cannot help here. Android's loader does not know it, and Streamline is started once per
+// process, with the instance it saw.
+bool leave_out_implicit_layers() {
+#if defined(__ANDROID__)
+    return false;
+#else
+    if (extras::temporal_dlss_started()) return false;
+    constexpr const char* kName = "VK_LOADER_LAYERS_DISABLE";
+    const char* set = std::getenv(kName);
+    const std::string value = set && *set ? std::string(set) + ",~implicit~" : "~implicit~";
+#ifdef _WIN32
+    return SetEnvironmentVariableA(kName, value.c_str()) != 0;
+#else
+    return ::setenv(kName, value.c_str(), 1) == 0;
+#endif
+#endif
+}
+}  // namespace
+
 std::unique_ptr<Device> Device::create(const DeviceDesc& desc, std::string* error) {
-    std::unique_ptr<Device> d(new Device());
-    d->impl_ = new Impl();
-    std::string err;
-    if (!d->init(desc, &err)) {
+    std::string err, layers;
+    for (bool again = false;; again = true) {
+        std::unique_ptr<Device> d(new Device());
+        d->impl_ = new Impl();
+        if (d->init(desc, &err)) {
+            if (again) NXLOG_W(kTag, "the device works without the other programs' Vulkan layers: one of them stopped it (%s)", layers.c_str());
+            return d;
+        }
         NXLOG_E(kTag, "device creation failed: %s", err.c_str());
+        if (!again) layers = d->impl_->layers;
+        const bool suspect = d->impl_->refused && !layers.empty();
+        if (suspect && !again && leave_out_implicit_layers()) {
+            NXLOG_W(kTag, "trying once more without the Vulkan layers of other programs (%s)", layers.c_str());
+            continue;
+        }
+        if (suspect) err += ". Other programs add themselves to the graphics driver here (" + layers + "): close overlays and recorders, update the graphics driver, and try again";
         if (error) *error = err;
         return nullptr;
     }
-    return d;
 }
 
 bool Device::init(const DeviceDesc& desc, std::string* error) {
@@ -518,6 +555,9 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     vkEnumerateInstanceLayerProperties(&n, nullptr);
     std::vector<VkLayerProperties> layers(n);
     vkEnumerateInstanceLayerProperties(&n, layers.data());
+    for (const VkLayerProperties& l : layers)
+        if (std::strcmp(l.layerName, kValidationLayer)) impl_->layers += (impl_->layers.empty() ? "" : ", ") + std::string(l.layerName);
+    if (!impl_->layers.empty()) NXLOG_I(kTag, "Vulkan layers on this system: %s", impl_->layers.c_str());
     auto has_layer = [&](const char* name) {
         for (auto& l : layers) if (!std::strcmp(l.layerName, name)) return true;
         return false;
@@ -591,7 +631,8 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     if (x_portability) ici.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     ici.pNext = vfeat_ok ? static_cast<void*>(&vfeat) : (debug_utils_ ? static_cast<void*>(&dbg) : nullptr);
     VkResult r = vkCreateInstance(&ici, nullptr, &instance_);
-    if (r != VK_SUCCESS) return fail("vkCreateInstance failed (" + std::to_string(r) + ")");
+    impl_->refused = r != VK_SUCCESS;
+    if (impl_->refused) return fail("vkCreateInstance failed (" + std::to_string(r) + ")");
     volkLoadInstance(instance_);
     features_.swapchain_colorspace = x_colorspace;
     if (debug_utils_) vkCreateDebugUtilsMessengerEXT(instance_, &dbg, nullptr, &messenger_);
@@ -990,7 +1031,8 @@ bool Device::init(const DeviceDesc& desc, std::string* error) {
     dci.enabledExtensionCount = static_cast<uint32_t>(dev_exts.size());
     dci.ppEnabledExtensionNames = dev_exts.data();
     r = vkCreateDevice(physical_, &dci, nullptr, &device_);
-    if (r != VK_SUCCESS) return fail("vkCreateDevice failed (" + std::to_string(r) + ")");
+    impl_->refused = r != VK_SUCCESS;
+    if (impl_->refused) return fail("vkCreateDevice failed (" + std::to_string(r) + ")");
     volkLoadDevice(device_); install_work_track();   // vk_work_track.h
     vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
     if (aux_family != UINT32_MAX) {
