@@ -18,6 +18,7 @@
 //     for its autosave. A notice says when the save has been written.
 #include "ui/pkp_save_now.h"
 #include "ui/pkp_key_guide.h"
+#include "ui/pkp_screens.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_language.h"
 #include "core/pkp_layout.h"
@@ -94,9 +95,11 @@ int button_of(uint16_t act) {
     return rd<uint8_t>(b + act * 4ull);
 }
 
-// The pause menu's key guide is up: the widget that took the pause set still shows it (any thread).
+// The pause menu is on top and its key guide shows the pause set (any thread). The widget keeps the set and its shown state after the menu
+// has closed, so without the screen the prompt's button would save in the world, on every item picked up with it.
 bool pause_shown() {
-    return key_guide::shows(g.widget.load(std::memory_order_acquire), g.set.load(std::memory_order_acquire));
+    return screens::top(g.base, 0).kind == screens::Kind::MainMenu &&
+           key_guide::shows(g.widget.load(std::memory_order_acquire), g.set.load(std::memory_order_acquire));
 }
 
 // A widget takes a set: a pause set gets the Save guide in its first free slot. The ids row is looked up again on every call: a scene
