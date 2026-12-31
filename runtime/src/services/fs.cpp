@@ -27,6 +27,7 @@
 #include "fs_save_overlay.h"
 #include "nxrt/config.h"
 #include "nxrt/diag.h"
+#include "nxrt/file_write.h"
 #include "nxrt/gauge.h"
 #include "nxrt/log.h"
 #include "nxrt/services_api.h"
@@ -153,14 +154,10 @@ SaveMeta read_meta(const std::string& key) {
     return m;
 }
 void write_meta(const std::string& key, const SaveMeta& m) {
-    std::error_code ec;
-    stdfs::create_directories(meta_of(key).parent_path(), ec);
-    const stdfs::path tmp(meta_of(key).string() + ".tmp");
-    {
-        std::ofstream out(tmp, std::ios::trunc);
-        out << "size=" << m.size << "\njournal=" << m.journal << "\nowner=" << std::hex << m.owner << std::dec << "\nattr=" << m.attr_hex << "\n";
-    }
-    stdfs::rename(tmp, meta_of(key), ec);
+    std::ostringstream out;
+    out << "size=" << m.size << "\njournal=" << m.journal << "\nowner=" << std::hex << m.owner << std::dec << "\nattr=" << m.attr_hex << "\n";
+    std::string err;
+    if (!write_file_atomic(save_dir() + "/" + key + ".meta", out.str(), &err)) NXLOG_E("fs", "save data %s: its .meta was not written: %s", key.c_str(), err.c_str());
 }
 
 bool save_exists(const std::string& key) {

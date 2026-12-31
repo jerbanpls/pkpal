@@ -242,6 +242,7 @@ struct Applied {
     int steps = 0;
     DWORD err = 0;                // a step failed (Win32 error) or the marker cannot be read: the marker stays
     bool deletions_done = false;  // every "D" step went through
+    int in_place = 0;             // files whose move was already done (or whose new contents are gone: told by the log only)
 };
 Applied apply_marker(const stdfs::path& marker, int stop_after = 0) {
     Applied r;
@@ -302,7 +303,9 @@ Applied apply_marker(const stdfs::path& marker, int stop_after = 0) {
                 stdfs::create_directories(to.parent_path(), ec);
                 if (stdfs::is_directory(to, ec)) stdfs::remove_all(to, ec);   // a folder that became a file
                 if (const std::error_code e = with_retries([&](std::error_code& x) { stdfs::rename(from, to, x); })) return failed("moving", rel, e);
-            } else if (!stdfs::exists(to, ec)) {
+            } else if (stdfs::exists(to, ec)) {
+                r.in_place++;
+            } else {
                 NXLOG_E("fs", "commit: %s is neither in the work folder nor in the save: it is lost", rel.c_str());
             }
         }
@@ -372,6 +375,7 @@ struct Volume::Impl {
     std::set<std::string> tomb;   // committed paths deleted since the last commit (journalled volumes)
     std::shared_ptr<Taint> taint = std::make_shared<Taint>();   // shared with the write handles: they may outlive the volume
     bool journal = false, ro = false, ok = false;
+    bool decided = false;   // the marker is ours and its commit is not finished: `work` holds the only copy of the files still to be moved
 
     // A host failure while changing a journalled volume taints its transaction (see Taint). Returns the guest result.
     uint32_t host_fail(DWORD e) {
@@ -381,6 +385,37 @@ struct Volume::Impl {
         return host_rc(e);
     }
     uint32_t host_fail(const std::error_code& ec) { return host_fail(host_error(ec)); }
+
+    // A decided commit that could not be applied is finished before anything else changes: its files are still in the work folder, where a
+    // new write would tear them and a discard would lose them. 0 when nothing is left to finish. The caller holds the RootLock.
+    uint32_t finish_decided_locked() {
+        std::error_code ec;
+        if (!stdfs::exists(marker, ec)) {
+            decided = false;
+            return 0;
+        }
+        const Applied a = apply_marker(marker);
+        if (a.err) {
+            NXLOG_E("fs", "save commit of %s: still cannot be finished (host error %lu, after %d changes); nothing new is taken until it is",
+                    to_u8(root).c_str(), static_cast<unsigned long>(a.err), a.steps);
+            return a.err;
+        }
+        NXLOG_W("fs", "save commit of %s: finished now (%d changes, %d already in place)", to_u8(root).c_str(), a.steps, a.in_place);
+        if (decided) {   // another instance's marker leaves our own changes alone
+            tomb.clear();
+            stdfs::remove_all(work, ec);
+            stdfs::create_directories(work, ec);
+            decided = false;
+        }
+        return 0;
+    }
+    // Before a change. A change that is refused here taints the transaction: a commit without it would mix two saves.
+    uint32_t before_change() {
+        if (!decided) return 0;
+        RootLock lock(to_u8(root));
+        const uint32_t e = finish_decided_locked();
+        return e ? host_fail(static_cast<DWORD>(e)) : 0;
+    }
 
     // Drops the uncommitted changes: the visible tree is the committed one again. False when files are left in the work folder (a handle
     // without FILE_SHARE_DELETE, e.g. an antivirus scan, holds them).
@@ -581,7 +616,7 @@ bool Volume::recover(const std::string& root_s) {
             report_save_failure(a.err);
             return false;
         }
-        NXLOG_W("fs", "a commit of %s was interrupted after it was decided: finished now (%d changes)", root_s.c_str(), a.steps);
+        NXLOG_W("fs", "a commit of %s was interrupted after it was decided: finished now (%d changes, %d already in place)", root_s.c_str(), a.steps, a.in_place);
     }
     // Work folders and journals of processes that no longer run.
     const stdfs::path dir = root.parent_path();
@@ -605,6 +640,7 @@ uint32_t Volume::create_file(const std::string& path, int64_t size) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     if (size < 0) return rc::kOutOfRange;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     if (path == "/") return rc::kPathAlreadyExists;
     if (p_->lookup(path).exists) return rc::kPathAlreadyExists;
     if (const uint32_t r = p_->ensure_parents(path)) return r;
@@ -628,6 +664,7 @@ uint32_t Volume::create_file(const std::string& path, int64_t size) {
 uint32_t Volume::delete_file(const std::string& path) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     const Impl::Found f = p_->lookup(path);
     if (!f.exists || f.is_dir) return rc::kPathNotFound;
     std::error_code ec;
@@ -640,6 +677,7 @@ uint32_t Volume::delete_file(const std::string& path) {
 uint32_t Volume::create_dir(const std::string& path) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     if (path == "/" || p_->lookup(path).exists) return rc::kPathAlreadyExists;
     if (const uint32_t r = p_->ensure_parents(path)) return r;
     std::error_code ec;
@@ -650,6 +688,7 @@ uint32_t Volume::create_dir(const std::string& path) {
 uint32_t Volume::delete_dir(const std::string& path) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     const Impl::Found f = p_->lookup(path);
     if (path == "/" || !f.exists || !f.is_dir) return rc::kPathNotFound;
     std::vector<DirItem> items;
@@ -664,6 +703,7 @@ uint32_t Volume::delete_dir(const std::string& path) {
 uint32_t Volume::delete_dir_recursive(const std::string& path) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     const Impl::Found f = p_->lookup(path);
     if (path == "/" || !f.exists || !f.is_dir) return rc::kPathNotFound;
     std::error_code ec;
@@ -694,6 +734,7 @@ uint32_t Volume::clean_dir_recursive(const std::string& path) {
 uint32_t Volume::rename_file(const std::string& from, const std::string& to) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     const Impl::Found a = p_->lookup(from);
     if (!a.exists || a.is_dir) return rc::kPathNotFound;
     if (from == to) return 0;
@@ -710,6 +751,7 @@ uint32_t Volume::rename_file(const std::string& from, const std::string& to) {
 uint32_t Volume::rename_dir(const std::string& from, const std::string& to) {
     if (read_only_) return rc::kReadOnlyFileSystem;
     std::lock_guard<std::mutex> lk(p_->mu);
+    if (const uint32_t r = p_->before_change()) return r;
     const Impl::Found a = p_->lookup(from);
     if (from == "/" || !a.exists || !a.is_dir) return rc::kPathNotFound;
     if (from == to) return 0;
@@ -734,9 +776,11 @@ uint32_t Volume::entry_type(const std::string& path, uint32_t* type) {
 
 uint32_t Volume::open_file(const std::string& path, uint32_t mode, std::shared_ptr<VFile>* out) {
     std::lock_guard<std::mutex> lk(p_->mu);
+    const bool write = (mode & (kModeWrite | kModeAppend)) != 0;
+    if (write && !read_only_)
+        if (const uint32_t r = p_->before_change()) return r;
     const Impl::Found f = p_->lookup(path);
     if (!f.exists || f.is_dir) return rc::kPathNotFound;
-    const bool write = (mode & (kModeWrite | kModeAppend)) != 0;
     if (write && read_only_) return rc::kReadOnlyFileSystem;
     stdfs::path host = f.host;
     if (write) {
@@ -810,6 +854,10 @@ uint32_t Volume::commit() {
     std::lock_guard<std::mutex> lk(s.mu);
     RootLock lock(to_u8(s.root));
     std::error_code ec;
+    if (const uint32_t e = s.finish_decided_locked()) {
+        report_save_failure(e);
+        return host_rc(e);
+    }
     if (s.tomb.empty() && !stdfs::exists(s.work, ec)) return 0;
     const std::string root_u8 = to_u8(s.root);
 
@@ -910,14 +958,15 @@ uint32_t Volume::commit() {
     }
     if (g_crash_point == 1) return rc::kGenericFailure;   // decided, nothing applied
 
-    // Phase 2: apply. The commit is decided: a failure in here leaves the marker, which the next commit replaces with a superset (the
-    // files still in the work folder plus the same deletions) and the next open of the save finishes (recover()).
+    // Phase 2: apply. The commit is decided: a failure in here leaves the marker, which the next change or commit
+    // (finish_decided_locked) or the next open of the save (recover()) finishes.
     const Applied applied = apply_marker(s.marker, g_crash_point == 2 ? 1 : 0);
     if (g_crash_point == 2) return rc::kGenericFailure;
     if (applied.err) {
+        s.decided = true;
         // the committed folder no longer has what was deleted, and may already have the new files at those paths
         if (applied.deletions_done) s.tomb.clear();
-        NXLOG_E("fs", "save commit of %s: applying it failed; it is finished by the next commit or the next start", root_u8.c_str());
+        NXLOG_E("fs", "save commit of %s: applying it failed; it is finished before the next change or at the next start", root_u8.c_str());
         report_save_failure(applied.err);
         return rc::kGenericFailure;
     }
