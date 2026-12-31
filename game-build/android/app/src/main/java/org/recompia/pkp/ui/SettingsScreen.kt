@@ -14,6 +14,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -295,11 +296,13 @@ private fun CloudIslandsCard() {
             } else if (LinkPlay.portOf(s) == 0 && pt.toIntOrNull()?.let { it in 1..65535 } == true) {
                 f.set("net", "cloud_server", s)
                 f.set("net", "cloud_storage_port", pt)
-                f.set("net", "cloud_ca", if (ca.isFile) ca.path else "")
+                f.set("net", "cloud_ca", ca.path)   // also before the file is there: the game looks at each start and logs a missing one
             } else return@runCatching
             f.save(Paths.pkpIni)
         } }
     }
+    // an earlier version left cloud_ca empty when the address was typed before the file was copied
+    LaunchedEffect(Unit) { if (serverOk && ini.get("net", "cloud_ca").isNullOrBlank()) save() }
     GlassCard(Modifier.fillMaxWidth(), padding = 12.dp) {
         SectionTitle(stringResource(R.string.ui_set_cloud_group))
         OutlinedTextField(server, { server = it; save() },
