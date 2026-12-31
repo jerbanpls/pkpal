@@ -141,7 +141,7 @@ pub(super) type Values = HashMap<(&'static str, &'static str), String>;
 fn read(dir: &std::path::Path) -> Result<Values> {
     let mut values = Values::new();
     let extras = extras::all().iter().map(settings_gameplay::key);
-    for key in KEYS.into_iter().chain([SAVE_DIR]).chain(extras) {
+    for key in KEYS.into_iter().chain([SAVE_DIR, settings_gameplay::VANILLA]).chain(extras) {
         if let Some(value) = settings::get(dir, key)? {
             values.insert((key.1, key.2), value.trim().to_string());
         }

@@ -17,6 +17,9 @@ fn value<'a>(v: &'a Values, extra: &Extra) -> &'a str {
     v.get(&("pkp", extra.key)).map_or(extra.default, String::as_str)
 }
 
+/// The game as it came: while it is on, no extra runs, whatever its own switch says.
+pub(super) const VANILLA: Key = Key(File::Game, "pkp", "vanilla");
+
 /// As the runtime reads a bool.
 fn is_on(word: &str) -> bool {
     ["1", "true", "yes", "on"].iter().any(|yes| word.eq_ignore_ascii_case(yes))
@@ -24,6 +27,14 @@ fn is_on(word: &str) -> bool {
 
 impl SettingsPage {
     pub(super) fn gameplay(&mut self, ui: &mut egui::Ui, cx: &mut Cx, v: &Values) {
+        let mut vanilla = v.get(&("pkp", "vanilla")).is_some_and(|word| is_on(word));
+        if widgets::switch(ui, &mut vanilla, t("settings.vanilla")).changed() {
+            self.write(cx, &[(VANILLA, Some(if vanilla { "1" } else { "0" }))]);
+        }
+        widgets::note(ui, t("settings.vanilla_note"));
+        if vanilla {
+            return;
+        }
         widgets::note(ui, t("settings.gameplay_note"));
         for switch in extras::all().iter().filter(|e| e.parent.is_none()) {
             let mut on = is_on(value(v, switch));

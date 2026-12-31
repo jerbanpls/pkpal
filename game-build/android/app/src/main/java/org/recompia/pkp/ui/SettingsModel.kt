@@ -49,11 +49,36 @@ object SettingsModel {
         "item_editor" to R.string.ui_mod_item_editor,
         "cheats" to R.string.ui_mod_cheats,
         "achievements" to R.string.ui_mod_achievements,
+        "daily_checklist" to R.string.ui_mod_daily_checklist,
+        "missing" to R.string.ui_mod_missing,
+        "item_finder" to R.string.ui_mod_item_finder,
+        "legendary_tracker" to R.string.ui_mod_legendary_tracker,
+        "dex_teleport" to R.string.ui_mod_dex_teleport,
+        "resident_finder" to R.string.ui_mod_resident_finder,
+        "look_at" to R.string.ui_mod_look_at,
+        "minimap" to R.string.ui_mod_minimap,
+        "own_music" to R.string.ui_mod_own_music,
+        "resident_battle" to R.string.ui_mod_resident_battle,
+        "play_as" to R.string.ui_mod_play_as,
+        "undo_block" to R.string.ui_mod_undo_block,
+        "portal_pod" to R.string.ui_mod_portal_pod,
+        "cheaters_chest" to R.string.ui_mod_cheaters_chest,
+        "big_stacks" to R.string.ui_mod_big_stacks,
+        "free_build" to R.string.ui_mod_free_build,
+        "free_craft" to R.string.ui_mod_free_craft,
+        "photo_camera" to R.string.ui_mod_photo_camera,
+        "building_camera" to R.string.ui_mod_building_camera,
+        "hide_info" to R.string.ui_mod_hide_info,
+        "auto_run" to R.string.ui_mod_auto_run,
+        "go_home" to R.string.ui_mod_go_home,
+        "title_skip" to R.string.ui_mod_title_skip,
+        "craft_range" to R.string.ui_mod_craft_range,
     )
     private val GAMEPLAY_NOTES = mapOf(
         "camera_aim" to R.string.ui_mod_camera_aim_note,
         "item_editor" to R.string.ui_mod_item_editor_note,
         "cheats" to R.string.ui_mod_cheats_note,
+        "big_stacks" to R.string.ui_mod_big_stacks_note,
         "box_tabs" to R.string.ui_mod_big_box_tabs_note,
     )
 
@@ -141,7 +166,8 @@ object SettingsModel {
                     if (it == 0) Option("0", R.string.ui_off) else Option(n, text = "$it%") }, slider = true),
         ))
         val rows = pkp.keys.filter { it.getString("_section") == "pkp" && it.optString("group") == "gameplay" && !it.optBoolean("hidden") }
-        val gameplay = Group(R.string.ui_set_gameplay, rows.map { k ->
+        val gameplay = Group(R.string.ui_set_gameplay, listOf(Toggle("vanilla", File.PKP, "pkp", "vanilla", R.string.ui_mod_vanilla,
+            truthy(pkp.def("pkp", "vanilla")), note = R.string.ui_mod_vanilla_note)) + rows.map { k ->
             val key = k.getString("key")
             val label = GAMEPLAY_LABELS[key] ?: 0
             val parent = k.optString("parent").ifEmpty { null }
