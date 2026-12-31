@@ -29,6 +29,7 @@
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
 #include "nxrt/notices.h"
+#include "nxrt/services_api.h"
 
 namespace nxrt::games::pkp {
 namespace {
@@ -75,6 +76,7 @@ struct State {
     int tries = 0;                      // game frames spent waiting for the autosave to be idle and on
     int watch = 0;                      // game frames left to watch the asked-for save, 0 = none
     bool writing = false;               // the asked-for save reached the write step
+    uint32_t failures = 0;              // refused saves counted when it was asked for
 };
 
 State g;
@@ -226,7 +228,10 @@ void game_frame(::Ctx* c) {
         g.writing |= step == 2;
         if (step == 0 && !(flags & 4)) {   // the asked-for save has run
             g.watch = 0;
-            if (g.writing) {
+            if (services::fsapi::save_failures().count != g.failures) {   // the overlay says why (Save failed: ...)
+                notices::post("pkp.save_now", "Not saved", 3.0);
+                NXLOG_W(kTag, "save now: the save was refused, the last good one is kept (see the fs lines)");
+            } else if (g.writing) {
                 notices::post("pkp.save_now", "Saved", 2.0);
                 NXLOG_I(kTag, "save now: the game's autosave has written the save");
             } else {
@@ -256,6 +261,7 @@ void game_frame(::Ctx* c) {
         return;
     }
     g.watch = 3600;   // game frames: a minute at 60
+    g.failures = services::fsapi::save_failures().count;
     g.writing = false;
     notices::post("pkp.save_now", "Saving...", 30.0);
     NXLOG_I(kTag, "save now: the game's autosave was asked to save now, as its Save and Quit does");
