@@ -130,6 +130,11 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
     if real(&from).starts_with(real(&save.join("account").join(key))) {
         return Err(Error::new("players.import_inside"));
     }
+    // another install's save that its game has not finished moving in is part old, part new
+    let marker = from.file_name().map(|n| from.with_file_name(format!("{}.commit", n.to_string_lossy())));
+    if marker.is_some_and(|m| m.exists()) {
+        return Err(Error::new("players.save_unfinished"));
+    }
     let accounts = save.join("account");
     fs::create_dir_all(&accounts).or_error("players.import_failed")?;
     let stamp = fsutil::file_stamp();

@@ -18,11 +18,10 @@ pub(super) fn stage(from: &Path, to: &Path) -> io::Result<u64> {
         if source.is_dir() {
             files += stage(&source, &target)?;
         } else {
-            fs::copy(&source, &target)?;
-            // a copy that may only be read (from a read-only drive) cannot be opened to be flushed
-            if let Ok(file) = fs::File::options().write(true).open(&target) {
-                file.sync_all()?;
-            }
+            // the contents only: with fs::copy a read-only source would leave a save the game cannot write
+            let mut file = fs::File::create(&target)?;
+            io::copy(&mut fs::File::open(&source)?, &mut file)?;
+            file.sync_all()?;
             files += 1;
         }
     }

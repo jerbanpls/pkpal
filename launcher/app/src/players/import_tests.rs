@@ -120,3 +120,30 @@ fn saves_of_this_game_are_found_and_others_are_not() {
     got.sort();
     assert_eq!(got, [("Eden", "nand/user/save/0000000000000000/A/0400A3A01EE4C000".into()), ("Ryujinx", "bis/user/save/5/1".into())]);
 }
+
+/// A folder from a read-only drive: the game must be able to write its save afterwards.
+#[test]
+fn a_read_only_source_gives_a_save_that_can_be_written() {
+    let d = install("import-read-only");
+    let other = crate::fsutil::TestDir::new("import-read-only-source");
+    for part in PARTS {
+        put(&other, &format!("{part}/{part}.BIN"), "brought");
+        let file = other.join(format!("{part}/{part}.BIN"));
+        let mut mode = fs::metadata(&file).unwrap().permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&file, mode).unwrap();
+    }
+    assert!(matches!(run_import(&d, &other), Outcome::Done(_)));
+    let live = d.join(format!("save/account/{KEY}/G00/G00.BIN"));
+    assert!(!fs::metadata(live).unwrap().permissions().readonly());
+}
+
+#[test]
+fn a_save_whose_game_was_cut_off_is_not_brought_in() {
+    let d = install("import-unfinished");
+    let other = install("import-unfinished-source");
+    put(&other, &format!("save/account/{KEY}.commit"), "marker");
+    let before = all(&d);
+    assert!(matches!(run_import(&d, &other), Outcome::Failed(e) if e.key == "players.save_unfinished"));
+    assert_eq!(all(&d), before);
+}
