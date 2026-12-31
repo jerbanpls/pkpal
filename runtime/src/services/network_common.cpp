@@ -2,6 +2,7 @@
 // Offline network services, shared part: the process state, the first-use and "ask:" logs, and the command-table helpers (see network.cpp).
 #include "network_internal.h"
 #include "network_cloud.h"
+#include "network_host.h"
 
 #include <atomic>
 #include <cstring>
@@ -45,7 +46,8 @@ std::shared_ptr<std::atomic<uint32_t>> first_use_flag(const char* svc, uint32_t 
 void note(std::atomic<uint32_t>& logged, const char* svc, uint32_t id, const char* name) {
     const uint32_t epoch = st().epoch.load(std::memory_order_relaxed);
     if (logged.load(std::memory_order_relaxed) == epoch || logged.exchange(epoch) == epoch) return;
-    NXLOG_I("net", "%s cmd %u %s: answered offline (first use)", svc, id, name);
+    // with host sockets (Cloud Islands, home network Link Play) a call may go out: network_host.h
+    NXLOG_I("net", "%s cmd %u %s: %s", svc, id, name, host::on() ? "first use" : "answered offline (first use)");
 }
 
 }  // namespace
