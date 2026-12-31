@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">Esse zip não contém uma pasta de saves.</string>
     <string name="ui_saves_bad_folder">Essa pasta não contém um save. Escolha a pasta de saves, ou a pasta que a contém.</string>
     <string name="ui_saves_several">Há jogos salvos de vários jogadores ali. Escolha a pasta de um.</string>
+    <string name="ui_saves_damaged">Esse save está danificado ou foi copiado pela metade (%1$s). Copie de novo e tente outra vez. Seu save não foi alterado.</string>
+    <string name="ui_saves_changed">Esse save mudou durante a cópia. Feche o jogo que o usa e tente de novo. Seu save não foi alterado.</string>
+    <string name="ui_saves_world">Isso é um mundo cooperativo, não um save solo. Escolha o save com que você joga sozinho. Seu save não foi alterado.</string>
+    <string name="ui_saves_unfinished">O último salvamento foi interrompido. Abra o jogo uma vez para que ele termine e tente de novo.</string>
     <string name="ui_logs_none">Ainda não há registros. Eles aparecem depois que o jogo ou uma compilação roda.</string>
     <string name="ui_logs_empty">Este registro está vazio.</string>
     <string name="ui_logs_flight">Uma gravação de voo do coop (binária). Salve uma cópia e anexe-a ao relatório de erro. Ela contém bytes de mensagens do coop, então pode incluir o nome de um jogador.</string>

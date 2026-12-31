@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">該 zip 中沒有存檔資料夾。</string>
     <string name="ui_saves_bad_folder">該資料夾中沒有存檔。請選擇存檔資料夾，或包含它的資料夾。</string>
     <string name="ui_saves_several">那裡有多位玩家的存檔，請選擇其中一個資料夾。</string>
+    <string name="ui_saves_damaged">該存檔已損壞或只複製了一部分（%1$s）。請重新複製後再試。你的存檔未被變更。</string>
+    <string name="ui_saves_changed">該存檔在複製過程中發生了變化。請關閉正在使用它的遊戲，然後再試。你的存檔未被變更。</string>
+    <string name="ui_saves_world">那是合作世界，不是單人存檔。請選擇你單人遊玩的存檔。你的存檔未被變更。</string>
+    <string name="ui_saves_unfinished">上次存檔被中斷。請先啟動一次遊戲讓它完成存檔，然後再試。</string>
     <string name="ui_logs_none">還沒有記錄。執行遊戲或建置後就會出現。</string>
     <string name="ui_logs_empty">此記錄是空的。</string>
     <string name="ui_logs_flight">合作飛行記錄（二進位）。請儲存副本並附加到錯誤回報。它包含合作訊息的位元組，因此其中可能有玩家名稱。</string>

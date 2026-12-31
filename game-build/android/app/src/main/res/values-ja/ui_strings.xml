@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">そのzipにはセーブフォルダーがありません。</string>
     <string name="ui_saves_bad_folder">そのフォルダーにはセーブがありません。セーブフォルダー、またはそれが入っているフォルダーを選んでください。</string>
     <string name="ui_saves_several">そこには複数のプレイヤーのセーブデータがあります。一つのフォルダーを選んでください。</string>
+    <string name="ui_saves_damaged">そのセーブは壊れているか、途中までしかコピーされていません（%1$s）。もう一度コピーしてから試してください。今のセーブは変更していません。</string>
+    <string name="ui_saves_changed">コピー中にそのセーブが変わりました。それを使っているゲームを閉じてから、もう一度試してください。今のセーブは変更していません。</string>
+    <string name="ui_saves_world">それは協力プレイのワールドで、一人用のセーブではありません。一人で遊んでいるセーブを選んでください。今のセーブは変更していません。</string>
+    <string name="ui_saves_unfinished">前回のセーブが途中で止まりました。ゲームを一度起動してセーブを完了させてから、もう一度試してください。</string>
     <string name="ui_logs_none">まだログがありません。ゲームやビルドを実行すると表示されます。</string>
     <string name="ui_logs_empty">このログは空です。</string>
     <string name="ui_logs_flight">協力プレイのフライト記録（バイナリ）です。コピーを保存して、不具合報告に添付してください。協力プレイの通信データが含まれるため、プレイヤー名が入っていることがあります。</string>

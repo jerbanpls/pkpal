@@ -14,8 +14,12 @@ import org.recompia.pkp.build.Node
  * taken as it is.
  */
 object SaveImport {
-    enum class Refusal { NONE, SEVERAL }
-    class Refused(val why: Refusal) : Exception(why.name)
+    /**
+     * WORLD: a co-op world of Recompia, which holds no player to go on with alone. UNFINISHED: its game was cut off while saving and has not
+     * finished yet. CHANGED: it was written while it was copied. DAMAGED: [Refused.file] is (see [SaveCheck]).
+     */
+    enum class Refusal { NONE, SEVERAL, WORLD, UNFINISHED, CHANGED, DAMAGED }
+    class Refused(val why: Refusal, val file: String = "") : Exception("${why.name} $file".trim())
 
     /** Every folder the game keeps in a player's save. Older saves have no `E00`. */
     private val PARTS = listOf("B00", "E00", "G00", "S00")
@@ -30,21 +34,47 @@ object SaveImport {
 
     /**
      * Fills [into] from [picked] (only read) and [current], the files of the present save folder (only read); [key]: the active player's folder
-     * name. One player's save: everything of [current] but that player's, then the save. Throws [Refused] before anything is written.
+     * name. One player's save: everything of [current] but that player's, then the save. Throws [Refused]; what is in [into] is of no use then.
+     * [note] gets what the log should hold.
      */
-    fun stage(picked: Node, current: SaveFolder, key: String, into: File) {
+    fun stage(picked: Node, current: SaveFolder, key: String, into: File, note: (String) -> Unit = {}) {
         val roots = listOfNotNull(picked, picked.child("save"))
-        roots.firstOrNull(::isSave)?.let { return one(it, null, current, key, into) }
+        val direct = roots.firstOrNull(::isSave)
         // a save folder, or its account folder itself
-        val root = roots.firstOrNull { saves(it.child("account")).isNotEmpty() }
+        val root = if (direct != null) null else roots.firstOrNull { saves(it.child("account")).isNotEmpty() }
         val account = root?.child("account") ?: picked
-        val found = saves(account)
-        when {
-            found.isEmpty() -> throw Refused(Refusal.NONE)
-            found.size == 1 -> one(found[0], root, current, key, into)
-            found.none { it.name.equals(key, ignoreCase = true) } -> throw Refused(Refusal.SEVERAL)
-            else -> Copier.copy(root ?: account, if (root != null) into else File(into, "account"), { false }) {}
+        val found = if (direct != null) listOf(direct) else saves(account)
+        val several = found.size > 1
+        if (found.isEmpty()) throw Refused(Refusal.NONE)
+        if (isWorld(root, picked)) throw Refused(Refusal.WORLD)
+        if (several && found.none { it.name.equals(key, ignoreCase = true) }) throw Refused(Refusal.SEVERAL)
+        val beside = if (direct === picked) parent(picked) else account
+        if (found.any { beside?.child("${it.name}.commit") != null }) throw Refused(Refusal.UNFINISHED)
+
+        val sources = if (several) listOf(root ?: account) else PARTS.mapNotNull { found[0].child(it) }
+        fun state() = sources.flatMap { listing(it, it.name) }.sorted()
+        val before = state()
+        val copied = runCatching {
+            if (several) Copier.copy(sources[0], if (root != null) into else File(into, "account"), { false }) {}
+            else one(found[0], root, current, key, into)
         }
+        if (runCatching { state() }.getOrNull() != before) throw Refused(Refusal.CHANGED)
+        copied.getOrThrow()
+        for (name in if (several) found.map { it.name } else listOf(key))
+            SaveCheck.damaged(File(into, "account/$name"), note)?.let { throw Refused(Refusal.DAMAGED, it) }
+    }
+
+    /** Every file below [n] with its size and time: the same before and after a copy when nobody wrote meanwhile. */
+    private fun listing(n: Node, at: String): List<String> =
+        if (n.isDir) n.children().flatMap { listing(it, "$at/${it.name}") } else listOf("$at ${n.length} ${n.modified}")
+
+    /** The folder [n] is in, when that can be told: a document of the picker does not know it. */
+    private fun parent(n: Node): Node? = (n as? FileNode)?.file?.absoluteFile?.parentFile?.let(::FileNode)
+
+    /** The server of a co-op world keeps its own files beside `account/`. [root]: the folder with `account/`, null when less was picked. */
+    private fun isWorld(root: Node?, picked: Node): Boolean {
+        val world = root ?: listOfNotNull(picked, parent(picked)).firstOrNull { it.name == "account" }?.let(::parent) ?: return false
+        return world.child("server.toml") != null || world.child("world-server")?.isDir == true
     }
 
     /** [root]: the save folder [save] is in, when there is one: its device save comes along. */

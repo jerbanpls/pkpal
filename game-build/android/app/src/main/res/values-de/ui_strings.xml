@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">Diese ZIP enthält keinen Spielstandordner.</string>
     <string name="ui_saves_bad_folder">Dieser Ordner enthält keinen Spielstand. Wähle den Spielstandordner oder den Ordner, der ihn enthält.</string>
     <string name="ui_saves_several">Dort liegen Spielstände mehrerer Spieler. Wähle den Ordner von einem.</string>
+    <string name="ui_saves_damaged">Dieser Spielstand ist beschädigt oder nur halb kopiert (%1$s). Kopiere ihn neu und versuche es dann noch einmal. Dein Spielstand wurde nicht geändert.</string>
+    <string name="ui_saves_changed">Dieser Spielstand hat sich während des Kopierens geändert. Schließe das Spiel, das ihn benutzt, und versuche es dann noch einmal. Dein Spielstand wurde nicht geändert.</string>
+    <string name="ui_saves_world">Das ist eine Koop-Welt, kein Einzelspieler-Spielstand. Wähle den Spielstand, mit dem du allein spielst. Dein Spielstand wurde nicht geändert.</string>
+    <string name="ui_saves_unfinished">Der letzte Speichervorgang wurde unterbrochen. Starte das Spiel einmal, damit es ihn abschließt, und versuche es dann noch einmal.</string>
     <string name="ui_logs_none">Noch keine Protokolle. Sie erscheinen, nachdem das Spiel oder ein Build gelaufen ist.</string>
     <string name="ui_logs_empty">Dieses Protokoll ist leer.</string>
     <string name="ui_logs_flight">Eine Koop-Flugaufzeichnung (binär). Speichere eine Kopie und hänge sie an den Fehlerbericht an. Sie enthält Bytes von Koop-Nachrichten, daher kann ein Spielername darin stehen.</string>

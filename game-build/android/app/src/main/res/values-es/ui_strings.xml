@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">Ese zip no contiene una carpeta de partidas.</string>
     <string name="ui_saves_bad_folder">Esa carpeta no contiene una partida. Elige la carpeta de partidas o la carpeta que la contiene.</string>
     <string name="ui_saves_several">Eso contiene partidas de varios jugadores. Elige la carpeta de una.</string>
+    <string name="ui_saves_damaged">Esa partida está dañada o copiada a medias (%1$s). Cópiala de nuevo y vuelve a intentarlo. Tu partida no se ha cambiado.</string>
+    <string name="ui_saves_changed">Esa partida cambió mientras se copiaba. Cierra el juego que la usa y vuelve a intentarlo. Tu partida no se ha cambiado.</string>
+    <string name="ui_saves_world">Eso es un mundo cooperativo, no una partida individual. Elige la partida con la que juegas en solitario. Tu partida no se ha cambiado.</string>
+    <string name="ui_saves_unfinished">El último guardado se interrumpió. Inicia el juego una vez para que lo termine y vuelve a intentarlo.</string>
     <string name="ui_logs_none">Aún no hay registros. Aparecen después de ejecutar el juego o una compilación.</string>
     <string name="ui_logs_empty">Este registro está vacío.</string>
     <string name="ui_logs_flight">Una grabación de vuelo del cooperativo (binaria). Guarda una copia y adjúntala al informe de error. Contiene bytes de mensajes del cooperativo, así que puede incluir el nombre de un jugador.</string>

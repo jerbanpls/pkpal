@@ -479,6 +479,10 @@
     <string name="ui_saves_bad_zip">Questo zip non contiene una cartella di salvataggi.</string>
     <string name="ui_saves_bad_folder">Questa cartella non contiene un salvataggio. Scegli la cartella dei salvataggi, o la cartella che la contiene.</string>
     <string name="ui_saves_several">Lì ci sono i salvataggi di più giocatori. Scegli la cartella di uno.</string>
+    <string name="ui_saves_damaged">Quel salvataggio è danneggiato o copiato solo a metà (%1$s). Copialo di nuovo, poi riprova. Il tuo salvataggio non è stato cambiato.</string>
+    <string name="ui_saves_changed">Quel salvataggio è cambiato durante la copia. Chiudi il gioco che lo usa, poi riprova. Il tuo salvataggio non è stato cambiato.</string>
+    <string name="ui_saves_world">Quello è un mondo cooperativo, non un salvataggio in solitaria. Scegli il salvataggio con cui giochi da solo. Il tuo salvataggio non è stato cambiato.</string>
+    <string name="ui_saves_unfinished">L\'ultimo salvataggio è stato interrotto. Avvia il gioco una volta perché lo completi, poi riprova.</string>
     <string name="ui_logs_none">Ancora nessun log. Compaiono dopo l\'esecuzione del gioco o di una compilazione.</string>
     <string name="ui_logs_empty">Questo log è vuoto.</string>
     <string name="ui_logs_flight">Una registrazione di volo del co-op (binaria). Salva una copia e allegala alla segnalazione del bug. Contiene byte dei messaggi del co-op, quindi può esserci il nome di un giocatore.</string>
