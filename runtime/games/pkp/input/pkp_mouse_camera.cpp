@@ -96,7 +96,7 @@ void look_over_end(State& s) {
                 static_cast<double>(l.over), static_cast<double>(dyaw), static_cast<double>(dpitch));
 }
 
-std::atomic<uint64_t> g_follow_ns{0};   // the last follow-camera update (play_follow_live)
+std::atomic<uint64_t> g_world_ns{0};
 
 // Every follow-camera update past its scene check: while the turn branch ran within the grace time, read the mouse here (this keeps play mode's
 // "in game", and so the capture, through short closures of the branch) and keep the counts for the branch; after it, drop what was kept.
@@ -105,7 +105,7 @@ int hook_cam_field(::Ctx* c, uint64_t, void*) {
     if (!s.host) return 0;
     if (s.look_over.cam == c->x[19]) s.look_over.cam = 0;   // a turn whose placement never ran: not carried into this frame
     s.cam_field.fetch_add(1, std::memory_order_relaxed);
-    g_follow_ns.store(mono_ns(), std::memory_order_relaxed);
+    g_world_ns.store(mono_ns(), std::memory_order_relaxed);
     if (s.last_turn_ns == 0 || mono_ns() - s.last_turn_ns > s.grace_ns) {
         if (s.pend_dx != 0 || s.pend_dy != 0) s.cam_dropped.fetch_add(1, std::memory_order_relaxed);
         s.pend_dx = s.pend_dy = 0;

@@ -44,14 +44,20 @@ namespace nxrt::games::pkp::play_detail {
 // ---- frame rate ----
 uint64_t mono_ns();
 
+bool event_running(const State& s, unsigned slot) {
+    const uint64_t runners = guest::deref(s.base + layout::kEventRunners);
+    if (slot > 1 || !guest::ok(runners, 2 * layout::kRunnerSize)) return false;
+    const uint64_t run = runners + slot * layout::kRunnerSize;
+    return rd<uint32_t>(run + layout::kRunnerNow) < layout::kRunnerIdleFrom || rd<uint32_t>(run + layout::kRunnerNext) < layout::kRunnerIdleFrom;
+}
+
 // Same two event runners and scene range as pkp_journal_events. A plain interaction has no scene (0x80000000).
 static bool scripted_scene(const State& s) {
     const uint64_t runners = guest::deref(s.base + layout::kEventRunners);
     if (!guest::ok(runners, 2 * layout::kRunnerSize)) return false;
     for (unsigned slot = 0; slot < 2; ++slot) {
-        const uint64_t run = runners + slot * layout::kRunnerSize;
-        if (rd<uint32_t>(run + layout::kRunnerNow) >= 9 && rd<uint32_t>(run + layout::kRunnerNext) >= 9) continue;
-        const uint32_t scene = rd<uint32_t>(run + layout::kRunnerScene);
+        if (!event_running(s, slot)) continue;
+        const uint32_t scene = rd<uint32_t>(runners + slot * layout::kRunnerSize + layout::kRunnerScene);
         if (scene >= 1 && scene <= 0xbb7) return true;
     }
     return false;

@@ -112,7 +112,7 @@ if(TARGET nxrt_gfx)
         # input
         "${_pkp}/input/pkp_play.cpp"
         "${_pkp}/input/pkp_mouse_camera.cpp"
-        "${_pkp}/input/pkp_photo_camera.cpp"
+        "${_pkp}/input/pkp_stick_cameras.cpp"
         "${_pkp}/input/pkp_mouse_mode.cpp"
         "${_pkp}/input/pkp_aim.cpp"
         "${_pkp}/input/pkp_aim_debug.cpp"
@@ -369,7 +369,7 @@ if(TARGET nxrt_gfx)
         "${_pkp}/render/pkp_view_projection.cpp"
         "${_pkp}/input/pkp_play.cpp"
         "${_pkp}/input/pkp_mouse_camera.cpp"
-        "${_pkp}/input/pkp_photo_camera.cpp"
+        "${_pkp}/input/pkp_stick_cameras.cpp"
         "${_pkp}/input/pkp_mouse_mode.cpp"
         "${_pkp}/input/pkp_kbm.cpp"
         "${_pkp}/input/pkp_prompt_icons.cpp"

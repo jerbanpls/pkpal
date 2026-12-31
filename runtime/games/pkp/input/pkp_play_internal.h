@@ -53,11 +53,19 @@ constexpr size_t kCamPlayer = 8, kCamPitch = 0xa0, kCamYaw = 0xa4, kCamPitchRate
 // the camera manager: the embedded follow camera of local player i at +0x10 + i * 0x1b0
 constexpr uint64_t kCameraManager = M(0x36e3e90);   // qword
 constexpr size_t kMgrFollow = 0x10, kMgrFollowStride = 0x1b0;
-// photo camera (camera mode 3, pkp_photo_camera.cpp): the turn function 0x8ee4c (x19 = the photo camera, s8 = the frame time)
+// the cameras that read the stick in an update of their own (pkp_stick_cameras.cpp). At every site x19 = the camera, s8 = the frame time.
+// photo camera (camera mode 3): the turn function 0x8ee4c
 constexpr uint64_t kPhotoStickX = M(0x94ce8);       // mid: s10 = the right stick's x, right after its load
 constexpr uint64_t kPhotoStickY = M(0x950ac);       // mid: s0 = the right stick's y, right after its load
-constexpr uint32_t kPhotoSiteWord = 0x1e2a1001;  // `fmov s1, #0.25` at both sites (the turn's dead zone)
-constexpr size_t kPhotoPlayer = 8, kPhotoInvertX = 9, kPhotoInvertY = 10;   // u8: local player index; the game's invert options
+// room camera (mode 4): the turn function 0x9a978
+constexpr uint64_t kRoomStickX = M(0x9acd0);        // mid: s11 = the right stick's x, s10 / s9 = the start-slowly factor of yaw / pitch
+constexpr uint64_t kRoomStickY = M(0x9ae84);        // mid: s10 = the right stick's y, s9 as above
+constexpr size_t kRoomPitchRate = 0xac, kRoomYawRate = 0xb0;   // its own turn rates, radians per second at full deflection
+// look-around cameras (modes 5 and 6): the turn functions 0x9c980 and 0x9e0f4; s0 = the stick value at all four
+constexpr uint64_t kLookStickX = M(0x9ca54), kLookStickY = M(0x9cb3c);
+constexpr uint64_t kLook2StickX = M(0x9e1c8), kLook2StickY = M(0x9e2b0);
+constexpr uint32_t kDeadZoneS0 = 0x1e2a1000, kDeadZoneS1 = 0x1e2a1001;     // `fmov s0 / s1, #0.25`: the instruction at the sites (the dead zone)
+constexpr size_t kStickPlayer = 8, kStickInvertX = 9, kStickInvertY = 10;   // u8: local player index; the game's invert options (all four)
 constexpr double kTwoPi = 6.283185307179586;
 constexpr float kHalfPi = 1.5707964f;
 
@@ -85,10 +93,6 @@ struct State {
     // main thread: the follow camera whose stick turn is to be carried further (0 = none), by how much, and its angles before that turn
     struct LookOver { uint64_t cam = 0; float over = 1.f, yaw = 0.f, pitch = 0.f; } look_over;
     std::atomic<uint64_t> cam_over{0};
-    // main thread (the photo camera's turn, pkp_photo_camera.cpp): mouse turn not handed to the game yet, radians (the stick's dead zone)
-    double photo_yaw = 0, photo_pitch = 0;
-    int photo_sites = 0;                      // 0 = not checked yet, 1 = main has the expected words, -1 = not: the photo hooks stay off
-    std::atomic<uint64_t> photo_calls{0}, photo_moves{0};
     HookSet* hooks = nullptr;                // the registry's set for play (pkp_feature.h): every hook of these files goes in it
     std::atomic<uint64_t> res_calls{0}, copy_calls{0}, vp_fixes{0}, fps_calls{0}, cam_calls{0}, cam_moves{0};
     std::atomic<uint64_t> vp_shapes[16]{};   // distinct scissor sizes the viewport stretch has touched (logged once each)
@@ -171,6 +175,7 @@ int hook_text_spacing(::Ctx* c, uint64_t, void*);
 int hook_text_writer_style(::Ctx* c, uint64_t, void*);
 
 // ---- frame rate (pkp_frame_rate.cpp) ----
+bool event_running(const State& s, unsigned slot);   // the game's event runner of local player slot (0, 1) runs an event: a talk, a scene
 int hook_frame_multiplier(::Ctx* c, uint64_t, void*);
 int hook_tween_step(::Ctx* c, uint64_t, void*);
 int hook_sync_period(::Ctx* c, uint64_t, void*);
@@ -181,15 +186,15 @@ int hook_cam_deadzone(::Ctx* c, uint64_t, void*);
 
 // ---- mouse camera (pkp_mouse_camera.cpp) ----
 uint64_t mono_ns();
-extern std::atomic<uint64_t> g_follow_ns;
+extern std::atomic<uint64_t> g_world_ns;   // the last update of a camera of the world: follow, room, look-around (play_world_live)
 int hook_cam_field(::Ctx*, uint64_t, void*);
 int hook_follow_gate(::Ctx* c, uint64_t, void*);
 int hook_cam_stick(::Ctx* c, uint64_t, void*);
 
-// ---- photo camera (pkp_photo_camera.cpp) ----
+// ---- photo, room and look-around cameras (pkp_stick_cameras.cpp) ----
 extern std::atomic<uint64_t> g_photo_ns;
-int hook_photo_stick_x(::Ctx* c, uint64_t, void*);
-int hook_photo_stick_y(::Ctx* c, uint64_t, void*);
+void install_stick_cameras(State& s);
+int stick_cameras_status(char* buf, size_t n);   // snprintf's result
 
 // ---- Joy-Con 2 mouse mode (pkp_mouse_mode.cpp) ----
 // Joy-Con 2 mouse mode gate (see "Joy-Con 2 mouse mode" in pkp_mouse_mode.cpp)
