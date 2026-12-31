@@ -2,17 +2,20 @@
 // Copyright (C) 2026 PKPal contributors
 //! The checks before Set up: disk, memory, write access, Vulkan, a processor with known trouble, the package's tools.
 
+use super::game::{self, Built};
 use super::vulkan::{self, Vulkan};
 use super::{archive, guard, shaders, tools};
 use crate::config::Config;
 use crate::files::writecheck;
 use crate::platform::this_pc;
-use crate::{fsutil, i18n, paths, Result};
+use crate::{fsutil, i18n, Result};
 use std::path::Path;
 
 const GB: u64 = 1 << 30;
 /// The game's build, the shader sources (deleted at the end) and the translated shaders (packed; loose ones take 26 GB).
 const BUILD_BYTES: u64 = 6 * GB;
+/// The new game program beside the old one, and what the linker writes meanwhile.
+const RELINK_BYTES: u64 = GB;
 const CORPUS_BYTES: u64 = 5 * GB;
 const PACKED_BYTES: u64 = 9 * GB;
 const LOOSE_BYTES: u64 = 26 * GB;
@@ -80,6 +83,17 @@ fn needed(built: bool, shaders_done: bool, loose: bool, held: &Held) -> u64 {
     build.max(shaders)
 }
 
+/// The same for a build that may be there and out of date: its translated code went when it was finished, so an outdated one needs the room
+/// of a new one. `begun`: what a paused build has written of it.
+fn still_needed(built: Built, begun: u64, shaders_done: bool, loose: bool, held: &Held) -> u64 {
+    let rest = needed(true, shaders_done, loose, held);
+    match built {
+        Built::Current => rest,
+        Built::Relink => rest.max(RELINK_BYTES),
+        Built::Outdated | Built::Never => rest.max(needed(false, shaders_done, loose, held).saturating_sub(begun)).max(GB),
+    }
+}
+
 /// The 13th and 14th generation for desktops; laptop models carry other letters. "Intel(R) Core(TM) i7-14700KF".
 fn affected(brand: &str) -> bool {
     let name = brand.split_whitespace().find_map(|word| word.strip_prefix('i'));
@@ -105,9 +119,14 @@ pub(super) fn jobs_for(cpus: usize, memory: Option<u64>, gentle: bool) -> (usize
 /// Takes up to a few seconds (it loads the graphics driver): call it from a `jobs::Loader`.
 pub fn run(game_dir: &Path, cfg: &Config) -> Result<Report> {
     let mut report = Report::default();
-    let built = paths::game_exe(game_dir).is_file() && game_dir.join("build").join("done.json").is_file();
+    // no answer: a finished build is there, and Set up stops with the reason when it asks again
+    let built = game::state(game_dir).unwrap_or_else(|e| {
+        crate::log::line("checks", &e.log_line());
+        Built::Current
+    });
+    let begun: u64 = ["lift", "obj"].iter().map(|part| fsutil::folder_size(&game_dir.join("build").join(part))).sum();
     let loose = !archive::exists(game_dir) && !archive::loose_files(game_dir).is_empty();
-    report.needed_bytes = needed(built, shaders::complete(game_dir), loose, &Held::of(game_dir));
+    report.needed_bytes = still_needed(built, begun, shaders::complete(game_dir), loose, &Held::of(game_dir));
     let gigabytes = |bytes: u64| bytes.div_ceil(GB);
 
     match this_pc::free_space(game_dir) {
@@ -180,6 +199,20 @@ mod tests {
         assert!((1..64).all(|cpus| jobs_for(cpus, None, true) <= jobs_for(cpus, None, false)));
         assert_eq!(jobs_for(8, Some(9 * GB), true), (4, 4));
         assert_eq!(jobs_for(1, Some(GB), true), (1, 1));
+    }
+
+    #[test]
+    fn an_update_of_the_build_needs_room_too() {
+        let none = Held::default();
+        assert_eq!(still_needed(Built::Current, 0, true, false, &none), 0);
+        assert_eq!(still_needed(Built::Outdated, 0, true, false, &none), 6 * GB);
+        assert_eq!(still_needed(Built::Relink, 0, true, false, &none), GB);
+        // paused: what is written counts, and a little stays asked for
+        assert_eq!(still_needed(Built::Outdated, 4 * GB, true, false, &none), 2 * GB);
+        assert_eq!(still_needed(Built::Outdated, 9 * GB, true, false, &none), GB);
+        // the shaders that are still to come need more than the build
+        assert_eq!(still_needed(Built::Outdated, 4 * GB, false, false, &none), 14 * GB);
+        assert_eq!(still_needed(Built::Never, 0, false, false, &none), needed(false, false, false, &none));
     }
 
     #[test]
