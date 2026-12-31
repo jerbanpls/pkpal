@@ -304,6 +304,30 @@ const char* pad_kind_name(input::PadKind k) {
     }
 }
 
+#if defined(__ANDROID__)
+// A pad whose triggers are plain keys (KEYCODE_BUTTON_L2 / R2, no analog axis): SDL reports them as joystick buttons 15 and 16
+// (SDL_sysjoystick.c keycode_to_SDL), but the mapping it makes for the pad names only trigger axes, so ZL and ZR did nothing. The two keys
+// are added to the pad's mapping where a trigger has no source; SDL then reports them as a fully pulled trigger, events included. A pad with
+// trigger axes, or whose mapping uses these buttons for something else, keeps its mapping.
+void map_trigger_keys(SDL_JoystickID id, SDL_Gamepad* pad) {
+    struct Key { SDL_GamepadAxis axis; int button; const char *source, *entry; };
+    static constexpr Key kKeys[] = {{SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 15, ":b15", "lefttrigger:b15,"}, {SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 16, ":b16", "righttrigger:b16,"}};
+    char* now = SDL_GetGamepadMapping(pad);
+    if (!now) return;
+    std::string mapping = now;
+    SDL_free(now);
+    if (!mapping.empty() && mapping.back() != ',') mapping += ',';
+    const int buttons = SDL_GetNumJoystickButtons(SDL_GetGamepadJoystick(pad));
+    std::string added;
+    for (const Key& k : kKeys)
+        if (!SDL_GamepadHasAxis(pad, k.axis) && k.button < buttons && mapping.find(k.source) == std::string::npos) added += k.entry;
+    if (added.empty()) return;
+    const bool ok = SDL_SetGamepadMapping(id, (mapping + added).c_str());
+    NXLOG_I(kTag, "gamepad %u: no trigger axis, its trigger keys are mapped (%s)%s%s", static_cast<unsigned>(id), added.c_str(), ok ? "" : ": failed: ",
+            ok ? "" : SDL_GetError());
+}
+#endif
+
 // Opens a gamepad that SDL reports as added and fills its info entry.
 void gamepad_opened(SDL_JoystickID id, uint64_t ts) {
     for (const OpenPad& p : g_pads) {
@@ -314,6 +338,9 @@ void gamepad_opened(SDL_JoystickID id, uint64_t ts) {
         NXLOG_W(kTag, "gamepad %u: open failed: %s", static_cast<unsigned>(id), SDL_GetError());
         return;
     }
+#if defined(__ANDROID__)
+    map_trigger_keys(id, pad);
+#endif
     OpenPad op{id, pad};
     SDL_GetJoystickGUIDInfo(SDL_GetGamepadGUIDForID(id), &op.raw_vid, &op.raw_pid, nullptr, nullptr);
     op.vid = SDL_GetGamepadVendor(pad);
