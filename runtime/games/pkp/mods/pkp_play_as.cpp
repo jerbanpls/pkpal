@@ -84,13 +84,13 @@ void choose(::Ctx* c, uint64_t manager, uint64_t player) {
         bool fits = number != 0 && number <= layout::kFormMax && id != 0 && id <= kIdMax;
         for (uint16_t own : kOwnForms) fits &= number != own;
         if (!fits || (g.held.count() >= kMostHeld && !g.held[id])) continue;
-        float far = 0;
+        float distance = 0;
         for (uint64_t axis = 0; axis < 12; axis += 4) {
             const float d = rd<float>(r + layout::kPosition + axis) - rd<float>(player + layout::kPosition + axis);
-            far += d * d;
+            distance += d * d;
         }
-        if (g.number && far >= best) continue;
-        best = far, g.number = number, g.id = id;
+        if (g.number && distance >= best) continue;
+        best = distance, g.number = number, g.id = id;
     }
     if (g.number) {
         NXLOG_I(kTag, "play as: chose resident %u, number %u", g.id, g.number);
