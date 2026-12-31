@@ -47,6 +47,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)
 - **12 GB Phones with a Mali Graphics Chip:** They now use the memory savers however large their swap space is. (Android)
 - **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
+- **Pokedex Search:** Its button says "Search" again after the pause menu was open, not "Save".
 
 ## PKPal 1.0.0-pre6
 
