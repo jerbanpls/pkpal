@@ -343,6 +343,8 @@ public:
         reason_ = kReasonNone;
         lk.unlock();
         NXLOG_I("net", "ldn lan: joined %s's network (%u players)", net::format_v4(host_ip).c_str(), ni_.ldn.node_count);
+        if (const std::string other = variant_unknown(target.ldn.nodes[0]); !other.empty())
+            NXLOG_I("net", "ldn lan: %s: %s", net::format_v4(host_ip).c_str(), other.c_str());
         ev.signal();
         return 0;
     }
@@ -503,6 +505,8 @@ private:
             ni_.ldn.node_count++;
             st->node = slot;
             NXLOG_I("net", "ldn lan: %s joined as player %d (%u players)", net::format_v4(st->ip).c_str(), slot + 1, ni_.ldn.node_count);
+            if (const std::string other = variant_unknown(n); !other.empty())
+                NXLOG_I("net", "ldn lan: %s: %s", net::format_v4(st->ip).c_str(), other.c_str());
             sync_locked();
             ev.signal();
         }

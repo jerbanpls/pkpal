@@ -225,7 +225,7 @@ Changes apply the next time the game starts.
 | 39660 | an internet host without a relay | TCP and UDP |
 | 47610 | the relay | TCP, and UDP for the faster path |
 
-**Visitors can build everywhere (experimental, off by default).** In the story areas the game puts visitors in Spectator Mode. This switch lets them use moves and items, pick up, place and build there. Every player needs the same switch, or the visit is refused.
+**Visitors can build everywhere (experimental, off by default).** In the story areas the game puts visitors in Spectator Mode. This switch lets them use moves and items, pick up, place and build there. Every PKPal player needs the same switch, or the visit is refused. With consoles, turn it on: PKP2NX always has it on.
 
 See [docs/multiplayer](multiplayer/README.md) for how it works and the `pkp.ini` keys.
 

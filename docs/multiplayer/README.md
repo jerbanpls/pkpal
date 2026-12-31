@@ -12,7 +12,8 @@ The game's **Link Play** (local wireless, several players on one island) between
 - **Each player needs their own save.** The host refuses a visitor whose save it already has (error 9005, "Communication error"):
   two copies of one save cannot play together. Every save of an early build had the same player id, so every visit failed with
   9005; the game now repairs such a save by itself at start (a copy is kept in `uuid-backup\` in the save folder).
-- Every player needs the same **Visitors can build everywhere** setting, or the visit is refused.
+- Every PKPal player needs the same **Visitors can build everywhere** setting, or the visit is refused. With consoles, turn it on:
+  PKP2NX always has it on.
 
 ## Setting it up
 

@@ -45,7 +45,10 @@ Consoles on your home network that run PKP2NX with the `ldn_mitm` module are in 
 - **Home network**, as above. A console or a PKPal device can host.
 - The same game version for everyone.
 - A PKP2NX title that carries the game's own network number. A title built before PKP2NX had that does not show up; build it again.
-- **Visitors can build everywhere** off: a console cannot have it.
+
+On a console, **Visitors can build everywhere** is always on, except in PKP2NX's Vanilla Mode. PKPal cannot see that, so nobody is refused, but
+each device follows its own setting: with yours off, you only look around in the story areas while the console's player can build there. Turn it
+on in every PKPal for the same rules.
 
 Mods and cheats do not have to match. Those that change the world pause while you play together: [Mods](mods.md#link-play-and-cloud-islands).
 
@@ -98,7 +101,8 @@ On the launcher's Play together page:
 |---|---|
 | **Visitors can build everywhere** | Visitors can use moves and items and build in the story areas too. |
 
-It is experimental and off by default. Every player in the session needs the same setting, or the visit is refused.
+It is experimental and off by default. Every PKPal player in the session needs the same setting, or the visit is refused. Consoles: see
+[Play with consoles](#play-with-consoles).
 
 PKPal does not support co-op saves made with other projects' co-op modes. To continue such a save, keep using the project it was made with. PKPal supports standard saves of the game, for example from Recompia or from a console.
 

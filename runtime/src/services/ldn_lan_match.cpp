@@ -54,6 +54,8 @@ std::string describe(uint32_t ip, const NetworkInfo& ni) {
 namespace {
 constexpr uint8_t kMark[5] = {'P', 'K', 'P', 'L', 1};   // the last byte: the layout's version
 constexpr size_t kVariantAt = sizeof kMark;
+
+bool marked(const NodeInfo& n) { return std::memcmp(n.reserved_30, kMark, sizeof kMark) == 0; }
 }  // namespace
 
 void mark_node(NodeInfo* n) {
@@ -62,13 +64,19 @@ void mark_node(NodeInfo* n) {
 }
 
 bool variant_differs(const NodeInfo& n, std::string* why) {
-    if (std::memcmp(n.reserved_30, kMark, sizeof kMark) != 0) return false;
+    if (!marked(n)) return false;
     std::string what;
     const uint8_t mine = own_variant(&what), theirs = n.reserved_30[kVariantAt];
     if (mine == theirs) return false;
     *why = (what.empty() ? "a gameplay setting" : what) + " differs (variant " + std::to_string(theirs) + " there, " + std::to_string(mine) +
            " here; 0 is off): every player of a session needs the same setting";
     return true;
+}
+
+std::string variant_unknown(const NodeInfo& n) {
+    std::string what;
+    if (marked(n) || own_variant(&what)) return {};
+    return (what.empty() ? "a shared gameplay setting" : what) + " is off here, and this player's game does not say whether it is on there";
 }
 
 bool Quiet::due(const std::string& line) {

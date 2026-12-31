@@ -26,6 +26,9 @@ std::string describe(uint32_t ip, const NetworkInfo& ni);
 void mark_node(NodeInfo* n);                                 // writes this device's variant into its own entry
 bool variant_differs(const NodeInfo& n, std::string* why);   // n is one of ours with another variant; why: a sentence for the log
 
+// For the log, empty when there is nothing to say: n is not one of ours and our own setting is off, so the two may play by different rules.
+std::string variant_unknown(const NodeInfo& n);
+
 // A line that would repeat on every scan (the game scans about once a second while its visit list is open): due when it changes,
 // else at most every 30 s; skipped counts the lines left out since the last one logged.
 struct Quiet {
