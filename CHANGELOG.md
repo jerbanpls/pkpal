@@ -51,6 +51,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)
 - **12 GB Phones with a Mali Graphics Chip:** They now use the memory savers however large their swap space is. (Android)
 - **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
+- **Saving While You Play:** After the pause menu had been open, the button that saves there could also save each time you picked something up. It now saves only while the pause menu is open.
 - **Pokedex Search:** Its button says "Search" again after the pause menu was open, not "Save".
 - **Crafting Search in Link Play:** It is now off for the host too, as it already was for visitors.
 - **Korean, Japanese, and Chinese Names:** The keyboard that asks for a name shows them, with a font from your own system, instead of "?".
