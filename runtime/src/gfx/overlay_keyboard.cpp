@@ -5,8 +5,7 @@
 namespace nxrt::gfx {
 using namespace overlay_detail;
 
-namespace {
-// ---- on-screen keyboard: text helpers and the key grid ----
+namespace overlay_detail {
 // UTF-8 to code points (a bad byte becomes U+FFFD) and back. The applet's max_len counts characters, so the text is kept as code points.
 std::u32string utf8_to_u32(const std::string& s) {
     std::u32string out;
@@ -26,7 +25,10 @@ std::u32string utf8_to_u32(const std::string& s) {
     }
     return out;
 }
+}  // namespace overlay_detail
 
+namespace {
+// ---- on-screen keyboard: text helpers and the key grid ----
 std::string u32_to_utf8(const std::u32string& s, size_t from = 0, size_t to = std::u32string::npos) {
     std::string out;
     to = std::min(to, s.size());

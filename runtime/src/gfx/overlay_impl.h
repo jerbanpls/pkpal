@@ -50,6 +50,7 @@ struct KbKey { char32_t ch; char32_t alt; int w; KbOp op; };
 constexpr int kKbUnits = 10;
 
 void clear_imgui_input(ImGuiContext* ctx);   // overlay.cpp
+std::u32string utf8_to_u32(const std::string& s);   // overlay_keyboard.cpp: code points, a bad byte becomes U+FFFD
 
 }  // namespace overlay_detail
 
@@ -200,6 +201,11 @@ struct Overlay::Impl {
     bool kb_press(const KbKey& k);        // kb_mu held: an on-screen key; true when it answered the question
     bool kb_key_event(const input::Event& e);   // a physical key or text; kb_mu and mu not held
     void draw_keyboard(double now_s);     // mu held, inside an ImGui frame
+    // Letters of the question and its text that the overlay's font lacks come from the system's fonts, one more font at a time until all
+    // are there (overlay_fonts.cpp). mu held, before the ImGui frame.
+    void kb_load_fonts();
+    bool fonts_listed = false;            // fonts_left was filled
+    std::vector<std::string> fonts_left;  // the system's fonts not tried yet
 
     // The quit prompt (Overlay::open_quit_prompt). Flags only: opened from any thread, answered by key events (main thread), the pad
     // (set_keyboard_pad, main thread) or the mouse (draw, presenting thread). A confirmed prompt stays open until the process ends.

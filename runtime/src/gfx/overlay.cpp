@@ -398,6 +398,7 @@ void Overlay::draw(const FrameInfo& f) {
     io.DisplaySize = ImVec2(static_cast<float>(f.extent.width), static_cast<float>(f.extent.height));
 
     s.update_scale(f.extent);
+    if (kb_on) s.kb_load_fonts();
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
     // the messages up now; during a screenshot none are read and their pictures are kept, otherwise every picture not among them goes
