@@ -234,7 +234,9 @@ std::error_code with_retries(Fn&& step) {
     return ec;
 }
 
-// Applies a decided commit. Marker lines: "W <work folder>", "R <committed folder>", then "D rel" (delete), "M rel" (make folder),
+// Applies the decided commit of `root`. The marker names both folders as they were when it was written. The save may have been moved or
+// copied since, so only the work folder's own name counts: it is always beside the save. The files at the old place are another copy's.
+// Marker lines: "W <work folder>", "R <committed folder>", then "D rel" (delete), "M rel" (make folder),
 // "F rel" (move file work -> committed), in that order. Every step can be repeated, so a commit interrupted here is finished by running
 // it again: a path that is deleted and written in the same commit may already be the new one, so a deletion leaves the F paths alone
 // (their move replaces the old file). `stop_after` (> 0) stops after that many steps (crash simulation).
@@ -244,11 +246,12 @@ struct Applied {
     bool deletions_done = false;  // every "D" step went through
     int in_place = 0;             // files whose move was already done (or whose new contents are gone: told by the log only)
 };
-Applied apply_marker(const stdfs::path& marker, int stop_after = 0) {
+Applied apply_marker(const stdfs::path& marker, const stdfs::path& root, int stop_after = 0) {
     Applied r;
     std::vector<std::pair<char, std::string>> steps;
     std::set<std::string> moved;
-    stdfs::path work, root;
+    std::string work_name;
+    bool has_root = false;
     {
         std::ifstream in(marker, std::ios::binary);
         if (!in) {
@@ -260,19 +263,22 @@ Applied apply_marker(const stdfs::path& marker, int stop_after = 0) {
             while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
             if (line.size() < 3) continue;
             const std::string arg = line.substr(2);
-            if (line[0] == 'W') work = u8(arg);
-            else if (line[0] == 'R') root = u8(arg);
+            if (line[0] == 'W') work_name = arg.substr(arg.find_last_of("/\\") + 1);   // either system's separator; npos + 1 is 0
+            else if (line[0] == 'R') has_root = true;
             else if (line[0] == 'D' || line[0] == 'M' || line[0] == 'F') steps.emplace_back(line[0], arg);
             if (line[0] == 'F') moved.insert(arg);
         }
     }
-    if (work.empty() || root.empty()) steps.clear();   // nothing was decided
+    if (work_name.empty() || !has_root) steps.clear();   // nothing was decided
+    const stdfs::path work = root.parent_path() / u8(work_name);
     auto failed = [&](const char* what, const std::string& rel, const std::error_code& ec) {
         NXLOG_E("fs", "commit: %s %s failed: %s", what, rel.c_str(), ec.message().c_str());
         r.err = host_error(ec);
         return r;
     };
     std::error_code ec;
+    if (!steps.empty() && !stdfs::is_directory(work, ec))
+        NXLOG_E("fs", "commit: the work folder %s is not beside the save (a copy without it?): files it still held are lost", work_name.c_str());
     for (const auto& [kind, rel] : steps) {
         r.deletions_done = kind != 'D';
         const stdfs::path to = root / u8(rel);
@@ -394,7 +400,7 @@ struct Volume::Impl {
             decided = false;
             return 0;
         }
-        const Applied a = apply_marker(marker);
+        const Applied a = apply_marker(marker, root);
         if (a.err) {
             NXLOG_E("fs", "save commit of %s: still cannot be finished (host error %lu, after %d changes); nothing new is taken until it is",
                     to_u8(root).c_str(), static_cast<unsigned long>(a.err), a.steps);
@@ -605,7 +611,7 @@ bool Volume::recover(const std::string& root_s) {
         Applied a;
         for (int tries = 0; tries < 5; ++tries) {
             if (tries) Sleep(1000);
-            a = apply_marker(marker);
+            a = apply_marker(marker, root);
             if (!a.err) break;
         }
         if (a.err) {
@@ -960,7 +966,7 @@ uint32_t Volume::commit() {
 
     // Phase 2: apply. The commit is decided: a failure in here leaves the marker, which the next change or commit
     // (finish_decided_locked) or the next open of the save (recover()) finishes.
-    const Applied applied = apply_marker(s.marker, g_crash_point == 2 ? 1 : 0);
+    const Applied applied = apply_marker(s.marker, s.root, g_crash_point == 2 ? 1 : 0);
     if (g_crash_point == 2) return rc::kGenericFailure;
     if (applied.err) {
         s.decided = true;
