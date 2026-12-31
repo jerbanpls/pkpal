@@ -198,7 +198,7 @@ constexpr uint64_t kMirrorOf = M(0x626200);      // (member index) -> that membe
 constexpr uint64_t kShopEntryItem = M(0xb794bc); // (&{u16 shop entry, u8 flag}, out slot): the entry's item into slot +8 (id only) / +0xc
 constexpr uint64_t kStageContainerStore = 0x1417e78; // save root: stage item slots (pkp_items.h)
 constexpr uint64_t kCabinetRecords = 0xa310e8;   // save root: stage cabinet records (m_gimmickSaveData)
-constexpr uint32_t kCabinetRecordCount = 0x610;
+constexpr uint32_t kCabinetRecordCount = 0x6b0;  // the bound the game checks (0x7da6f8, 0x2b144); 0x610 before 3.0.0
 constexpr uint64_t kCabinetRecordSize = 0x10;
 constexpr uint64_t kCabinetCellX = 8, kCabinetCellY = 0xa, kCabinetCellZ = 0xc;  // u16 each
 constexpr uint64_t kCabinetFlags = 0xe, kCabinetType = 0xf;  // u8 each
