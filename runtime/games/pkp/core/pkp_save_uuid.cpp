@@ -36,6 +36,7 @@ constexpr uint32_t kCmnMagic = 0x31227687;
 constexpr size_t kCmnHeader = 0x130;
 constexpr size_t kCmnEndAt = 0x10;
 constexpr size_t kCmnVersionAt = 4;
+constexpr size_t kUserIdAt = 0x61;   // SYDAT: the player's UUID
 
 // Where an unpacked CMNDAT keeps the player's look and name, by the version of the game that wrote it.
 struct CmnLayout {
@@ -157,7 +158,8 @@ void repair() {
         size_t count = 0;
         Bytes data;
     };
-    Part parts[] = {{"G00/CMNDAT.BIN", true}, {"B00/CMNDAT.BIN", true}, {"S00/SYDAT.BIN", false}};
+    // SYDAT first: it says which UUID a repair that was cut off had chosen
+    Part parts[] = {{"S00/SYDAT.BIN", false}, {"G00/CMNDAT.BIN", true}, {"B00/CMNDAT.BIN", true}};
 
     uint8_t uuid[16];
     do {
@@ -165,6 +167,11 @@ void repair() {
         uuid[6] = static_cast<uint8_t>((uuid[6] & 0x0F) | 0x40);   // version 4
         uuid[8] = static_cast<uint8_t>((uuid[8] & 0x3F) | 0x80);   // RFC 4122 variant
     } while (std::memcmp(uuid, kShared, 16) == 0);
+    Bytes system;
+    static const uint8_t kNone[16] = {};
+    if (read_all(root / parts[0].rel, &system) && system.size() >= kUserIdAt + 16 && std::memcmp(system.data() + kUserIdAt, kShared, 16) != 0 &&
+        std::memcmp(system.data() + kUserIdAt, kNone, 16) != 0)
+        std::memcpy(uuid, system.data() + kUserIdAt, 16);
 
     size_t total = 0;
     for (Part& pt : parts) {
@@ -207,7 +214,7 @@ void repair() {
         return;
     }
     NXLOG_W(kTag, "player UUID: this save had %s, the UUID every save made with older builds shares (Link Play refused visits with error "
-            "9005); now %s (%zu places: G00 %zu, B00 %zu, S00 %zu). Backup: %s",
+            "9005); now %s (%zu places: S00 %zu, G00 %zu, B00 %zu). Backup: %s",
             uuid_str(kShared).c_str(), uuid_str(uuid).c_str(), total, parts[0].count, parts[1].count, parts[2].count, u8(backup).c_str());
 }
 
@@ -224,7 +231,7 @@ void save_uuid_repair() {
 }
 
 bool save_identity(std::string* uuid_hex, std::string* name, std::string* why) {
-    constexpr size_t kUserIdAt = 0x61, kUserNameAt = 0x40, kUserNameSize = 0x21;
+    constexpr size_t kUserNameAt = 0x40, kUserNameSize = 0x21;
     const stdfs::path p = save_files::account_dir() / "S00" / "SYDAT.BIN";
     Bytes b;
     if (!read_all(p, &b)) {
