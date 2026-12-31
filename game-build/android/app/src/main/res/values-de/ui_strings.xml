@@ -349,7 +349,7 @@
     <string name="ui_loading_shaders">Shader werden geladen…</string>
     <string name="ui_loading_world">Welt wird vorbereitet…</string>
     <string name="ui_heap_file_short_toast">Wenig freier Speicher: Das Spiel läuft ohne seine Arbeitsspeicher-Datei und kann weniger stabil sein.</string>
-    <string name="ui_defaults_cautious">Die Standardwerte sind für dieses Handy vorsichtig gewählt; erhöhe die Auflösung in den Einstellungen, wenn es gut läuft.</string>
+    <string name="ui_defaults_cautious">Läuft das Spiel auf diesem Handy langsam, schalte in den Einstellungen %1$s ein. Läuft es gut, kannst du dort die Auflösung erhöhen.</string>
     <string name="ui_gpu_untested">Diese GPU (%1$s) steht nicht in der Liste des enthaltenen Turnip-Treibers: ungetestet.</string>
     <string name="ui_step_name_driver">Grafiktreiber</string>
     <string name="ui_less">Weniger: %1$s</string>

@@ -428,7 +428,7 @@
     <string name="ui_loading_shaders">Loading shaders…</string>
     <string name="ui_loading_world">Preparing the world…</string>
     <string name="ui_heap_file_short_toast">Little free storage: the game runs without its memory file and may be less stable.</string>
-    <string name="ui_defaults_cautious">Defaults are cautious for this phone; raise Resolution in Settings if it runs well.</string>
+    <string name="ui_defaults_cautious">If the game runs slowly on this phone, turn on %1$s in Settings. If it runs well, you can raise Resolution there.</string>
     <string name="ui_gpu_untested">This GPU (%1$s) is not in the included Turnip driver\'s list: untested.</string>
     <string name="ui_step_name_driver">Graphics driver</string>
     <string name="ui_less">Fewer: %1$s</string>

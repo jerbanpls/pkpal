@@ -349,7 +349,7 @@
     <string name="ui_loading_shaders">正在加载着色器…</string>
     <string name="ui_loading_world">正在准备世界…</string>
     <string name="ui_heap_file_short_toast">可用存储较少：游戏不使用内存文件运行，稳定性可能较差。</string>
-    <string name="ui_defaults_cautious">这台手机的默认值较保守；如果运行良好，可在设置中提高分辨率。</string>
+    <string name="ui_defaults_cautious">如果游戏在这台手机上运行缓慢，请在设置中打开“%1$s”。如果运行良好，可以在那里提高分辨率。</string>
     <string name="ui_gpu_untested">此 GPU（%1$s）不在内置 Turnip 驱动的列表中：未经测试。</string>
     <string name="ui_step_name_driver">图形驱动</string>
     <string name="ui_less">较少：%1$s</string>

@@ -349,7 +349,7 @@
     <string name="ui_loading_shaders">Chargement des shaders…</string>
     <string name="ui_loading_world">Préparation du monde…</string>
     <string name="ui_heap_file_short_toast">Peu de stockage libre : le jeu s\'exécute sans son fichier de mémoire et peut être moins stable.</string>
-    <string name="ui_defaults_cautious">Les réglages par défaut sont prudents pour ce téléphone ; augmentez la résolution dans Paramètres si le jeu tourne bien.</string>
+    <string name="ui_defaults_cautious">Si le jeu est lent sur ce téléphone, activez %1$s dans Paramètres. S\'il tourne bien, vous pouvez y augmenter la résolution.</string>
     <string name="ui_gpu_untested">Ce GPU (%1$s) n\'est pas dans la liste du pilote Turnip inclus : non testé.</string>
     <string name="ui_step_name_driver">Pilote graphique</string>
     <string name="ui_less">Moins : %1$s</string>

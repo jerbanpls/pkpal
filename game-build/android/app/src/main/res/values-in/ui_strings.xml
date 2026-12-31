@@ -349,7 +349,7 @@
     <string name="ui_loading_shaders">Memuat shader…</string>
     <string name="ui_loading_world">Menyiapkan dunia…</string>
     <string name="ui_heap_file_short_toast">Penyimpanan kosong tinggal sedikit: game berjalan tanpa file memorinya dan mungkin kurang stabil.</string>
-    <string name="ui_defaults_cautious">Pengaturan default dibuat hati-hati untuk ponsel ini; naikkan Resolusi di Pengaturan jika game berjalan lancar.</string>
+    <string name="ui_defaults_cautious">Jika game berjalan lambat di ponsel ini, aktifkan %1$s di Pengaturan. Jika berjalan lancar, Resolusi bisa dinaikkan di sana.</string>
     <string name="ui_gpu_untested">GPU ini (%1$s) tidak ada dalam daftar driver Turnip yang disertakan: belum diuji.</string>
     <string name="ui_step_name_driver">Driver grafis</string>
     <string name="ui_less">Kurangi: %1$s</string>

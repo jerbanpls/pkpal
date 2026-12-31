@@ -349,7 +349,7 @@
     <string name="ui_loading_shaders">Carregando shaders…</string>
     <string name="ui_loading_world">Preparando o mundo…</string>
     <string name="ui_heap_file_short_toast">Pouco espaço livre: o jogo roda sem o arquivo de memória dele e pode ficar menos estável.</string>
-    <string name="ui_defaults_cautious">Os valores padrão são cautelosos para este celular; aumente Resolução em Configurações se o jogo rodar bem.</string>
+    <string name="ui_defaults_cautious">Se o jogo rodar devagar neste celular, ative %1$s em Configurações. Se rodar bem, você pode aumentar Resolução lá.</string>
     <string name="ui_gpu_untested">Esta GPU (%1$s) não está na lista do driver Turnip incluído: não testada.</string>
     <string name="ui_step_name_driver">Driver de vídeo</string>
     <string name="ui_less">Menos: %1$s</string>

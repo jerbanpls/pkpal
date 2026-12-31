@@ -349,7 +349,7 @@
     <string name="ui_loading_shaders">正在載入著色器…</string>
     <string name="ui_loading_world">正在準備世界…</string>
     <string name="ui_heap_file_short_toast">可用儲存空間不足：遊戲會在沒有記憶體檔案的情況下執行，穩定性可能較差。</string>
-    <string name="ui_defaults_cautious">這支手機的預設值較為保守；如果執行順暢，可在「設定」中提高解析度。</string>
+    <string name="ui_defaults_cautious">如果遊戲在這支手機上執行緩慢，請在「設定」中開啟「%1$s」。如果執行順暢，可以在那裡提高解析度。</string>
     <string name="ui_gpu_untested">此 GPU（%1$s）不在內附 Turnip 驅動程式的清單中：未經測試。</string>
     <string name="ui_step_name_driver">顯示驅動程式</string>
     <string name="ui_less">減少：%1$s</string>

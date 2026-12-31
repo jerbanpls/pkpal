@@ -298,5 +298,5 @@ private fun HeapNotice(ui: UiState) {
     if (short) Banner(stringResource(R.string.ui_heap_file_short, PhoneDefaults.HEAP_FILE_FREE_BYTES shr 30), Rc.warn, Rc.tintWarn, Icons.Rounded.Warning)
     val f = ui.facts ?: return
     if (PhoneDefaults.untestedGpu(f)) Text(stringResource(R.string.ui_gpu_untested, f.gpu), style = MaterialTheme.typography.bodyMedium, color = Rc.warn)
-    if (!PhoneDefaults.foldClass(f)) Text(stringResource(R.string.ui_defaults_cautious), style = MaterialTheme.typography.bodyMedium, color = Rc.text2)
+    if (!PhoneDefaults.foldClass(f)) Text(stringResource(R.string.ui_defaults_cautious, stringResource(R.string.ui_set_performance)), style = MaterialTheme.typography.bodyMedium, color = Rc.text2)
 }
