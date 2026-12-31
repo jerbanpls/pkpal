@@ -237,3 +237,12 @@ fn a_co_op_world_is_no_solo_save() {
     }
     assert_eq!(all(&d), before);
 }
+
+#[test]
+fn the_end_names_the_save_that_was_taken_from_several() {
+    let d = install("import-several");
+    let other = install("import-several-source");
+    assert!(matches!(run_import(&d, &other), Outcome::Done(said) if !said.contains(KEY)));
+    save(&other, KEY_B, "theirs");
+    assert!(matches!(run_import(&d, &other), Outcome::Done(said) if said.contains(KEY)));
+}
