@@ -33,7 +33,8 @@ struct Feature {
     // A layer over the picture (debug views, nxrt/overlay_canvas.h): the overlay's presenting thread, draw only after active said true.
     bool (*overlay_active)() = nullptr;
     void (*overlay_draw)(gfx::OverlayCanvas& c) = nullptr;
-    // A mod that still has work to do in Vanilla Mode ([pkp] vanilla): it looks after what a save already holds.
+    // A mod that still has work to do in Vanilla Mode ([pkp] vanilla): it looks after what a save already
+    // holds, or other parts ask it for something. Its install leaves the mod itself out then.
     bool in_vanilla = false;
 };
 

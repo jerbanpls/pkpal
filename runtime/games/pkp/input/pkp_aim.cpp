@@ -576,7 +576,7 @@ int hook_action_start(::Ctx* c, uint64_t, void*) {
 void install(const FeatureInstall& in) {
     const uint64_t base = in.base;
     g.base = base;
-    if (!settings::get_bool(settings::Key::CameraAim)) {
+    if (settings::get_bool(settings::Key::Vanilla) || !settings::get_bool(settings::Key::CameraAim)) {
         NXLOG_I(kTag, "camera aim: off");
         return;
     }
@@ -599,7 +599,8 @@ void install(const FeatureInstall& in) {
 
 }  // namespace
 
-const Feature kAimFeature = {.name = "aim", .install = &install};
+// In Vanilla Mode too, without the mod: touch play asks it for the player (aim::player).
+const Feature kAimFeature = {.name = "aim", .install = &install, .in_vanilla = true};
 
 namespace aim {
 
