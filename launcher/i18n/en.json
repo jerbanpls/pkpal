@@ -347,6 +347,7 @@
   "players.import_inside": "That is the save the game already plays. Pick a copy outside it.",
   "players.import_failed": "The save could not be brought over. Your save was not changed.",
   "players.import_damaged": "That save is damaged or only half copied ({file}). Copy it again, then try once more. Your save was not changed.",
+  "players.import_changed": "That save changed while it was being copied. Close the game that uses it, then try again. Your save was not changed.",
   "players.zip_bad": "That zip cannot be read.",
   "players.exporting": "Exporting the save",
   "players.export_failed": "The save could not be exported.",

@@ -347,6 +347,7 @@
   "players.import_inside": "那是遊戲正在使用的存檔，請選擇它以外的副本。",
   "players.import_failed": "無法匯入存檔，存檔未被變更。",
   "players.import_damaged": "該存檔已損壞或只複製了一部分（{file}）。請重新複製後再試。你的存檔未被變更。",
+  "players.import_changed": "該存檔在複製過程中發生了變化。請關閉正在使用它的遊戲，然後再試。你的存檔未被變更。",
   "players.zip_bad": "無法讀取該 zip 檔。",
   "players.exporting": "正在匯出存檔",
   "players.export_failed": "無法匯出存檔。",

@@ -123,6 +123,11 @@ pub fn import(job: &Job, game_dir: &Path, source: &Path) -> Result<String> {
     put(job, game_dir, &save, &key, source)
 }
 
+/// What the save's files look like now; another program may be playing it.
+fn state(from: &Path) -> std::io::Result<Vec<backup::Listing>> {
+    PARTS.iter().map(|part| from.join(part)).filter(|part| part.is_dir()).map(|part| backup::listing(&part)).collect()
+}
+
 fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Result<String> {
     let from = resolve(source, key)?;
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
@@ -140,6 +145,7 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
     let stamp = fsutil::file_stamp();
     let staged = fsutil::temp_beside(&accounts.join(format!("{key}.import-{stamp}")));
     let ready = (|| -> Result<()> {
+        let before = state(&from).or_error("players.import_failed")?;
         let mut files = 0;
         for part in PARTS {
             job.check()?;
@@ -149,6 +155,9 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
         }
         if files == 0 {
             return Err(Error::new("players.import_none"));
+        }
+        if !state(&from).is_ok_and(|after| after == before) {
+            return Err(Error::new("players.import_changed"));
         }
         job.check()?;
         check::whole(&staged)?;

@@ -204,3 +204,18 @@ fn only_a_damaged_save_is_refused_never_a_newer_one() {
     assert!(matches!(run_import(&d, &other), Outcome::Done(_)));
     assert_eq!(fs::read(d.join(format!("save/account/{KEY}/B00/CMNDAT.BIN"))).unwrap(), good);
 }
+
+#[test]
+fn a_source_that_is_written_meanwhile_is_noticed() {
+    let other = crate::fsutil::TestDir::new("import-changed-source");
+    put(&other, "G00/CMNDAT.BIN", "one");
+    put(&other, "notes.txt", "one");
+    let before = state(&other).unwrap();
+    put(&other, "notes.txt", "not the game's");
+    assert_eq!(state(&other).unwrap(), before);
+    put(&other, "G00/CMNDAT.BIN", "longer");
+    let longer = state(&other).unwrap();
+    assert_ne!(longer, before);
+    put(&other, "E00/NEW.BIN", "x");
+    assert_ne!(state(&other).unwrap(), longer);
+}

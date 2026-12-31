@@ -347,6 +347,7 @@
   "players.import_inside": "Quello è il salvataggio che il gioco già usa. Scegli una copia fuori da lì.",
   "players.import_failed": "Impossibile trasferire il salvataggio. Il salvataggio non è stato cambiato.",
   "players.import_damaged": "Quel salvataggio è danneggiato o copiato solo a metà ({file}). Copialo di nuovo, poi riprova. Il tuo salvataggio non è stato cambiato.",
+  "players.import_changed": "Quel salvataggio è cambiato durante la copia. Chiudi il gioco che lo usa, poi riprova. Il tuo salvataggio non è stato cambiato.",
   "players.zip_bad": "Impossibile leggere quel file zip.",
   "players.exporting": "Esportazione del salvataggio",
   "players.export_failed": "Impossibile esportare il salvataggio.",
