@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Building Time Skip (a button of the Cheats tab): skips the build time of every building whose construction has
-// started (materials in, Pokemon there, Start chosen) in place.
+// started (materials in, residents there, Start chosen) in place.
 // Replaces the Y-Y skip.
 #pragma once
 #include <cstdint>

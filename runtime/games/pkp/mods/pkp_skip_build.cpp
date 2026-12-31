@@ -7,7 +7,7 @@
 //  * kPlacedObjectByKey(&key) -> the building (the game's own lookup, called the same way at 0x4e2ac4). Before anything is written the
 //    building must point back: its slot byte is this slot and its key bytes (+0x18 u32, +0x1c u16) are the record's.
 //  * Started: only a building in state 7 or 8 (the two construction ticks, kBuildTick7 / kBuildTick8, the only states whose build timer runs)
-//    with a start time is touched. A building still waiting for its materials, its Pokemon or the player's Start is left alone.
+//    with a start time is touched. A building still waiting for its materials, its residents or the player's Start is left alone.
 //  * The building's vt+0x5c8 returns its build length in seconds (s0). It is not capped at a day: buildings that finish "next day"
 //    (the Gray Hut among them) return exactly 86400, and nothing in the ticks limits it.
 //  * How the ticks keep time (kBuildTick7 / kBuildTick8, static reading of 3.0.0): +0x38 is the seconds built so far. While it is
@@ -54,7 +54,7 @@ const char* skip_name(Skip k) {
     switch (k) {
         case Skip::Done: return "finished";
         case Skip::DoneNeedsBuilder: return "time skipped, finishes when its builder is at work";
-        case Skip::NotStarted: return "not started (materials, Pokemon or Start still missing), left alone";
+        case Skip::NotStarted: return "not started (materials, residents or Start still missing), left alone";
         case Skip::NotFound: return "building not found, left alone";
         case Skip::AlreadyDone: return "already done or finishing";
         case Skip::BadLength: return "length not readable, left alone";
