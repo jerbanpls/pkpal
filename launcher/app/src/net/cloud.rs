@@ -5,6 +5,7 @@
 
 use crate::players::settings::{self, File, Key};
 use crate::{Error, Result};
+use std::io::Read;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
@@ -35,10 +36,25 @@ fn check(server: &Server) -> Result<()> {
     if !server.address.is_empty() && server.address.parse::<Ipv4Addr>().is_err() {
         return Err(super::bad_address(&server.address));
     }
-    if let Some(file) = server.certificate.as_ref().filter(|f| !f.is_file()) {
-        return Err(Error::new("net.no_certificate").with("file", file.display()));
+    if let Some(file) = &server.certificate {
+        if !file.is_file() {
+            return Err(Error::new("net.no_certificate").with("file", file.display()));
+        }
+        if !is_binary_certificate(file) {
+            return Err(Error::new("net.bad_certificate").with("file", file.display()));
+        }
     }
     Ok(())
+}
+
+/// DER: 30 82, the length of the rest in two bytes, the rest. The game reads no other form; the text form (PEM) of the same certificate
+/// would only fail in the game, without a word.
+fn is_binary_certificate(file: &Path) -> bool {
+    let Ok(mut file) = std::fs::File::open(file) else { return false };
+    let mut head = [0u8; 4];
+    file.read_exact(&mut head).is_ok()
+        && head[..2] == [0x30, 0x82]
+        && file.metadata().is_ok_and(|m| m.len() == 4 + u64::from(u16::from_be_bytes([head[2], head[3]])))
 }
 
 /// Err when the address or the certificate is none; nothing is written then.
@@ -60,5 +76,17 @@ mod tests {
         assert!(check(&server("", None)).is_ok() && check(&server("192.0.2.10", None)).is_ok());
         assert!(check(&server("my.server", None)).is_err() && check(&server("192.0.2.10:80", None)).is_err());
         assert!(check(&server("192.0.2.10", Some("no/such/ca.der"))).is_err());
+    }
+
+    #[test]
+    fn only_a_whole_binary_certificate_passes() {
+        let dir = crate::fsutil::TestDir::new("cloud-ca");
+        let whole = [&[0x30, 0x82, 0x01, 0x04][..], &[0; 0x104]].concat();
+        let text = b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+        for (content, good) in [(&whole[..], true), (&whole[..100], false), (&text[..], false), (&[][..], false)] {
+            let file = dir.join("ca.der");
+            std::fs::write(&file, content).unwrap();
+            assert_eq!(check(&Server { certificate: Some(file), ..Server::default() }).is_ok(), good, "{} bytes", content.len());
+        }
     }
 }

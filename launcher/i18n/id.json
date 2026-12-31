@@ -304,6 +304,7 @@
   "net.bad_password": "Kata sandi ini tidak bisa dipakai. Tanpa ; dan #, dan jangan panjang.",
   "net.bad_port": "Ini bukan nomor port: {port}",
   "net.no_certificate": "Tidak ada berkas sertifikat di {file}",
+  "net.bad_certificate": "{file} bukan berkas sertifikat yang dibutuhkan permainan. Pilih ca.der dari server. Sertifikat berbentuk teks (PEM) tidak bisa dipakai.",
   "net.cannot_listen": "Relay tidak bisa memakai port {port}. Pilih port lain atau tutup program yang memakainya.",
   "picker.use_folder": "Pakai folder ini",
   "picker.system": "Pakai jendela berkas sistem",

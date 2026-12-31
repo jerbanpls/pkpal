@@ -304,6 +304,7 @@
   "net.bad_password": "Esta contraseña no sirve. Sin ; ni # y que sea corta.",
   "net.bad_port": "Esto no es un número de puerto: {port}",
   "net.no_certificate": "No hay ningún archivo de certificado en {file}",
+  "net.bad_certificate": "{file} no es el archivo de certificado que necesita el juego. Elige el ca.der del servidor. Un certificado en formato de texto (PEM) no sirve.",
   "net.cannot_listen": "El repetidor no puede usar el puerto {port}. Elige otro o cierra el programa que lo usa.",
   "picker.use_folder": "Usar esta carpeta",
   "picker.system": "Usar la ventana del sistema",

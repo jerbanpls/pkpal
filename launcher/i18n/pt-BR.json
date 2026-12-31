@@ -304,6 +304,7 @@
   "net.bad_password": "Esta senha não serve. Sem ; nem # e curta.",
   "net.bad_port": "Isto não é um número de porta: {port}",
   "net.no_certificate": "Não há arquivo de certificado em {file}",
+  "net.bad_certificate": "{file} não é o arquivo de certificado de que o jogo precisa. Escolha o ca.der do servidor. Um certificado em formato de texto (PEM) não funciona.",
   "net.cannot_listen": "O relay não pode usar a porta {port}. Escolha outra ou feche o programa que a usa.",
   "picker.use_folder": "Usar esta pasta",
   "picker.system": "Usar a janela do sistema",

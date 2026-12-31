@@ -304,6 +304,7 @@
   "net.bad_password": "Ce mot de passe ne convient pas. Sans ; ni #, et court.",
   "net.bad_port": "Ce n'est pas un numéro de port : {port}",
   "net.no_certificate": "Aucun fichier de certificat à {file}",
+  "net.bad_certificate": "{file} n'est pas le fichier de certificat dont le jeu a besoin. Choisissez le fichier ca.der du serveur. Un certificat au format texte (PEM) ne fonctionne pas.",
   "net.cannot_listen": "Le relais ne peut pas utiliser le port {port}. Choisissez-en un autre ou fermez le programme qui l'occupe.",
   "picker.use_folder": "Utiliser ce dossier",
   "picker.system": "Utiliser la fenêtre du système",

@@ -304,6 +304,7 @@
   "net.bad_password": "此密码无法使用。请不要包含 ; 和 #，并且不要太长。",
   "net.bad_port": "这不是端口号：{port}",
   "net.no_certificate": "{file} 处没有证书文件",
+  "net.bad_certificate": "{file} 不是游戏需要的证书文件。请选择服务器的 ca.der。文本格式（PEM）的证书无法使用。",
   "net.cannot_listen": "中继无法使用端口 {port}。请换一个端口，或关闭占用它的程序。",
   "picker.use_folder": "使用此文件夹",
   "picker.system": "使用系统文件窗口",

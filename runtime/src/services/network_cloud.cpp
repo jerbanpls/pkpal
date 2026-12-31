@@ -107,6 +107,10 @@ const std::vector<uint8_t>& ca_der() {
         if (v.empty())
             NXLOG_W("net", "[net] cloud_ca = %s cannot be read or is empty: the game trusts no Cloud Islands server, so its connections will"
                            " fail; set [net] cloud_ca to your server's ca.der", path.c_str());
+        else if (v.size() < 4 || v[0] != 0x30 || v[1] != 0x82 || v.size() != 4u + (v[2] << 8 | v[3]))   // DER: 30 82, the rest's length, the rest
+            NXLOG_W("net", "[net] cloud_ca = %s (%zu bytes) is not a whole binary (DER) certificate%s: the game will not trust the Cloud Islands"
+                           " server, so its connections will fail; use your server's ca.der", path.c_str(), v.size(),
+                    v[0] == '-' ? " but one in text form (PEM)" : "");
         else
             NXLOG_I("net", "[net] cloud_ca = %s: %zu bytes", path.c_str(), v.size());
         return v;

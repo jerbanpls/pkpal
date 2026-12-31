@@ -304,6 +304,7 @@
   "net.bad_password": "このパスワードは使えません。; と # を使わず、短くしてください。",
   "net.bad_port": "ポート番号ではありません: {port}",
   "net.no_certificate": "{file} に証明書ファイルがありません",
+  "net.bad_certificate": "{file} はゲームに必要な証明書ファイルではありません。サーバーの ca.der を選んでください。テキスト形式 (PEM) の証明書は使えません。",
   "net.cannot_listen": "中継サーバーはポート {port} を使えません。別のポートを選ぶか、使用中のプログラムを終了してください。",
   "picker.use_folder": "このフォルダーを使う",
   "picker.system": "システムのファイル選択を使う",

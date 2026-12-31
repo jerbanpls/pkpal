@@ -304,6 +304,7 @@
   "net.bad_password": "Questa password non va bene. Senza ; né # e non troppo lunga.",
   "net.bad_port": "Non è un numero di porta: {port}",
   "net.no_certificate": "Nessun file di certificato in {file}",
+  "net.bad_certificate": "{file} non è il file di certificato che serve al gioco. Scegli il file ca.der del server. Un certificato in formato testo (PEM) non funziona.",
   "net.cannot_listen": "Il relay non può usare la porta {port}. Scegline un'altra o chiudi il programma che la usa.",
   "picker.use_folder": "Usa questa cartella",
   "picker.system": "Usa la finestra di sistema",

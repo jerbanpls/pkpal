@@ -304,6 +304,7 @@
   "net.bad_password": "Dieses Passwort geht nicht. Ohne ; und # und nicht zu lang.",
   "net.bad_port": "Das ist keine Portnummer: {port}",
   "net.no_certificate": "Unter {file} liegt keine Zertifikatsdatei",
+  "net.bad_certificate": "{file} ist nicht die Zertifikatsdatei, die das Spiel braucht. Wähle die ca.der des Servers. Ein Zertifikat in Textform (PEM) geht nicht.",
   "net.cannot_listen": "Das Relay kann Port {port} nicht nutzen. Wähle einen anderen Port oder schließe das Programm, das ihn belegt.",
   "picker.use_folder": "Diesen Ordner nehmen",
   "picker.system": "Dateifenster des Systems verwenden",

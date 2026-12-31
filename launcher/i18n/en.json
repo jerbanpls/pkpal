@@ -304,6 +304,7 @@
   "net.bad_password": "This password cannot be used. Leave out ; and # and keep it short.",
   "net.bad_port": "This is no port number: {port}",
   "net.no_certificate": "There is no certificate file at {file}",
+  "net.bad_certificate": "{file} is not the certificate file that the game needs. Choose the server's ca.der. A certificate in text form (PEM) does not work.",
   "net.cannot_listen": "The relay cannot use port {port}. Choose another port, or close the program that uses it.",
   "picker.use_folder": "Use this folder",
   "picker.system": "Use the system's file window",

@@ -304,6 +304,7 @@
   "net.bad_password": "此密碼無法使用。請不要包含 ; 和 #，且不要太長。",
   "net.bad_port": "這不是連接埠號碼：{port}",
   "net.no_certificate": "{file} 找不到憑證檔案",
+  "net.bad_certificate": "{file} 不是遊戲需要的憑證檔案。請選擇伺服器的 ca.der。文字格式（PEM）的憑證無法使用。",
   "net.cannot_listen": "中繼無法使用連接埠 {port}。請換一個連接埠，或關閉佔用它的程式。",
   "picker.use_folder": "使用此資料夾",
   "picker.system": "使用系統檔案視窗",

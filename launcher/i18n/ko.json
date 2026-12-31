@@ -304,6 +304,7 @@
   "net.bad_password": "사용할 수 없는 비밀번호입니다. ; 와 # 없이 짧게 정하세요.",
   "net.bad_port": "포트 번호가 아닙니다: {port}",
   "net.no_certificate": "{file}에 인증서 파일이 없습니다",
+  "net.bad_certificate": "{file}은(는) 게임에 필요한 인증서 파일이 아닙니다. 서버의 ca.der를 선택하세요. 텍스트 형식(PEM) 인증서는 사용할 수 없습니다.",
   "net.cannot_listen": "중계 서버가 {port} 포트를 사용할 수 없습니다. 다른 포트를 고르거나 해당 포트를 쓰는 프로그램을 종료하세요.",
   "picker.use_folder": "이 폴더 사용",
   "picker.system": "시스템 파일 창 사용",

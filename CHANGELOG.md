@@ -29,6 +29,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 ### Playing Together
 - **Cloud Islands With a VPN or Another Network:** The other players get the address that leads to your server, also after your network changes.
 - **Link Play With a VPN or Virtual Machines:** **Home network** uses your home network card, not a VPN or a virtual one.
+- **Wrong Certificate File:** PKPal says so when the file you choose for your Cloud Islands server is not its `ca.der`.
 
 ## PKPal 1.0.0-pre6
 
