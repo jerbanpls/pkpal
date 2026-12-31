@@ -9,6 +9,7 @@ use std::path::Path;
 
 pub mod account;
 pub mod backup;
+mod check;
 pub mod export;
 pub mod extras;
 pub mod import;

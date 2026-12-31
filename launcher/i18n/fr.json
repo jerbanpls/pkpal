@@ -346,6 +346,7 @@
   "players.import_many": "Cela contient les sauvegardes de plusieurs joueurs. Choisissez le dossier d'un seul.",
   "players.import_inside": "C'est la sauvegarde que le jeu utilise déjà. Choisissez une copie située ailleurs.",
   "players.import_failed": "Impossible de reprendre la sauvegarde. Votre sauvegarde n'a pas été modifiée.",
+  "players.import_damaged": "Cette sauvegarde est abîmée ou copiée à moitié ({file}). Copiez-la de nouveau, puis réessayez. Votre sauvegarde n'a pas été modifiée.",
   "players.zip_bad": "Ce fichier zip est illisible.",
   "players.exporting": "Exportation de la sauvegarde",
   "players.export_failed": "Impossible d'exporter la sauvegarde.",

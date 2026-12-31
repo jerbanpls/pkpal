@@ -346,6 +346,7 @@
   "players.import_many": "Itu berisi simpanan beberapa pemain. Pilih folder salah satunya.",
   "players.import_inside": "Itu simpanan yang sudah dipakai game. Pilih salinan di luar folder itu.",
   "players.import_failed": "Simpanan tidak dapat dipindahkan. Simpanan Anda tidak diubah.",
+  "players.import_damaged": "Simpanan itu rusak atau baru tersalin sebagian ({file}). Salin lagi, lalu coba sekali lagi. Simpanan Anda tidak diubah.",
   "players.zip_bad": "Berkas zip itu tidak dapat dibaca.",
   "players.exporting": "Mengekspor simpanan",
   "players.export_failed": "Simpanan tidak dapat diekspor.",

@@ -147,3 +147,60 @@ fn a_save_whose_game_was_cut_off_is_not_brought_in() {
     assert!(matches!(run_import(&d, &other), Outcome::Failed(e) if e.key == "players.save_unfinished"));
     assert_eq!(all(&d), before);
 }
+
+/// A CMNDAT.BIN as the game lays it out, of this version.
+fn common(version: u32) -> Vec<u8> {
+    use std::io::Write;
+    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    packed.write_all(&(0..100_000u32).flat_map(|n| n.wrapping_mul(n).to_le_bytes()).collect::<Vec<_>>()).unwrap();
+    let packed = packed.finish().unwrap();
+    let mut file = vec![0; 0x130];
+    file[..4].copy_from_slice(&0x3122_7687u32.to_le_bytes());
+    file[4..8].copy_from_slice(&version.to_le_bytes());
+    file[0x10..0x14].copy_from_slice(&(0x130 + packed.len() as u32).to_le_bytes());
+    file.extend(packed);
+    file.extend([0; 40]); // the game leaves what a longer save held before
+    file
+}
+
+#[test]
+fn only_a_damaged_save_is_refused_never_a_newer_one() {
+    let d = install("import-damaged");
+    let other = crate::fsutil::TestDir::new("import-damaged-source");
+    let give = |name: &str, data: &[u8]| crate::fsutil::write_atomic(&other.join(name), data).unwrap();
+    let before = all(&d);
+    let refused = |file: &str| {
+        match run_import(&d, &other) {
+            Outcome::Failed(e) => assert_eq!((e.key, e.args[0].1.as_str()), ("players.import_damaged", file)),
+            o => panic!("{file}: {o:?}"),
+        }
+        assert_eq!(all(&d), before, "{file}");
+    };
+    let good = common(0x200_0258);
+    give("S00/SYDAT.BIN", &[1; 0x71]);
+    let mut torn = good.clone();
+    torn[0x140..0x400].fill(0);
+    let mut cut = good.clone(); // the end it names is inside the file, the data stops before it
+    let end = 0x130 + 100u32;
+    cut[0x10..0x14].copy_from_slice(&end.to_le_bytes());
+    let all_bad: [&[u8]; 5] = [&good[..good.len() / 2], &[0; 5000], &[], &torn, &cut];
+    for bad in all_bad {
+        give("G00/CMNDAT.BIN", bad);
+        refused("G00/CMNDAT.BIN");
+    }
+    give("G00/CMNDAT.BIN", &good);
+    give("G00/STGDAT01.BIN", &good[..good.len() / 2]);
+    refused("G00/STGDAT01.BIN");
+    give("G00/STGDAT01.BIN", &good);
+    give("S00/SYDAT.BIN", &[1; 0x70]);
+    refused("S00/SYDAT.BIN");
+    give("S00/SYDAT.BIN", &[1; 0x71]);
+
+    // a newer game's version, and a damaged file whose other copy is whole
+    give("G00/CMNDAT.BIN", &common(0x200_0999));
+    assert!(matches!(run_import(&d, &other), Outcome::Done(_)));
+    give("G00/CMNDAT.BIN", &[0; 5000]);
+    give("B00/CMNDAT.BIN", &good);
+    assert!(matches!(run_import(&d, &other), Outcome::Done(_)));
+    assert_eq!(fs::read(d.join(format!("save/account/{KEY}/B00/CMNDAT.BIN"))).unwrap(), good);
+}

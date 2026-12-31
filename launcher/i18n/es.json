@@ -346,6 +346,7 @@
   "players.import_many": "Eso contiene partidas de varios jugadores. Elige la carpeta de una.",
   "players.import_inside": "Esa es la partida que el juego ya usa. Elige una copia fuera de ella.",
   "players.import_failed": "No se pudo traer la partida. Tu partida no se ha cambiado.",
+  "players.import_damaged": "Esa partida está dañada o copiada a medias ({file}). Cópiala de nuevo y vuelve a intentarlo. Tu partida no se ha cambiado.",
   "players.zip_bad": "No se puede leer ese zip.",
   "players.exporting": "Exportando la partida",
   "players.export_failed": "No se pudo exportar la partida.",

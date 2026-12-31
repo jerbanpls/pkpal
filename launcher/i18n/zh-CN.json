@@ -346,6 +346,7 @@
   "players.import_many": "那里有多位玩家的存档，请选择其中一个文件夹。",
   "players.import_inside": "那是游戏正在使用的存档，请选择它以外的副本。",
   "players.import_failed": "无法导入存档，存档未被更改。",
+  "players.import_damaged": "该存档已损坏或只复制了一部分（{file}）。请重新复制后再试。你的存档未被更改。",
   "players.zip_bad": "无法读取该 zip 文件。",
   "players.exporting": "正在导出存档",
   "players.export_failed": "无法导出存档。",

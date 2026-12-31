@@ -3,7 +3,7 @@
 //! Bringing a save over from Eden, Ryujinx, a folder or a zip. The new save is staged beside the live one; the present one is
 //! copied to `save-backups/` and moved to `<save folder>.before-<time>/`, which is never removed.
 
-use super::{account, backup, swap, zip};
+use super::{account, backup, check, swap, zip};
 use crate::jobs::Job;
 use crate::{fsutil, i18n, Error, Explain, Result};
 use std::cmp::Reverse;
@@ -151,6 +151,7 @@ fn put(job: &Job, game_dir: &Path, save: &Path, key: &str, source: &Path) -> Res
             return Err(Error::new("players.import_none"));
         }
         job.check()?;
+        check::whole(&staged)?;
         backup::make(game_dir, backup::Kind::Before)?;
         Ok(())
     })();

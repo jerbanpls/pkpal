@@ -346,6 +346,7 @@
   "players.import_many": "Dort liegen Spielstände mehrerer Spieler. Wähle den Ordner von einem.",
   "players.import_inside": "Das ist der Spielstand, den das Spiel schon benutzt. Wähle eine Kopie außerhalb davon.",
   "players.import_failed": "Der Spielstand konnte nicht übernommen werden. Dein Spielstand wurde nicht geändert.",
+  "players.import_damaged": "Dieser Spielstand ist beschädigt oder nur halb kopiert ({file}). Kopiere ihn neu und versuche es dann noch einmal. Dein Spielstand wurde nicht geändert.",
   "players.zip_bad": "Diese ZIP-Datei kann nicht gelesen werden.",
   "players.exporting": "Spielstand wird exportiert",
   "players.export_failed": "Der Spielstand konnte nicht exportiert werden.",
