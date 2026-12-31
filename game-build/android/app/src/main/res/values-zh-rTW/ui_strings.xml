@@ -234,6 +234,8 @@
     <string name="ui_set_display">顯示</string>
     <string name="ui_set_display_note">在遊戲中（暫停選單、設定），解析度（Display 分頁）和放大器（Performance 分頁）的變更會立即生效；在記憶體少於 12 GB 的手機上，高於遊戲啟動時的解析度要等到下次啟動才會生效。其他項目會在下次啟動遊戲時生效。</string>
     <string name="ui_set_render_scale">解析度</string>
+    <string name="ui_set_performance">效能模式</string>
+    <string name="ui_set_performance_note" formatted="false">適合較慢的手機：影格率更高，但畫面較柔和、較粗糙，且沒有物體投影。會將解析度設為 35% 並關閉 HDR；關閉此模式後會恢復您原本的設定。下次啟動遊戲時生效。</string>
     <string name="ui_set_dynres">動態解析度</string>
     <string name="ui_set_dynres_note">手機無法維持影格率時會降低解析度，之後再提高回上方設定的解析度。</string>
     <string name="ui_set_fps_limit">影格率上限</string>

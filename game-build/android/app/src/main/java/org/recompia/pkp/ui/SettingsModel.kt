@@ -109,6 +109,8 @@ object SettingsModel {
         val pkp = Schema(AppViewModel.readText(ctx, "pkp_ini_schema.json"))
         val c = File.CONTROLS
         val display = Group(R.string.ui_set_display, listOf(
+            // several keys behind one switch (PerformanceMode), so section and key here only name its first mark
+            Toggle(PERFORMANCE, File.PKP, "gfx", "coarse_shading", R.string.ui_set_performance, false, note = R.string.ui_set_performance_note),
             // [pkp] resolution: the one resolution, percent of the screen per side, 15 to 100 in 5 % steps (more than 8 options: a stepper);
             // the game's Display tab moves the same key live. PhoneDefaults writes it (a value from older keys can sit between the steps).
             Choice(RESOLUTION, File.PKP, "pkp", "resolution", R.string.ui_set_render_scale, "100", (15..100 step 5).map { Option("$it", text = "$it%") },
@@ -242,6 +244,15 @@ object SettingsModel {
 
     const val PHONE_UPSCALER = "phone_upscaler"
     const val RESOLUTION = "resolution"
+    const val PERFORMANCE = "performance"
+
+    /** The values from before the performance mode, in a preferences file of their own. */
+    private class KeptValues(ctx: Context) : PerformanceMode.Kept {
+        private val prefs = ctx.getSharedPreferences("performance", Context.MODE_PRIVATE)
+        override fun get(id: String): String? = prefs.getString(id, null)
+        override fun put(values: Map<String, String>) { prefs.edit().apply { values.forEach { (k, v) -> putString(k, v) } }.commit() }   // before the files change
+        override fun clear() { prefs.edit().clear().apply() }
+    }
 
     /** Current values by row id: the active player's layered file value, else the schema default. */
     fun read(ctx: Context, groups: List<Group>): Map<String, String> {
@@ -255,6 +266,7 @@ object SettingsModel {
 
     private fun readOne(r: Row, inis: Map<File, Ini>): Pair<String, String> =
             if (r.id == PHONE_UPSCALER && !lowMemoryProfile(inis[File.PKP]!!) && inis[File.CONTROLS]!!.get("upscale", "mode")?.trim()?.lowercase() == "sgsr2") r.id to "2"
+            else if (r.id == PERFORMANCE) r.id to if (PerformanceMode.isOn(inis[File.PKP]!!)) "1" else "0"
             else when (r) {
                 is Toggle -> r.id to (inis[r.file]!!.get(r.section, r.key)?.let { if (truthy(it)) "1" else "0" } ?: if (r.def) "1" else "0")
                 is Choice -> {
@@ -274,6 +286,7 @@ object SettingsModel {
             ps.writeKey(Paths.dataRoot, "pkp", "pkp", "scene_upscaler", if (value == "1") "1" else "0")
             return
         }
+        if (row.id == PERFORMANCE) return PerformanceMode.set(ps, Paths.dataRoot, KeptValues(ctx), value == "1")
         val (file, section, key) = when (row) {
             is Toggle -> Triple(row.file, row.section, row.key)
             is Choice -> Triple(row.file, row.section, row.key)

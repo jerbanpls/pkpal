@@ -234,6 +234,8 @@
     <string name="ui_set_display">显示</string>
     <string name="ui_set_display_note">游戏内（暂停菜单、设置、显示）中，分辨率和放大器会立即更改；在内存少于 12 GB 的手机上，高于游戏启动时分辨率的设置要等到下次启动。其他选项在下次启动游戏时生效。</string>
     <string name="ui_set_render_scale">分辨率</string>
+    <string name="ui_set_performance">性能模式</string>
+    <string name="ui_set_performance_note" formatted="false">适合较慢的手机：帧率更高，但画面更柔和、更粗糙，且没有物体投影。会将分辨率设为 35% 并关闭 HDR；关闭此模式后恢复您原来的设置。下次启动游戏时生效。</string>
     <string name="ui_set_dynres">动态分辨率</string>
     <string name="ui_set_dynres_note">手机无法保持帧率时降低分辨率，之后再提高回上方设置的分辨率。</string>
     <string name="ui_set_fps_limit">帧率上限</string>

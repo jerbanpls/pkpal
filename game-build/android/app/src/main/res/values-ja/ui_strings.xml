@@ -234,6 +234,8 @@
     <string name="ui_set_display">ディスプレイ</string>
     <string name="ui_set_display_note">ゲーム内（ポーズメニュー、設定）では、解像度（「Display」タブ）とアップスケーラー（「Performance」タブ）の変更がすぐに反映されます。メモリが12 GB未満のスマートフォンでは、ゲーム起動時より高い解像度は次回の起動から有効になります。ほかの項目は、次回のゲーム起動時に有効になります。</string>
     <string name="ui_set_render_scale">解像度</string>
+    <string name="ui_set_performance">パフォーマンスモード</string>
+    <string name="ui_set_performance_note" formatted="false">処理の遅いスマートフォン向けです。フレームレートが上がるかわりに、画像がぼやけて粗くなり、物の影が表示されなくなります。解像度を35%にし、HDRをオフにします。オフにすると元の設定に戻ります。次回のゲーム起動時に有効になります。</string>
     <string name="ui_set_dynres">動的解像度</string>
     <string name="ui_set_dynres_note">フレームレートを保てない間は解像度を下げ、余裕ができると上で選んだ解像度まで戻します。</string>
     <string name="ui_set_fps_limit">フレームレート上限</string>

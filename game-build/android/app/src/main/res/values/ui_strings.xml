@@ -307,6 +307,8 @@
     <string name="ui_set_display">Display</string>
     <string name="ui_set_display_note">In the game (pause menu, Settings) the resolution (Display tab) and the upscaler (Performance tab) change at once; on a phone with less than 12 GB of memory a higher resolution than the one the game started with waits for the next start. The other rows take effect the next time the game starts.</string>
     <string name="ui_set_render_scale">Resolution</string>
+    <string name="ui_set_performance">Performance Mode</string>
+    <string name="ui_set_performance_note" formatted="false">For slower phones: a higher frame rate for a softer, blockier picture without cast shadows. Sets the resolution to 35% and turns HDR off; switching it off brings your own values back. Applies the next time the game starts.</string>
     <string name="ui_set_dynres">Dynamic resolution</string>
     <string name="ui_set_dynres_note">Lowers the resolution while the phone cannot keep the frame rate, and raises it back up to the one above.</string>
     <string name="ui_set_fps_limit">Frame rate limit</string>

@@ -234,6 +234,8 @@
     <string name="ui_set_display">Anzeige</string>
     <string name="ui_set_display_note">Im Spiel (Pausenmenü, Einstellungen) ändern sich die Auflösung (Resolution, Tab Display) und der Upscaler (Tab Performance) sofort; auf einem Handy mit weniger als 12 GB Arbeitsspeicher wartet eine höhere Auflösung als die, mit der das Spiel gestartet wurde, auf den nächsten Start. Die anderen Zeilen gelten ab dem nächsten Spielstart.</string>
     <string name="ui_set_render_scale">Auflösung</string>
+    <string name="ui_set_performance">Leistungsmodus</string>
+    <string name="ui_set_performance_note" formatted="false">Für langsamere Handys: eine höhere Bildrate, dafür ein weicheres, gröberes Bild ohne geworfene Schatten. Stellt die Auflösung auf 35 % und schaltet HDR aus; beim Ausschalten kommen deine eigenen Werte zurück. Gilt ab dem nächsten Spielstart.</string>
     <string name="ui_set_dynres">Dynamische Auflösung</string>
     <string name="ui_set_dynres_note">Senkt die Auflösung, solange das Handy die Bildrate nicht halten kann, und erhöht sie wieder bis zur oben eingestellten.</string>
     <string name="ui_set_fps_limit">Bildratenlimit</string>

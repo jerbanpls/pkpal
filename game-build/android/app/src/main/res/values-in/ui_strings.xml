@@ -234,6 +234,8 @@
     <string name="ui_set_display">Tampilan</string>
     <string name="ui_set_display_note">Di dalam game (menu jeda, Settings), resolusi (Resolution, tab Display) dan upscaler (tab Performance) langsung berubah; di ponsel dengan memori kurang dari 12 GB, resolusi yang lebih tinggi daripada saat game dimulai baru berlaku saat game dijalankan berikutnya. Baris lainnya berlaku saat game dijalankan berikutnya.</string>
     <string name="ui_set_render_scale">Resolusi</string>
+    <string name="ui_set_performance">Mode performa</string>
+    <string name="ui_set_performance_note" formatted="false">Untuk ponsel yang lebih lambat: frame rate lebih tinggi dengan gambar yang lebih lembut dan kasar, tanpa bayangan objek. Mengatur resolusi ke 35% dan mematikan HDR; nilai Anda sendiri kembali saat mode ini dimatikan. Berlaku saat game dijalankan berikutnya.</string>
     <string name="ui_set_dynres">Resolusi dinamis</string>
     <string name="ui_set_dynres_note">Menurunkan resolusi selama ponsel tidak mampu menjaga frame rate, lalu menaikkannya lagi sampai resolusi di atas.</string>
     <string name="ui_set_fps_limit">Batas frame rate</string>

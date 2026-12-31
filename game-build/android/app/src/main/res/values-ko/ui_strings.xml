@@ -234,6 +234,8 @@
     <string name="ui_set_display">디스플레이</string>
     <string name="ui_set_display_note">게임 안(일시정지 메뉴, 설정)에서는 해상도(Display 탭)와 업스케일러(Performance 탭)가 바로 바뀝니다. 메모리가 12 GB 미만인 휴대폰에서는 게임을 시작할 때보다 높은 해상도가 다음 시작부터 적용됩니다. 나머지 항목은 다음에 게임을 시작할 때 적용됩니다.</string>
     <string name="ui_set_render_scale">해상도</string>
+    <string name="ui_set_performance">성능 모드</string>
+    <string name="ui_set_performance_note" formatted="false">느린 휴대폰용입니다. 프레임 레이트가 높아지는 대신 화면이 흐리고 거칠어지며 물체의 그림자가 사라집니다. 해상도를 35%로 낮추고 HDR을 끕니다. 이 모드를 끄면 원래 값으로 돌아갑니다. 다음에 게임을 시작할 때 적용됩니다.</string>
     <string name="ui_set_dynres">동적 해상도</string>
     <string name="ui_set_dynres_note">휴대폰이 프레임 레이트를 유지하지 못하는 동안 해상도를 낮추고, 다시 위에서 정한 해상도까지 올립니다.</string>
     <string name="ui_set_fps_limit">프레임 레이트 제한</string>

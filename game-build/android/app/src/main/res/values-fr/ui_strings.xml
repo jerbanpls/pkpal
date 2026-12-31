@@ -234,6 +234,8 @@
     <string name="ui_set_display">Affichage</string>
     <string name="ui_set_display_note">Dans le jeu (menu pause, Paramètres), la résolution (Resolution, onglet Display) et la mise à l\'échelle (Upscaler, onglet Performance) changent immédiatement ; sur un téléphone avec moins de 12 Go de mémoire, une résolution supérieure à celle du démarrage du jeu attend le prochain démarrage. Les autres lignes prennent effet au prochain démarrage du jeu.</string>
     <string name="ui_set_render_scale">Résolution</string>
+    <string name="ui_set_performance">Mode performance</string>
+    <string name="ui_set_performance_note" formatted="false">Pour les téléphones plus lents : une cadence d\'images plus élevée, avec une image plus douce et plus grossière, sans ombres portées. Règle la résolution sur 35 % et désactive le HDR ; vos propres valeurs reviennent quand vous le désactivez. S\'applique au prochain démarrage du jeu.</string>
     <string name="ui_set_dynres">Résolution dynamique</string>
     <string name="ui_set_dynres_note">Baisse la résolution tant que le téléphone ne peut pas tenir la cadence d\'images, puis la remonte jusqu\'à celle indiquée ci-dessus.</string>
     <string name="ui_set_fps_limit">Limite de cadence d\'images</string>

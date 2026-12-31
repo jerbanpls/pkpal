@@ -234,6 +234,8 @@
     <string name="ui_set_display">Tela</string>
     <string name="ui_set_display_note">No jogo (menu de pausa, Settings), Resolution (aba Display) e Upscaler (aba Performance) mudam na hora; em um celular com menos de 12 GB de memória, uma resolução maior que a do início do jogo espera até a próxima vez. As outras opções valem a partir da próxima vez que o jogo iniciar.</string>
     <string name="ui_set_render_scale">Resolução</string>
+    <string name="ui_set_performance">Modo desempenho</string>
+    <string name="ui_set_performance_note" formatted="false">Para celulares mais lentos: mais quadros por segundo em troca de uma imagem mais suave e grosseira, sem sombras projetadas. Coloca a resolução em 35% e desliga o HDR; ao desativar, seus valores voltam. Vale a partir da próxima vez que o jogo iniciar.</string>
     <string name="ui_set_dynres">Resolução dinâmica</string>
     <string name="ui_set_dynres_note">Reduz a resolução enquanto o celular não consegue manter a taxa de quadros, e volta a aumentá-la até a definida acima.</string>
     <string name="ui_set_fps_limit">Limite da taxa de quadros</string>

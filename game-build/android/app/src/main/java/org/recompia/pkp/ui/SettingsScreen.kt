@@ -46,10 +46,10 @@ private fun writePkp(ctx: Context, key: String, value: String) {
     writer.execute { runCatching { Profiles.playerSettings(appCtx).writeKey(Paths.dataRoot, "pkp", "pkp", key, value) } }
 }
 
-/** Writes one ini key off the main thread, in order (the Ini line editor keeps every other line of the file). */
-fun writeSetting(ctx: Context, row: SettingsModel.Row, value: String) {
+/** Writes one ini key off the main thread, in order (the Ini line editor keeps every other line of the file); [after] runs there once it is written. */
+fun writeSetting(ctx: Context, row: SettingsModel.Row, value: String, after: () -> Unit = {}) {
     val appCtx = ctx.applicationContext
-    writer.execute { runCatching { SettingsModel.write(appCtx, row, value) } }
+    writer.execute { runCatching { SettingsModel.write(appCtx, row, value) }; after() }
 }
 
 @Composable
@@ -58,7 +58,12 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: () -> Unit) {
     val configuration = LocalConfiguration.current
     val groups = remember(ctx, configuration) { SettingsModel.groups(ctx) }
     var values by remember(groups) { mutableStateOf(runCatching { SettingsModel.read(ctx, groups) }.getOrDefault(emptyMap())) }
-    val set = { row: SettingsModel.Row, v: String -> writeSetting(ctx, row, v); values = values + (row.id to v) }
+    val set = { row: SettingsModel.Row, v: String ->
+        values = values + (row.id to v)
+        // the performance mode changes other rows too (resolution, HDR): show what the files say
+        if (row.id == SettingsModel.PERFORMANCE) writeSetting(ctx, row, v) { runCatching { SettingsModel.read(ctx, groups) }.onSuccess { values = it } }
+        else writeSetting(ctx, row, v)
+    }
     val readable = values.isNotEmpty()
     Page(
         stringResource(R.string.ui_settings), onBack,

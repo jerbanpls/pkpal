@@ -41,6 +41,9 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Several Players on Android:** Importing a whole save folder replaces only the players in it. The other players on your phone keep their saves.
 - **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
+### Slower Phones
+- **Performance Mode:** One switch in the app's **Settings**, under **Display**, raises the frame rate for a softer picture without cast shadows. It is off, and switching it off brings your own values back. (Android)
+
 ### Fixes
 - **Mouse Indoors:** The mouse now turns the camera inside houses and rooms and when you look around, and a click uses your move there too.
 - **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)
