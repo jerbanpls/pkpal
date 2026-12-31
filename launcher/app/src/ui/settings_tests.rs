@@ -5,6 +5,7 @@
 //! a switch is off unless the runtime's table says otherwise.
 
 use super::*;
+use crate::players::quality::SCALE;
 use serde_json::Value;
 
 const CONTROLS: &str = include_str!("../../../../runtime/docs/controls_schema.json");

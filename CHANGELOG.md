@@ -41,7 +41,8 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Several Players on Android:** Importing a whole save folder replaces only the players in it. The other players on your phone keep their saves.
 - **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
-### Slower Phones
+### Slower Phones and PCs
+- **PCs With Built-In Graphics:** A new install starts with the **Laptop** quality preset, which draws the game at 75% of the resolution. PKPal's **Settings** change it back. If you already play, your settings stay as they are. (Windows and Linux)
 - **8 GB Phones:** While you played, Android kept writing the busiest parts of the game's memory to the phone's storage. They now stay in memory. On our Razr 2024, that writing went from about 75 to 135 MB per second down to about 1 MB. (Android)
 - **Performance Mode:** One switch in the app's **Settings**, under **Display**, raises the frame rate for a softer, blockier picture without cast shadows: on our Razr 2024 from about 11 to between 21 and 25 frames per second, standing in a town. It is off, and switching it off brings your own values back. (Android)
 
@@ -51,7 +52,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Overlays and Recorders:** If another program's overlay keeps the game's graphics from starting, PKPal starts them once more without it. (Windows and Linux)
 - **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)
 - **12 GB Phones with a Mali Graphics Chip:** They now use the memory savers however large their swap space is. (Android)
-- **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
+- **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. We have no such device to check it on. (Android and macOS)
 - **Saving While You Play:** After the pause menu had been open, the button that saves there could also save each time you picked something up. It now saves only while the pause menu is open.
 - **Settings Pages in the Game:** Switching a mod with its own list off, for example Item Finder, and pressing Save could close the game. Its rows now also appear as soon as you switch it on.
 - **Item Counts in Boxes:** The counts include every box that game update 3.0.0 has room for, and no longer show huge wrong numbers.

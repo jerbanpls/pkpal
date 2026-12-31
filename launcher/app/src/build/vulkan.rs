@@ -10,6 +10,8 @@ pub struct Gpu {
     pub api: (u32, u32),
     /// A renderer in software, no card.
     pub software: bool,
+    /// Part of the processor, not a card of its own.
+    pub built_in: bool,
 }
 
 pub enum Vulkan {
@@ -26,6 +28,13 @@ pub fn probe() -> Vulkan {
     }
 }
 
+/// Every graphics device of this PC is part of its processor.
+pub fn only_built_in() -> bool {
+    let Vulkan::Gpus(gpus) = probe() else { return false };
+    let mut hardware = gpus.iter().filter(|g| !g.software).peekable();
+    hardware.peek().is_some() && hardware.all(|g| g.built_in)
+}
+
 /// Reads one Vulkan device's `VkPhysicalDeviceProperties` (apiVersion at 0, deviceType at 16, deviceName at 20, 256 bytes).
 fn parse_gpu(props: &[u8]) -> Option<Gpu> {
     if props.len() < 276 {
@@ -39,6 +48,7 @@ fn parse_gpu(props: &[u8]) -> Option<Gpu> {
         name: String::from_utf8_lossy(&name_bytes[..end]).trim().to_string(),
         api: ((api >> 22) & 0x7F, (api >> 12) & 0x3FF),
         software: u(16) == 4, // VK_PHYSICAL_DEVICE_TYPE_CPU
+        built_in: u(16) == 1, // VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
     })
 }
 

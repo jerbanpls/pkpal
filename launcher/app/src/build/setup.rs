@@ -5,11 +5,12 @@
 use super::checks::{self, Level};
 use super::game::{self, Built};
 use super::translate::{self, Part};
-use super::{prepare, shaders, warmup};
+use super::{prepare, shaders, vulkan, warmup};
 use crate::config::{self, Config};
 use crate::files::{dump, scan, unpack};
 use crate::jobs::Job;
-use crate::platform::{self, Priority};
+use crate::platform::{self, this_pc, Priority};
+use crate::players::quality;
 use crate::players::settings::{self, File, Key};
 use crate::{i18n, paths, Error, Result};
 use std::ops::Range;
@@ -133,9 +134,24 @@ pub fn run(job: &Job, request: &Request) -> Result<String> {
     }
     let part = if request.early { Part::First } else { Part::Whole };
     files.shaders(job, game_dir, shader_jobs, priority, part, 0.6..0.93)?;
+    let first = !game_dir.join(paths::CONTROLS_INI).is_file();
     warmup::run(job, game_dir, 0.93..0.96)?;
+    if first {
+        begin_quality(job, game_dir);
+    }
     prepare::run(job, game_dir, shader_jobs, priority, 0.96..1.0)?;
     Ok(i18n::t(if shaders::complete(game_dir) { "build.done" } else { "build.playable" }).into())
+}
+
+/// The picture a new install begins with. The hidden first run has written the game's settings; without it they stay the console's.
+fn begin_quality(job: &Job, game_dir: &Path) {
+    if !game_dir.join(paths::CONTROLS_INI).is_file() || !this_pc::DRAWS_WITH_VULKAN || !vulkan::only_built_in() {
+        return;
+    }
+    match quality::start_as_laptop(game_dir) {
+        Ok(()) => job.log("built-in graphics only: the picture starts with the Laptop preset"),
+        Err(e) => job.log(&e.log_line()),
+    }
 }
 
 /// The shaders that an early end of `run` left out. Pauses when the game starts. Returns the sentence for the end.

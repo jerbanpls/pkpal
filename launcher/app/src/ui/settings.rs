@@ -10,6 +10,7 @@ use crate::config::{Icon, Look};
 use crate::i18n::{self, t, tf, LANGUAGES};
 use crate::jobs::{Loader, Outcome};
 use crate::players::extras;
+use crate::players::quality::{preset_lines, sets_frame, FPS, PRESET, PRESETS};
 use crate::players::settings::{self, File, Key};
 use crate::Result;
 use eframe::egui;
@@ -41,16 +42,9 @@ pub(super) const LANGUAGE: Key = controls("tweaks", "language");
 const WINDOW: Key = controls("display", "window_mode");
 const WIDTH: Key = controls("display", "width");
 const HEIGHT: Key = controls("display", "height");
-const PRESET: Key = controls("display", "quality_preset");
-const LOD: Key = controls("display", "lod_bias");
-const ANISOTROPY: Key = controls("display", "anisotropy");
-const SHADOWS: Key = controls("display", "shadow_quality");
-const SCALE: Key = controls("display", "render_scale");
-const FPS: Key = controls("display", "fps_limit");
 const VSYNC: Key = controls("display", "vsync");
 const SHADER_NOTE: Key = controls("display", "shader_note");
 const UPSCALER: Key = controls("upscale", "mode");
-const SMOOTHING: Key = controls("upscale", "aa");
 const VOLUME: Key = controls("audio", "volume");
 /// pkp.ini's volume beats controls.ini, so where it is set both are written.
 const VOLUME_PKP: Key = Key(File::Game, "audio", "volume");
@@ -59,33 +53,6 @@ const CONTROLLER: Key = controls("pad", "controller");
 const SAVE_DIR: Key = Key(File::Game, "fs", "save_dir");
 
 const KEYS: [Key; 11] = [LANGUAGE, WINDOW, WIDTH, HEIGHT, PRESET, FPS, VSYNC, SHADER_NOTE, UPSCALER, ICONS, CONTROLLER];
-
-/// What the F1 page's presets set (runtime/games/pkp/render/pkp_quality.cpp): detail, filtering, shadows, smoothing, and for the
-/// device presets render scale and frame limit.
-type Preset = (&'static str, &'static str, [&'static str; 4], Option<[&'static str; 2]>);
-const PRESETS: [Preset; 7] = [
-    ("switch2", "Switch 2", ["0", "0", "default", "off"], None),
-    ("high", "settings.high", ["-0.5", "8", "high", "smaa_high"], None),
-    ("ultra", "settings.ultra", ["-1", "16", "very_high", "smaa_ultra"], None),
-    ("steamdeck", "Steam Deck", ["0", "4", "default", "off"], Some(["75", "40"])),
-    ("legion_go_s", "Legion Go S", ["0", "8", "default", "off"], Some(["80", "60"])),
-    ("laptop", "settings.laptop", ["0", "4", "default", "off"], Some(["75", "60"])),
-    ("desktop", "settings.desktop", ["-0.5", "16", "very_high", "smaa_high"], Some(["auto", "60"])),
-];
-
-fn sets_frame(preset: &str) -> bool {
-    PRESETS.iter().any(|p| p.0 == preset && p.3.is_some())
-}
-
-/// What picking a preset writes. A device preset takes its render scale and frame limit with it when another one follows, or "High"
-/// would stay as coarse as "Laptop".
-fn preset_lines(before: &str, (id, _, [lod, filtering, shadows, smoothing], frame): &Preset) -> Vec<(Key, Option<&'static str>)> {
-    let mut lines = vec![(PRESET, Some(*id)), (LOD, Some(*lod)), (ANISOTROPY, Some(*filtering)), (SHADOWS, Some(*shadows)), (SMOOTHING, Some(*smoothing))];
-    if let Some([scale, fps]) = frame.or(sets_frame(before).then_some(["auto", LIMITS.2])) {
-        lines.extend([(SCALE, Some(scale)), (FPS, Some(fps))]);
-    }
-    lines
-}
 
 /// A setting with its choices: name, key, what the game does when the file says nothing, and the values with their names. A name that
 /// begins with "settings." is a text of ours.

@@ -14,6 +14,7 @@ pub mod export;
 pub mod extras;
 pub mod import;
 pub mod list;
+pub mod quality;
 mod scope;
 pub mod settings;
 mod store;
