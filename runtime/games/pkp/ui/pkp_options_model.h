@@ -54,7 +54,7 @@ public:
     virtual CaptureClient* capture(int) const { return nullptr; }   // Use::Capture: who takes the key
 
     virtual void open() = 0;                                      // the screen opened: cur = orig = the values in force
-    virtual void enter() {}                                       // a page of a PagedTab: it comes on screen (after open)
+    virtual void enter() {}                                       // it comes on screen after open: a page, or rows a switch brought
     virtual void commit(Apply& a) = 0;                            // the screen commits: the changed rows take effect
     virtual void accept() { for (int i = 0; i < kSlots; ++i) orig[i] = cur[i]; }   // after every tab's commit
     virtual void revert() { for (int i = 0; i < kSlots; ++i) cur[i] = orig[i]; }   // the screen discards
@@ -179,6 +179,7 @@ public:
     CaptureClient* capture(int i) const override { return i ? now().capture(i - 1) : nullptr; }
 
     void open() override;
+    void enter() override;
     void commit(Apply& x) override;
     void accept() override;
     void revert() override;

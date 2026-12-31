@@ -155,7 +155,8 @@ struct State {
     int tab = 0;
     uint8_t* rec[kSlots] = {};
     std::array<uint64_t, kDirtySlot> capture_widgets{};
-    int rebuild = 0;           // a press changed the shown tab: game frames until its list is built again (rebuild_here); 0 none
+    int rows = 0;              // the shown tab's rows when its list was built: a switch brings or takes rows later
+    int rebuild = 0;           // the shown tab changed: game frames until its list is built again (rebuild_here); 0 none
 } g;
 
 using guest::rd;
@@ -187,10 +188,11 @@ bool has_changes(int shown_tab) {
 
 void write_records(int tab) {
     const TabModel* m = tabs()[tab].model;
+    g.rows = row_count(tab);
     for (int slot = 0; slot < kSlots; ++slot) {
         uint8_t* r = g.rec[slot];
         if (!r) continue;
-        const bool row = slot != kDirtySlot && slot < row_count(tab);
+        const bool row = slot != kDirtySlot && slot < g.rows;
         const Shape sh = row ? m->shape(slot) : Shape{};
         const uint16_t text = static_cast<uint16_t>(kCustomText + slot);
         std::memcpy(r, &text, 2);
@@ -283,6 +285,8 @@ int hook_option(::Ctx* c, uint64_t, void*) {
     return 1;                                        // mode 2 and 3: hook_commit applies every tab at once
 }
 
+constexpr int kRebuildFrames = 20;   // see rebuild_here
+
 int hook_commit(::Ctx* c, uint64_t, void*) {
     if (!g.active || c->x[0] != g.child) return 0;
     vector_to_store();
@@ -293,6 +297,10 @@ int hook_commit(::Ctx* c, uint64_t, void*) {
         if (a.changed) play::apply_settings(a.s);   // main thread, next frame; also writes controls.ini
         for (const Tab& t : tabs())
             if (t.model) t.model->accept();
+        if (row_count(g.tab) != g.rows) {            // a switch of the page brought or took rows; the game still draws the old list now
+            tabs()[g.tab].model->enter();
+            g.rebuild = kRebuildFrames;
+        }
     } else if (rd<uint8_t>(g.child + 0x37a) != 0 || rd<int>(g.child + 0x354) != 0) {   // "No": the game puts its own rows back too; with both 0 it only redraws
         for (const Tab& t : tabs())
             if (t.model) t.model->revert();
@@ -314,7 +322,6 @@ void show_tab(::Ctx* c) {
 // show_tab after a press: the row stays under the cursor and in its place on the screen (a second tap there must meet the same row).
 // Not from hook_store: after the store the pressed widget's highlight slides to the pressed value (0x1125cf8 / 0x1125e64 start it), and a
 // list built during the slide keeps that place, not the row's own value. kRebuildFrames is the slide's length with room.
-constexpr int kRebuildFrames = 20;
 void rebuild_here(::Ctx* c) {
     const uint64_t sel = screens::selector(g.child, 0);
     const int at = sel ? screens::selected(sel) : -1;
@@ -454,7 +461,7 @@ int hook_bar_title(::Ctx* c, uint64_t, void*) {
 int hook_value_names(::Ctx* c, uint64_t, void*) {
     int row = -1;
     const TabModel* m = shown(c->x[2] & 0xff, &row);
-    if (!m) return 0;
+    if (!m) return row >= 0;   // a row a switch took, drawn once more from the old list: the game has no names for any id of ours
     char buf[128];
     for (int i = 0; i < m->shape(row).choices; ++i) set_text(c, c->x[0], kFirstValueSlot + i, m->value_text(row, i, buf, sizeof buf));
     return 1;
@@ -517,9 +524,8 @@ void game_frame(::Ctx* c) {
         g_press_row.store(false, std::memory_order_relaxed);
         return;
     }
-    if (!takes_input(g.child)) g.rebuild = 0;   // a question is up: the next open or tab change builds the list
     g_press_row.store(press_row_now(), std::memory_order_relaxed);
-    if (g.rebuild && --g.rebuild == 0) rebuild_here(c);
+    if (g.rebuild && takes_input(g.child) && --g.rebuild == 0) rebuild_here(c);   // not under a question
     if (!client) return;
     const TabModel* model = tabs()[g.tab].model;
     if (!model) return;
