@@ -10,6 +10,8 @@ PKPal now has the mods and cheats of PKP2NX, and a Vanilla Mode without any.
 
 **How to Update:** Press **Update** in PKPal, then **Finish update**. PKPal translates the game's code once more for the mods, so this takes longer than a small update. Your saves, your settings, and the finished shaders are kept. On Android, the game is built once more.
 
+**What We Tested On:** Windows with Intel graphics, Linux with NVIDIA graphics, and a Razr 2024. We have no Mac and no PC with AMD graphics, so PKPal 1.0.0 is not tested on those. If something is wrong there, please [tell us](https://github.com/jerbanpls/pkpal/issues).
+
 ### New Mods and Cheats
 All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Settings** under **Gameplay**. They are new here, so back up your save first. [What each one does](https://github.com/jerbanpls/pkpal/blob/main/docs/mods.md).
 

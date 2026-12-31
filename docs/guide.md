@@ -131,8 +131,6 @@ And on the **Performance** tab:
 
 ### Windows
 
-Built, but not tested by us yet.
-
 1. Download `PKPal-<version>-windows-x64.zip` from the [releases page](https://github.com/jerbanpls/pkpal/releases) and extract it into a folder of its own.
 2. Start `PKPal.exe`. PKPal is not signed: if SmartScreen warns, choose **More info**, then **Run anyway**. Choose your dump and press **Set up**. You can pause and continue later.
 3. Press **Play**.
