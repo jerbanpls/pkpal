@@ -15,8 +15,8 @@ Cloud Islands on your own server, save import, touch controls, and optional extr
 telemetry. You must own the game and supply your own dump; no game data is included.
 
 > [!NOTE]
-> **You Do Not Need Game Update 3.0.1.** The three game bugs it fixes are already fixed in PKPal, from 1.0.0-pre6 on. Stay on **3.0.0**:
-> PKPal does not accept a 3.0.1 dump. [See the three fixes](#whats-new-in-100-pre6).
+> **You Do Not Need Game Update 3.0.1.** The three game bugs it fixes are already fixed in PKPal. Stay on **3.0.0**: PKPal does not accept a
+> 3.0.1 dump. [See the three fixes](CHANGELOG.md#pkpal-100-pre6).
 
 PKPal, by a co-creator of Recompia. An independent project, not the official Recompia.
 
@@ -62,14 +62,15 @@ legally obtained copy of the game. No game files, keys, dumps, or piracy request
 | [Save Backups](docs/save-backups.md) | Automatic copies of your save, and putting one back |
 | [Playing on More Than One Device](docs/syncing-saves.md) | Keeping one save in step between your devices |
 
-## What's New in 1.0.0-pre6
+## What's New in 1.0.0
 
-- **The Three Bugs Fixed by Game Update 3.0.1:** PKPal fixes them on 3.0.0 with its own repairs, which are always on. You do not need 3.0.1.
-  - **Snowflake Party Cooking Pot:** You can cook at it before you finish the request for the ordinary party cooking pot.
-  - **Professor Tangrowth's Accessory:** You can always take it off again.
-  - **100,000-Point Photo Challenge:** The English text now shows 100,000 points instead of 10,000.
-- **Faster Setup:** Setup takes less time, especially on small PCs. On Windows, Mac, and Linux, you can play before all shaders are ready.
-- **Safer Save Backups:** PKPal never removes the backups you make yourself to make room for automatic ones.
+- **All the Mods of PKP2NX:** Building Camera, Free Building, Bigger Stacks, Play as a Resident, Your Own Music, Water Gun Area, and many more.
+  All of them are off until you turn them on. [The full list](docs/mods.md).
+- **Vanilla Mode:** One switch plays the game without any mod or cheat.
+- **Mouse Indoors:** The mouse now turns the camera inside houses and rooms too.
+- **Safer Saves:** Failed saves are completed before anything new is written, and a damaged save is refused when you import it.
+- **Playing Together:** Link Play and Cloud Islands work better with a VPN, and after a lost connection.
+- **Performance Mode on Android:** One switch gives slower phones a higher frame rate for a softer picture.
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
@@ -198,7 +199,7 @@ All known issues are in the [changelog](CHANGELOG.md).
 No. PKPal translates the game's code into a program for your device, once, and then runs it directly.
 
 **Do I Need Game Update 3.0.1?**
-No. Stay on 3.0.0. PKPal 1.0.0-pre6 and later already fix the same three game bugs, and PKPal does not accept a 3.0.1 dump.
+No. Stay on 3.0.0. PKPal already fixes the same three game bugs, and PKPal does not accept a 3.0.1 dump.
 
 **Does It Run on the Steam Deck?**
 The Linux version supports it, and you can start PKPal from Game Mode. We tested Linux on a desktop PC, not on a Steam Deck yet.

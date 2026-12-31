@@ -2,7 +2,7 @@
 
 Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/recompia-changelog.md](https://github.com/jerbanpls/pkpal/blob/main/docs/recompia-changelog.md).
 
-## Next version
+## PKPal 1.0.0
 
 PKPal now has the mods and cheats of PKP2NX, and a Vanilla Mode without any.
 
