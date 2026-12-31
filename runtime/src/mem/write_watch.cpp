@@ -107,7 +107,7 @@ uint64_t bit(uint64_t page) { return uint64_t{1} << (page & 63); }
 // A host page (4 KiB on Windows, 16 KiB on Apple silicon) is the smallest range the OS can protect, and the POSIX shim applies a
 // host page the union of its guest pages' protections (os_posix_mem.cpp, host_page_protect): arming one 4 KiB guest page of a
 // 16 KiB host page would leave the page writable, so the fault this tracker lives on would never come and the owner's copy would
-// go stale. Every range arm(), guard() and release_page() touch is rounded out to the host page and the bits go with it, so the
+// go stale. Every range arm() and release_page() touch is rounded out to the host page and the bits go with it, so the
 // bitmap and the protection always agree. Only `valid` is not rounded out: the owner has a current copy of the pages it armed, not of
 // their neighbours. A host page the region covers only in part is never armed: the rest of it stays writable, and with it the whole page
 // (region_create bans it). On a 4 KiB host page these helpers change nothing.
@@ -626,10 +626,10 @@ bool owner_write_end(Region* r, uint64_t first, uint64_t count) {
 
 void set_guard_handler(GuardHandler fn) { g_guard_fn.store(fn, std::memory_order_release); }
 
+// Never where a host page holds several guest pages: opening it for one of them would show the others before their owner made them current.
 bool guard(Region* r, uint64_t first, uint64_t count) {
-    if (!r || !count || first >= r->npages || count > r->npages - first) return false;
+    if (host_pages() != 1 || !r || !count || first >= r->npages || count > r->npages - first) return false;
     ExclusiveLock lk(r);
-    to_host_pages(r, first, count);
     if (!all_set(r->prot.get(), first, count) || any_set(r->ban.get(), first, count)) return false;
     const uint64_t a = r->base + first * kPage, n = count * kPage;
     if (os_write_in(a, a + n)) return false;

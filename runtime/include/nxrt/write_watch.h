@@ -100,7 +100,7 @@ void ban_section(uint64_t offset, uint64_t size);
 using GuardHandler = void (*)(uint64_t addr);
 void set_guard_handler(GuardHandler fn);
 // Owner: guards pages [first, first + count). False when a page is not armed (written since, never armed, banned) or a file read is
-// in progress there: nothing is guarded then. Pages already guarded stay so.
+// in progress there, and always where host pages are larger than 4 KiB: nothing is guarded then. Pages already guarded stay so.
 bool guard(Region* r, uint64_t first, uint64_t count);
 // Any thread: the guarded pages among [first, first + count) become read-only (armed) again.
 void unguard(Region* r, uint64_t first, uint64_t count);
