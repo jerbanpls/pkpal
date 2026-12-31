@@ -379,6 +379,27 @@ constexpr Command kStatic[] = {
 
 }  // namespace
 
+// No slewing: multiplier 0, and the offset it moves toward is the one it has. Slower clocks: the offset falls from what it is now, without
+// an end.
+static Adjust adjustment_of(const State& s) {
+    Adjust a{};
+    a.clock_offset = s.slew_mult ? s.slew_from_ns : s.tick0_ns;
+    a.base_offset = a.limit_offset = steady_minus_raw_ns(s);
+    if (s.slew_mult) {
+        a.base_offset += s.slew_ns - slew_now_ns(s);
+        a.multiplier = s.slew_mult;
+        a.divisor_log2 = kSlewLog2;
+        a.limit_offset = INT64_MIN / 2;
+    }
+    std::memcpy(a.source, kSourceId, sizeof a.source);
+    return a;
+}
+
+void write_rate(State& s) {
+    uint8_t* const base = shm_base(s);
+    if (base) publish(reinterpret_cast<Page*>(base)->adjustment, adjustment_of(s));
+}
+
 void write_page(State& s) {
     uint8_t* const base = shm_base(s);
     if (!base) return;
@@ -386,16 +407,11 @@ void write_page(State& s) {
     const Now now = now_of(s);
     const int64_t minus_raw = steady_minus_raw_ns(s);
 
-    Adjust fixed{};   // no slewing: multiplier 0, and the offset it moves toward is the one it has
-    fixed.clock_offset = s.tick0_ns;
-    fixed.base_offset = fixed.limit_offset = minus_raw;
-    std::memcpy(fixed.source, kSourceId, sizeof fixed.source);
-
     publish(page.steady, SteadyBase{minus_raw, std::to_array(kSourceId)});
     publish(page.user, context_of(s, Clock::User, now));
     publish(page.network, context_of(s, Clock::Network, now));
     publish(page.auto_correction, uint8_t{s.auto_correction});
-    publish(page.adjustment, fixed);
+    publish(page.adjustment, adjustment_of(s));
 }
 
 }  // namespace timemodel

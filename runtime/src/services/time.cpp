@@ -100,19 +100,23 @@ static int64_t host_unix_now_ns() {
 // Steady time minus raw tick time (ns): what the guest adds to the raw tick to read the steady clock. Negative once the host counter
 // is past the steady time; the SDK adds it as a signed value.
 int64_t steady_minus_raw_ns(const State& s) {
-    return s.base_ns + s.internal_ns + s.test_ns + s.sleep_ns - static_cast<int64_t>(s.tick0_ns);
+    return s.base_ns + s.internal_ns + s.test_ns + s.sleep_ns - static_cast<int64_t>(s.tick0_ns) + slew_now_ns(s);
+}
+int64_t slew_now_ns(const State& s) {
+    if (!s.slew_mult) return s.slew_ns;
+    return s.slew_ns + ((static_cast<int64_t>(raw_ticks_ns() - s.slew_from_ns) * s.slew_mult) >> kSlewLog2);   // as the SDK works it out
 }
 
 static int64_t steady_total_ns(const State& s) { return static_cast<int64_t>(raw_ticks_ns()) + steady_minus_raw_ns(s); }
 int64_t steady_secs(const State& s) { return steady_total_ns(s) / 1000000000; }
-// The steady clock without the offsets the game or tests set (internal, test): what the host counter and the host sleep alone give.
+// The steady clock without the offsets the game or tests set (internal, test) and without the slower clock: what the host counter and the host sleep alone give.
 static int64_t host_steady_ns(const State& s) {
     return static_cast<int64_t>(raw_ticks_ns()) + s.base_ns + s.sleep_ns - static_cast<int64_t>(s.tick0_ns);
 }
 
 Now now_of(const State& s) {
     Now n{};
-    n.host = host_unix_now();
+    n.host = (host_unix_now_ns() + slew_now_ns(s)) / 1000000000;
     n.steady = steady_secs(s);
     return n;
 }
@@ -175,6 +179,8 @@ static void init_locked(State& s) {
     s.internal_ns = 0;
     s.test_ns = 0;
     s.sleep_ns = 0;
+    s.rate = 100;
+    s.slew_mult = s.slew_ns = 0;
     // [time] clock_offset (minutes, default 0; issue #203, set from the launcher's Settings, Game clock): the user and local clock
     // run that far ahead of the host clock (behind when negative), as when the console's date and time are set by hand. The game
     // sees that through its clock snapshots like a change the player made (CalculateStandardUserSystemClockDifferenceByUser); the
@@ -290,7 +296,8 @@ using namespace timemodel;
 namespace timetravel {
 int64_t offset() {
     std::lock_guard<std::mutex> lk(mu());
-    return state_locked().local_delta;
+    const State& s = state_locked();
+    return s.local_delta + slew_now_ns(s) / 1000000000;
 }
 int64_t real_now() { return host_unix_now(); }
 
@@ -323,12 +330,33 @@ void set_offset(int64_t seconds) {
     seconds = seconds < -kMax ? -kMax : seconds > kMax ? kMax : seconds;
     std::lock_guard<std::mutex> lk(mu());
     State& s = state_locked();
-    if (seconds == s.local_delta) return;
+    if (seconds == s.local_delta && !s.slew_mult && !s.slew_ns) return;
     s.local_delta = seconds;
+    s.slew_ns = 0;   // `seconds` is from the host clock: what the slower clock lost is made up; it goes on from here
+    s.slew_from_ns = raw_ticks_ns();
     if (s.scope_all) s.network_delta = s.ephemeral_delta = seconds;
     write_page(s);
     s.clock_event.signal();
     NXLOG_I("time", "game clock: now %+lld s from the host clock (host %lld)", static_cast<long long>(seconds), static_cast<long long>(host_unix_now()));
+}
+
+uint32_t rate() {
+    std::lock_guard<std::mutex> lk(mu());
+    return state_locked().rate;
+}
+
+// The clocks go on from the time they show now, one second for every percent / 100 of the host's. Back at 100 they keep what they lost.
+void set_rate(uint32_t percent) {
+    percent = percent < 100 ? 100 : percent > 1000 ? 1000 : percent;
+    std::lock_guard<std::mutex> lk(mu());
+    State& s = state_locked();
+    if (percent == s.rate) return;
+    s.rate = percent;
+    s.slew_ns = slew_now_ns(s);
+    s.slew_from_ns = raw_ticks_ns();
+    s.slew_mult = -((static_cast<int64_t>(percent - 100) << kSlewLog2) / percent);
+    write_rate(s);
+    NXLOG_I("time", "game clock: a second now lasts %u%% of the host's, %lld s behind it so far", percent, static_cast<long long>(-s.slew_ns / 1000000000));
 }
 }  // namespace timetravel
 

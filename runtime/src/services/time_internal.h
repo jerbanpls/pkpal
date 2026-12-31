@@ -39,6 +39,10 @@ struct State {
     int64_t base_ns = 0;                                  // steady time at start-up: the host RTC value then, in ns
     int64_t internal_ns = 0, test_ns = 0;                 // steady clock offsets (TimeSpanType, ns)
     int64_t sleep_ns = 0;                                 // host sleep the counter missed, added to the steady clock ([time] resync)
+    uint32_t rate = 100;                                  // timetravel::rate()
+    int64_t slew_mult = 0;                                // the clocks run slower (timetravel::set_rate): Adjust's multiplier, 0 or below
+    uint64_t slew_from_ns = 0;                            // raw tick time (ns) since when
+    int64_t slew_ns = 0;                                  // and what the clocks had lost by then, 0 or below
     int64_t gap_ns = 0;                                   // host UTC - steady time (ns) when the clocks were last in step
     int64_t local_delta = 0, network_delta = 0, ephemeral_delta = 0;   // seconds added to host UTC per clock
     bool auto_correction = false;
@@ -56,6 +60,9 @@ struct State {
 std::mutex& mu();
 State& state_locked();                                  // brings the state up on first use
 int64_t host_unix_now();                                // host UTC, posix seconds
+constexpr int64_t kSlewLog2 = 10;                       // slew_mult is in 1/1024: weeks of ns times it stay inside 64 bits
+int64_t slew_now_ns(const State& s);                    // what slower clocks have lost against the host so far, 0 or below
+void write_rate(State& s);                              // the adjustment block alone: a new rate moves no clock
 int64_t steady_minus_raw_ns(const State& s);            // what the game adds to its raw tick time to read the steady clock
 int64_t steady_secs(const State& s);
 

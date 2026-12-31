@@ -92,6 +92,8 @@ int64_t offset();                                                        // seco
 int64_t real_now();                                                      // the host's UTC time, unix seconds
 bool local_calendar(int64_t posix, int v[6]);                            // year, month, day, hour, minute, second under the device zone
 bool posix_of_local(int y, int mo, int d, int h, int mi, int64_t* out);  // the inverse; false for a time that does not exist
+uint32_t rate();                                                         // how long a game second lasts, in percent of a real one
+void set_rate(uint32_t percent);                                         // 100 to 1000: slower clocks from now on, never a step back
 void set_offset(int64_t seconds);                                        // moves the game clock and tells the game the clocks changed
 }  // namespace timetravel
 
