@@ -21,7 +21,7 @@ Questions about privacy: the repository owner (jerbanpls on GitHub).
 
 | What | Goes to | Runs | Turn it off |
 |---|---|---|---|
-| Update check | GitHub (this repository's release list) | When you press Check for updates; at launcher start only if you switch that on (off by default) | Settings, the check for updates at start |
+| Update check | GitHub (this repository's release list) | When you press Look for a new version now; at launcher start only if you switch that on (off by default) | Settings, the check for updates at start |
 | Update download | GitHub | Only when you press Update | Do not press it |
 | Android app update check | GitHub (this repository's release list) | When you press Check now; when the app opens (at most every 6 hours) only if you switch that on (off by default) | Settings > Updates, Check for updates automatically |
 | Link Play, home network | Other devices on your network, Switch consoles included | Only when you host or visit in the game; the default | Play together, Off |

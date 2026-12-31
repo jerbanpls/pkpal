@@ -28,7 +28,7 @@ Android, Windows and macOS. We tried the Windows version on one laptop and have 
 - **Checks before it starts:** enough disk space, a working graphics driver, enough memory.
 - **Use fewer cores** keeps your PC usable while it builds. You can pause and carry on later.
 - **Updates are quick:** only the parts that changed are rebuilt.
-- **Check for updates** in **Settings** looks for a new version. The launcher also looks at each start if you switch that on there (off by default).
+- **Look for a new version now** in **Settings**, under **New versions**, looks for a new version. The launcher also looks at each start if you switch that on there (off by default).
 
 ### Controls
 - **Any controller:** Xbox, PlayStation, Switch Pro and more, with rumble and motion. Buttons follow the Switch layout by default.
@@ -185,13 +185,13 @@ Se o download tiver uma pasta externa (por exemplo `3.0.0/romfs/...`), escolha a
 
 Your saves, settings and shaders stay.
 
-**On a computer:** press **Check for updates** in the launcher's **Settings**, then **Update**. The launcher downloads the new release, checks it and swaps its own files. If the release changes the game code, the launcher asks to finish the update: it builds the game program again from your game files. Shaders and saves are kept.
+**On a computer:** open **Settings** in PKPal. Under **New versions**, press **Look for a new version now**, then **Download and install**. PKPal downloads the new release, checks it, and swaps its own files. Close PKPal and open it again. If the release changes the game code, press **Finish update**: it builds the game program again from your game files. Shaders and saves are kept.
 
 **By hand on a computer:** download the new package from the [releases page](https://github.com/jerbanpls/pkpal/releases), close the game and the launcher, and extract it over your install, into the same folder. It holds no saves, settings, shader cache or game files, so nothing of yours is replaced.
 
 Copy the `save` folder somewhere first if you want a backup. A save that a newer version wrote may not load in an older one.
 
-**Android:** press **Check now** in the app's **Settings**, **Updates**, then **Update**. Or download the new `PKPal-<version>-android-arm64.apk` from the [releases page](https://github.com/jerbanpls/pkpal/releases) and install it over the app you have. Your saves, settings, shader cache and game files in `/sdcard/PKPal` stay. If Home then shows **Set up again**, press it: the new version brings new build tools or a new game interface, so the game is built again on the phone. Saves and shaders are kept.
+**Android:** press **Check now** in the app's **Settings**, **Updates**, then **Update to** the new version. Or download the new `PKPal-<version>-android-arm64.apk` from the [releases page](https://github.com/jerbanpls/pkpal/releases) and install it over the app you have. Your saves, settings, shader cache and game files in `/sdcard/PKPal` stay. If Home then shows **Set up again**, press it: the new version brings new build tools or a new game interface, so the game is built again on the phone. Saves and shaders are kept.
 
 ## Playing together
 

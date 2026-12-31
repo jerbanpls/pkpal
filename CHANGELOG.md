@@ -8,7 +8,7 @@ PKPal now has the mods and cheats of PKP2NX, and a Vanilla Mode without any.
 
 **You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
 
-**How to Update:** Press **Update** in PKPal, then **Finish update**. PKPal translates the game's code once more for the mods, so this takes longer than a small update. Your saves, your settings, and the finished shaders are kept. On Android, the game is built once more.
+**How to Update:** On a computer, open **Settings** in PKPal. Under **New versions**, press **Look for a new version now**, then **Download and install**. Close PKPal, open it again, and press **Finish update**. On Android, press **Check now** in the app's **Settings**, under **Updates**, then **Update to 1.0.0**. PKPal translates the game's code once more for the mods, so this takes longer than a small update. Your saves, your settings, and the finished shaders are kept. On Android, the game is built once more.
 
 **What We Tested On:** Windows with Intel graphics, Linux with NVIDIA graphics, and a Razr 2024. We have no Mac and no PC with AMD graphics, so PKPal 1.0.0 is not tested on those. If something is wrong there, please [tell us](https://github.com/jerbanpls/pkpal/issues).
 
