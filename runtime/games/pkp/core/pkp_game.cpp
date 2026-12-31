@@ -139,7 +139,8 @@ constexpr uint64_t kFrameUpdate = M(0x2123084);
 // table, pkp_settings_table.h), which the launcher shows in Settings > Gameplay on its own. port(): part of playing the game on a PC
 // (display, input, menus, Link Play, test tools), whose settings are not mod switches. Checked below at compile time: every switch of
 // the table belongs to exactly one mod row, and a mod row names only switches. So a new mod cannot ship without a launcher switch.
-// extra(): a mod whose settings have a position that means "off" in place of a switch (walk_speed at 100).
+// extra(): a mod whose settings have a position that means "off" in place of a switch (walk_speed at 100), or whose switch is on another
+// page of the launcher (link_interact_everywhere, on Play together: linkplay, link_trips and link_digspots).
 //
 // Vanilla Mode ([pkp] vanilla, read once, before the first install): no mod() or extra() row is installed or called, except one that says
 // in_vanilla. port() rows run always.
@@ -154,11 +155,11 @@ constexpr Entry port(const Feature* f) { return {f, {settings::Key::Count, setti
 
 using enum settings::Key;
 constexpr Entry kEntries[] = {
-    port(&kSaveUuidFeature), port(&kLinkplayFeature), port(&kJournalFeature),
+    port(&kSaveUuidFeature), extra(&kLinkplayFeature), port(&kJournalFeature),
 #if NXRT_TESTTOOLS
     port(&kTestBridgeFeature),
 #endif
-    port(&kLinkTripsFeature), port(&kLinkDigSpotsFeature), port(&kPlayFeature), port(&kKbmFeature),
+    extra(&kLinkTripsFeature), extra(&kLinkDigSpotsFeature), port(&kPlayFeature), port(&kKbmFeature),
 #if NXRT_TESTTOOLS
     port(&kMovieTestFeature),
 #endif

@@ -58,7 +58,7 @@ void name(::Ctx* c, int list, uint32_t id, char* out, size_t len) {
 
 class MissingTab final : public TabModel {
 public:
-        int count() const override { return !missing::on() ? 0 : save_ ? kFirst + page_len() : 1; }
+    int count() const override { return !missing::on() ? 0 : save_ ? kFirst + page_len() : 1; }
     Shape shape(int i) const override {
         if (!save_ || i >= kFirst) return Shape{2, 0, 1, Use::ReadOnly};
         return Shape{0, 0, i == 0 ? kLists - 1 : std::max(1, pages() - 1), Use::Rows};   // a slider needs two positions

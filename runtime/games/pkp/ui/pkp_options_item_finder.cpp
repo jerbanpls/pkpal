@@ -23,7 +23,7 @@ constexpr const char* kText[] = {"ahead", "ahead to the right", "to the right", 
 
 class ItemFinderTab final : public TabModel {
 public:
-        int count() const override { return !item_finder::on() ? 0 : items() ? kFirst + found_.shown : 1; }
+    int count() const override { return !item_finder::on() ? 0 : items() ? kFirst + found_.shown : 1; }
     Shape shape(int i) const override {
         if (!items() || i >= kFirst) return Shape{2, 0, 1, Use::ReadOnly};
         const int last = i == 0 ? pages() - 1 : page_len() - 1;

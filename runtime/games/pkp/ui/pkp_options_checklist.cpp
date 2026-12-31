@@ -55,7 +55,7 @@ void read_title(::Ctx* c, uint16_t id, char* out, size_t n) {
 
 class ChecklistTab final : public TabModel {
 public:
-        int count() const override { return !checklist::on() ? 0 : in_world_ ? challenges_ + kFixed : 1; }
+    int count() const override { return !checklist::on() ? 0 : in_world_ ? challenges_ + kFixed : 1; }
     Shape shape(int) const override { return Shape{2, 0, 1, Use::ReadOnly}; }
     const char* label(int i) const override {
         if (!in_world_) return "Daily Checklist";

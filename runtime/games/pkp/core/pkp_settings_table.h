@@ -156,7 +156,7 @@ inline constexpr Spec kSpecs[] = {
     s(WorldServerId, "world_server_id", "", "", "With world_relay: server id on the relay (1..32 ASCII letters, digits, '-' or '_')."),
     s(WorldImportUuid, "world_import_uuid", "", "", "With world_mode = server: 32-hex player UUID that receives the imported single-player save's bag, money and friendships on first boot (empty: read from the save)."),
     b(WorldPauseWhenEmpty, "world_pause_when_empty", false, "With world_mode = server: freeze the world clock, creature AI, and real-time catch-up while zero players are connected. The world date then lags real time permanently by the total time spent paused."),
-    // The mods shared with PKP2NX. All for game 3.0.0 and single player: in Link Play and on Cloud Islands each one stands aside.
+    // The mods shared with PKP2NX. All for game 3.0.0 and single player: while a session with others is open, each one stands aside.
     player(b(Vanilla, "vanilla", false, "Vanilla Mode: the game as it came. No mod, cheat or extra runs, whatever its own switch says; every switch keeps its value.")),
     opt_in(gameplay(live(b(CraftRange, "craft_range", false, "Crafting uses every storage box in the town and the Portal Pod, at any distance.")))),
     opt_in(gameplay(live(b(TitleSkip, "title_skip", false, "After the game starts, the title screen continues your save by itself.")))),
