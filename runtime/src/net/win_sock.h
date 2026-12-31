@@ -86,6 +86,13 @@ inline void tune_connection(SOCKET s, int send_timeout_ms) {
     opt(IPPROTO_TCP, TCP_KEEPINTVL, 5);
     opt(IPPROTO_TCP, TCP_KEEPCNT, 4);
 #endif
+    // Keepalive waits while something sent has no answer yet, and there Linux and macOS would try again for many minutes: the same half
+    // minute. Windows gives up by itself in that time.
+#if defined(TCP_USER_TIMEOUT)
+    opt(IPPROTO_TCP, TCP_USER_TIMEOUT, 35000);   // milliseconds
+#elif defined(TCP_RXT_CONNDROPTIME)
+    opt(IPPROTO_TCP, TCP_RXT_CONNDROPTIME, 35);   // seconds
+#endif
 }
 
 }  // namespace nxrt::vnet

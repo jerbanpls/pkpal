@@ -31,6 +31,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Link Play With a VPN or Virtual Machines:** **Home network** uses your home network card, not a VPN or a virtual one.
 - **Wrong Certificate File:** PKPal says so when the file you choose for your Cloud Islands server is not its `ca.der`.
 - **Cloud Islands on Android:** You can copy the certificate file after you type the address of the server.
+- **A Player Who Lost the Connection:** The place in the visit is free again after about half a minute on Linux, Android, and macOS.
 
 ## PKPal 1.0.0-pre6
 
