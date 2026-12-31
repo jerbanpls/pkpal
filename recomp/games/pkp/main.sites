@@ -1363,3 +1363,82 @@ midhook 0x7100b183b0
 midhook 0x7100b1845c
 #   Whether an accessory may be taken off.
 midhook 0x7100447fa0
+# The mods shared with PKP2NX (mods/, ui/): each place is described in its file.
+#   auto_run, photo_camera: the left stick is read for the player.
+midhook 0x7100789cf0
+#   photo_camera: the camera update, and after the camera was placed.
+entryhook 0x7100094040
+midhook 0x7100096498
+#   camera: the follow camera's placement.
+midhook 0x710007d9d4
+#   battle: a resident's update, after its behavior ran.
+midhook 0x710034d028
+#   big_stacks: each read of the largest stack.
+midhook 0x71002d1c0c
+midhook 0x71002d1e7c
+midhook 0x7100319608
+midhook 0x710031a00c
+midhook 0x710031a20c
+midhook 0x710031cf68
+midhook 0x7100505040
+midhook 0x710061a810
+midhook 0x710061bbc8
+midhook 0x710061bf40
+midhook 0x710061c174
+midhook 0x710061c7fc
+midhook 0x710061d8ec
+midhook 0x710061d9c4
+#   cheaters_chest: a shop gives an item; the box screen opens, asks for its pages, draws its frame (the pages: portal_pod too).
+midhook 0x7100f7e380
+entryhook 0x7101109b1c
+entryhook 0x7101103c24
+entryhook 0x7101103318
+#   portal_pod: the slot count of a container type.
+midhook 0x710061aa34
+midhook 0x710031d2f8
+midhook 0x710061b4c4
+#   craft_range: the scan of the boxes near a workbench, and the take from them.
+midhook 0x71007d8190
+midhook 0x71007d8288
+entryhook 0x710031d290
+#   free_craft: how many can be made.
+entryhook 0x7100b9b8a8
+#   free_build: the building kit's screen has its lists.
+midhook 0x710116c5b4
+#   gather: the calls that give what was broken or picked, the instruction after each, and the count of a drop.
+midhook 0x7100838928
+midhook 0x710083892c
+midhook 0x7100478598
+midhook 0x710047859c
+midhook 0x710047afd0
+midhook 0x710047afd4
+midhook 0x71001bdacc
+midhook 0x71001bdad0
+midhook 0x7100aad178
+#   power_ups: the call that starts a meal's power-up.
+midhook 0x710060e3b4
+#   undo: a block placed, taken by hand, broken by a hit or in an area (the call and the instruction after it).
+midhook 0x71005fadc4
+midhook 0x71005fadc8
+midhook 0x7100316744
+midhook 0x7100316748
+midhook 0x7100477958
+midhook 0x710047afcc
+#   play_as: the power a form costs; all motions are unloaded (two places).
+entryhook 0x710032360c
+entryhook 0x710098b0e0
+entryhook 0x710098a860
+#   own_music: the music volume; a finished buffer of sound.
+entryhook 0x71000f6c5c
+midhook 0x7101322740
+#   minimap: a frame of the map. look_at: the home box was filled.
+inline 0x7101076448
+inline 0x710107aad8
+#   resident_finder: the size of a face on the map and the end of the faces; dex_teleport too: a frame of the Pokedex page.
+midhook 0x710107999c
+midhook 0x7101078abc
+entryhook 0x71010a70c0
+#   cheats: the cells the Water Gun wets.
+midhook 0x7100608984
+midhook 0x71006089a0
+midhook 0x7100608a8c
