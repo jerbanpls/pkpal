@@ -41,7 +41,7 @@ constexpr const char* kTag = "chest";
 constexpr uint64_t kShopGive = M(0xf7e380), kScreenSetup = M(0x1109b1c), kPageCount = M(0x1103c24), kPanelInit = M(0x1103318);
 
 constexpr uint8_t kType = 8, kBigBox = 2;
-constexpr uint16_t kSlots = 120, kFirst = 1170, kPages = 6;   // 20 slots a page
+constexpr uint16_t kSlots = kChestSlots, kFirst = kChestFirst, kPages = 6;   // 20 slots a page
 constexpr uint64_t kPanelType = 0xc1, kParamType = 0xa0, kParamIndex = 0xac;
 
 // Shop table: rows of kRowBytes; per entry eight bytes in the save, +1 bit 1 bought once, +2 what is left to buy, +6 (u16) the row's stock

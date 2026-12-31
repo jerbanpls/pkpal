@@ -5,4 +5,6 @@
 
 namespace nxrt::games::pkp {
 extern const Feature kCheatersChestFeature;
+// The chest's slots of the shared store.
+inline constexpr uint16_t kChestFirst = 1170, kChestSlots = 120;
 }

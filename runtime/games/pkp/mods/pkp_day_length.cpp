@@ -32,7 +32,7 @@ uint64_t g_base;
 
 void game_frame(::Ctx* c) {
     namespace tt = services::timetravel;
-    static uint32_t now = 100;   // as set here last
+    const uint32_t now = tt::rate();
     const int setting = settings::live_int(settings::Key::DayLength);
     if (setting <= 100 && now == 100) return;
     const uint64_t mgr = guest::deref(g_base + layout::kGameState);
@@ -44,7 +44,7 @@ void game_frame(::Ctx* c) {
                         (guest::call(c, g_base + layout::kIsOnline, 0) & 1);
     const uint32_t want = wanted(setting, in_world, online);
     if (want == now) return;
-    tt::set_rate(now = want);
+    tt::set_rate(want);
     NXLOG_I(kTag, "longer days: a day now lasts %u%% (setting %d, %s)", want, setting, !in_world ? "no world" : online ? "Link Play" : "in a world");
 }
 

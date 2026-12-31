@@ -16,6 +16,8 @@
 
 #include "core/pkp_items.h"
 #include "core/pkp_settings.h"
+#include "mods/pkp_cheaters_chest.h"
+#include "mods/pkp_portal_pod.h"
 #include "nxrt/log.h"
 
 namespace nxrt::games::pkp {
@@ -75,7 +77,8 @@ int hook_limit(::Ctx* c, uint64_t, void*) {
     return 0;
 }
 
-// The free slots a stack in this slot may be split into: the bag, or its own storage box, big storage box, or Portal Pod.
+// The free slots a stack in this slot may be split into: the bag, or its own storage box, big storage box, or Portal Pod,
+// or what our own mods keep in the shared store, whose items stay there with those mods off.
 struct Room {
     uint64_t first;
     uint32_t slots;
@@ -90,6 +93,9 @@ Room room_of(::Ctx* c, uint64_t root, uint32_t place, uint32_t slot) {
         const uint32_t boxes = type == 0x1b ? 1 : rd<uint16_t>(g_base + layout::kCabinetCounts + 2 * type);   // every pod is one box
         if (size && slot >= first && slot - first < boxes * size) return {at + (first + (slot - first) / size * size) * items::kSlotSize, size};
     }
+    if (place == kShared)
+        for (const Room own : {Room{kChestFirst, kChestSlots}, Room{kPodMoreFirst, kPodMoreSlots}})
+            if (slot >= own.first && slot - own.first < own.slots) return {at + own.first * items::kSlotSize, own.slots};
     return {};
 }
 
