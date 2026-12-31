@@ -23,8 +23,10 @@
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <iterator>
 
 #include "nxrt/input_source.h"
 #include "nxrt/log.h"
@@ -41,6 +43,8 @@ constexpr uint16_t kSaveGuide = 158;
 // The pause menu's own actions (key guide ids): 90 Save & Quit, 148 End Session, 149 and 191 Go Back Home, 150 Manage Connected Players.
 // A set holding one of them is the pause menu; no other set of the table holds them.
 constexpr uint16_t kPauseGuides[] = {90, 148, 149, 150, 191};
+
+bool is_pause_guide(uint16_t id) { return std::ranges::find(kPauseGuides, id) != std::end(kPauseGuides); }
 
 // "Save" in the game's languages (0..8, the order of its text banks: the key guide's own words checked)
 constexpr const char* kLabel[9] = {
@@ -104,7 +108,7 @@ void set_taken(::Ctx* c, uint64_t w, uint32_t set) {
     int at = -1, free_slot = -1;
     for (int i = 0; i < key_guide::kSetSlots; ++i) {
         const uint16_t v = rd<uint16_t>(ids + 2 * i);
-        for (uint16_t p : kPauseGuides) pause |= v == p;
+        pause |= is_pause_guide(v);
         if (v == kSaveGuide) at = i;
         if (v == 0 && free_slot < 0) free_slot = i;
     }
@@ -134,6 +138,12 @@ void part_filled(::Ctx* c, const key_guide::Part& p) {
     std::array<bool, 256> used{};
     key_guide::Entries e;
     if (key_guide::entries(w, &e)) {
+        bool pause = false;
+        for (uint64_t i = 0; i < e.count; ++i) pause |= is_pause_guide(e.id(i));
+        if (!pause) {   // a screen that fills the row entry by entry (the Pokedex) takes no set: guide 158 is its own Search
+            g.widget.store(0, std::memory_order_release);
+            return;
+        }
         for (uint64_t i = 0; i < e.count; ++i) {
             const uint16_t id = e.id(i);
             if (id == kSaveGuide) continue;

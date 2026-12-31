@@ -53,6 +53,7 @@
   "play.unfinished": "La instalación no ha terminado. Continúala primero.",
   "play.rest_note": "PKPal todavía prepara sombreadores. Ya puedes jugar: mientras tanto espera, y sigue después del juego. Hasta que termine, el juego puede detenerse un momento al mostrar algo nuevo.",
   "play.make_report": "Guardar registros para informar un error",
+  "play.icloud": "Tus partidas guardadas están en iCloud Drive. Puede cambiar el nombre de los archivos o quitarlos mientras juegas, y se puede perder una partida. Copia la carpeta de partidas a un lugar fuera de iCloud Drive. Después elige la copia aquí: {page}, {setting}.",
   "together.link_play_title": "Link Play",
   "together.link_play": "Cómo se conecta el juego",
   "together.off": "Desactivado",

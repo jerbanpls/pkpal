@@ -34,7 +34,7 @@
 //    its text "Search: <word>" while a word is active (the widget takes set 26 again after a new word), and its layout goes to the menu
 //    pointer (the key guide's click routing, pkp_menu.cpp): a click on it asks too. Y is free in this screen (A Confirm, B Close, X Sort,
 //    (+) Favorite, (-) Details, L / R tabs).
-//  * Link Play (0x71000376c4 true): the list is local UI, but the key guide is left as the game has it and nothing is filtered.
+//  * Link Play (layout::kIsOnline, host and visitor alike): the list is local UI, but the key guide is left as the game has it and nothing is filtered.
 #include "ui/pkp_craft.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_language.h"
@@ -74,7 +74,6 @@ constexpr uint64_t kDetailShow = M(0xfe9500);       // (detail pane, recipe id)
 constexpr uint64_t kAsk = M(0x1277be0);             // (mode, char* buf, size, options*) -> bit 0: OK
 constexpr uint64_t kAlloc = M(0x1267d68);           // (allocator, 3, size, align, tag*)
 constexpr uint64_t kAllocator = M(0x35fa780);
-using layout::kOnline;
 constexpr uint64_t kRecipeTable = 0x398;
 constexpr uint64_t kChildren = 0x48, kState = 0xa8;
 constexpr uint32_t kGridElem = 0x1fd, kDetailElem = 0x1ff;
@@ -320,7 +319,7 @@ int hook_screen_frame(::Ctx* c, uint64_t, void*) {
         g.click = false;
     }
     g.last_frame = now;
-    g.online = call(c, g.base + kOnline, 0) & 1;
+    g.online = call(c, g.base + layout::kIsOnline, 0) & 1;
     uint64_t buttons = 0;
     if (auto src = hid::input_source()) {
         hid::InputSnapshot snap;
@@ -355,7 +354,7 @@ void set_taken(::Ctx* c, uint64_t w, uint32_t set) {
     g.row = key_guide::guide_row(c, kSearchGuide);
     if (!ids || !g.row) return;
     // Search in the first free slot, or out of the set while online
-    const bool online = call(c, g.base + kOnline, 0) & 1;
+    const bool online = call(c, g.base + layout::kIsOnline, 0) & 1;
     g.online = online;
     int at = -1, free_slot = -1;
     for (int i = 0; i < key_guide::kSetSlots; ++i) {

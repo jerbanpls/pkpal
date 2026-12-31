@@ -40,6 +40,13 @@ pub fn default_game_dir(program_dir: &Path) -> PathBuf {
     support.map_or_else(|| program_dir.to_path_buf(), |s| s.join("PKPal/game"))
 }
 
+/// iCloud Drive, and Desktop and Documents while it keeps those too: it then has them under their names.
+pub fn icloud_folders() -> Vec<PathBuf> {
+    let Some(drive) = dirs::home_dir().map(|home| home.join("Library/Mobile Documents")) else { return Vec::new() };
+    let own = drive.join("com~apple~CloudDocs");
+    vec![own.join("Desktop"), own.join("Documents"), drive]
+}
+
 pub fn game_mode() -> bool {
     false
 }

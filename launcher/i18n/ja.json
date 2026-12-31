@@ -53,6 +53,7 @@
   "play.unfinished": "セットアップが終わっていません。先に続きを実行してください。",
   "play.rest_note": "PKPal はまだシェーダーを準備しています。もうプレイできます。プレイ中は準備を止め、終了後に続けます。完了するまでは、新しいものを表示するときにゲームが少し止まることがあります。",
   "play.make_report": "不具合報告用のログを保存",
+  "play.icloud": "セーブデータが iCloud Drive にあります。プレイ中にファイルの名前が変わったり、ファイルがなくなったりして、セーブデータが失われることがあります。セーブフォルダーを iCloud Drive の外にコピーしてください。その後、ここでコピーを選んでください: {page}、{setting}",
   "together.link_play_title": "Link Play",
   "together.link_play": "ゲームの接続方法",
   "together.off": "オフ",

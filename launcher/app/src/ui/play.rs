@@ -4,11 +4,11 @@
 
 use super::{widgets, Cx, Page, Tab};
 use crate::build::setup::{self, Stage};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::jobs::{Loader, Outcome};
 use crate::play::start::{self, Exit, Running};
 use crate::players::list::{self, Players};
-use crate::{platform, Result};
+use crate::{paths, platform, Result};
 use eframe::egui::{self, ViewportCommand};
 use std::sync::mpsc::{self, Receiver};
 
@@ -23,6 +23,8 @@ pub(super) struct Data {
 #[derive(Default)]
 pub struct PlayPage {
     pub(super) data: Option<Loader<Data>>,
+    /// The saves are in iCloud Drive.
+    pub(super) icloud: Option<Loader<bool>>,
     /// The last game stopped with an error: say so and offer the way to the logs.
     pub(super) crashed: bool,
     /// The game from the job that starts it.
@@ -35,6 +37,8 @@ impl PlayPage {
     fn load(&mut self, cx: &mut Cx) {
         let (dir, cfg) = (cx.game_dir.clone(), cx.cfg.clone());
         self.data = Some(Loader::start(cx.wake(), move || Data { stage: setup::stage(&dir, &cfg), players: list::load(&dir) }));
+        let dir = cx.game_dir.clone();
+        self.icloud = Some(Loader::start(cx.wake(), move || platform::in_icloud(&paths::save_dir(&dir))));
     }
 
     fn start(&mut self, cx: &mut Cx) {
@@ -85,6 +89,13 @@ impl PlayPage {
                         cx.go(Tab::Setup);
                     }
                 }
+            }
+        }
+        if self.icloud.as_ref().and_then(Loader::get) == Some(true) {
+            let names: [(&str, &dyn std::fmt::Display); 2] = [("page", &Tab::Settings.name()), ("setting", &t("settings.save_folder"))];
+            widgets::problem(ui, &tf("play.icloud", &names));
+            if widgets::button(ui, Tab::Settings.name()).clicked() {
+                cx.go(Tab::Settings);
             }
         }
         if self.crashed {

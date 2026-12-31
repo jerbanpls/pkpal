@@ -104,7 +104,6 @@ const ThreadRec* own_record(const ThreadRec* recs, ULONG n, uint32_t self) {
 struct CpuSnap {
     std::unordered_map<uint32_t, uint64_t> mine;              // host tid -> kernel + user time
     std::unordered_map<uint64_t, uint64_t> procs;             // pid -> kernel + user time (other processes)
-    std::unordered_map<uint64_t, std::wstring> names;         // pid -> image name
 };
 
 // The snapshot of one poll, from the system's process list in `list`. Our process is the record whose threads are `mine`.
@@ -118,9 +117,6 @@ CpuSnap take_snap(const uint8_t* list, uint32_t pid, const ThreadRec* mine, ULON
         const uint64_t ppid = *reinterpret_cast<const uint64_t*>(rec + kProcIdOff);
         if (ppid != pid) {
             snap.procs[ppid] = *reinterpret_cast<const uint64_t*>(rec + 0x28) + *reinterpret_cast<const uint64_t*>(rec + 0x30);
-            const USHORT len = *reinterpret_cast<const USHORT*>(rec + 0x38);
-            const wchar_t* nm = *reinterpret_cast<const wchar_t* const*>(rec + 0x40);
-            if (nm && len) snap.names[ppid].assign(nm, len / sizeof(wchar_t));
         }
         if (!p->next_entry_offset) break;
         off += p->next_entry_offset;
@@ -129,6 +125,23 @@ CpuSnap take_snap(const uint8_t* list, uint32_t pid, const ThreadRec* mine, ULON
         snap.mine[static_cast<uint32_t>(reinterpret_cast<uintptr_t>(mine[i].unique_thread))] =
             static_cast<uint64_t>(mine[i].kernel_time.QuadPart) + static_cast<uint64_t>(mine[i].user_time.QuadPart);
     return snap;
+}
+
+// The image name of a process in the system's process list, '?' for what is not ASCII; empty when it has none. Read only for a boost's line.
+std::string process_name(const uint8_t* list, uint64_t pid) {
+    std::string name;
+    for (size_t off = 0;;) {
+        const uint8_t* rec = list + off;
+        if (*reinterpret_cast<const uint64_t*>(rec + kProcIdOff) == pid) {
+            const USHORT len = *reinterpret_cast<const USHORT*>(rec + 0x38);
+            const wchar_t* nm = *reinterpret_cast<const wchar_t* const*>(rec + 0x40);
+            for (size_t i = 0; nm && i < len / sizeof(wchar_t); i++) name += nm[i] < 128 ? static_cast<char>(nm[i]) : '?';
+            return name;
+        }
+        const ULONG next = reinterpret_cast<const ProcRec*>(rec)->next_entry_offset;
+        if (!next) return name;
+        off += next;
+    }
 }
 
 const char* band_name(int host_prio) {
@@ -144,7 +157,8 @@ const char* band_name(int host_prio) {
 }
 
 // One line: the starved thread, its band and console cores, and the busiest threads of this process and the busiest other programs between
-// the two snapshots (ms of CPU). A starver of ours shows as a thread with about the whole window; none: another program or the system.
+// the two snapshots (ms of CPU; `list`: the process list of the later one, for the names). A starver of ours shows as a thread with about
+// the whole window; none: another program or the system.
 // The thread's host placement when it was found starved (before the boost changed it): affinity, ideal processor, the processor of one of
 // its last 16 SVCs (svc_dispatch samples it).
 std::string placement(const GuestThread& t) {
@@ -157,7 +171,7 @@ std::string placement(const GuestThread& t) {
     return buf;
 }
 
-void log_starvation(const GuestThread& t, const std::string& where, int ready_ms, const CpuSnap& a, const CpuSnap& b, uint64_t boost_no) {
+void log_starvation(const GuestThread& t, const std::string& where, int ready_ms, const CpuSnap& a, const CpuSnap& b, const uint8_t* list, uint64_t boost_no) {
     std::unordered_map<uint32_t, std::string> names;
     for (const ThreadRecord& r : diag_threads()) names[r.host_tid] = r.name;
     std::vector<std::pair<uint64_t, uint32_t>> mine;
@@ -183,10 +197,7 @@ void log_starvation(const GuestThread& t, const std::string& where, int ready_ms
         busy += buf;
     }
     for (size_t i = 0; i < procs.size() && i < 3; i++) {
-        std::string n;
-        auto it = b.names.find(procs[i].second);
-        if (it != b.names.end())
-            for (wchar_t c : it->second) n += c < 128 ? static_cast<char>(c) : '?';
+        std::string n = process_name(list, procs[i].second);
         if (n.empty()) n = procs[i].second == 0 ? "idle" : "pid " + std::to_string(procs[i].second);
         std::snprintf(buf, sizeof buf, "%s%s %.0f", other.empty() ? "" : ", ", n.c_str(), static_cast<double>(procs[i].first) / 10000.0);
         other += buf;
@@ -300,7 +311,7 @@ void loop(Guard* g, int poll_ms, int need_polls, int probe_polls) {
                     last_line = now;
                     if (quiet) NXLOG_W("sched", "(%llu more starvation boosts since the last line)", static_cast<unsigned long long>(quiet));
                     quiet = 0;
-                    log_starvation(*t, where, (s.ready_polls - 1) * poll_ms, hist.front(), hist.back(), n);
+                    log_starvation(*t, where, (s.ready_polls - 1) * poll_ms, hist.front(), hist.back(), buf.data(), n);
                 } else {
                     ++quiet;
                 }

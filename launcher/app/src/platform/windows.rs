@@ -49,6 +49,11 @@ pub fn default_game_dir(program_dir: &Path) -> PathBuf {
     program_dir.to_path_buf()
 }
 
+/// Only a Mac has iCloud Drive as a part of the system.
+pub fn icloud_folders() -> Vec<PathBuf> {
+    Vec::new()
+}
+
 pub fn game_mode() -> bool {
     false
 }

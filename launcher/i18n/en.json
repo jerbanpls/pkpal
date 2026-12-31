@@ -53,6 +53,7 @@
   "play.unfinished": "Set up has not finished. Continue it first.",
   "play.rest_note": "PKPal is still preparing shaders. You can play now: it waits meanwhile and goes on after the game. Until it is done, the game may stop for a moment when it shows something new.",
   "play.make_report": "Save logs for a bug report",
+  "play.icloud": "Your saves are in iCloud Drive. It can rename or take away files while you play, and a save can be lost. Copy the save folder to a place outside iCloud Drive. Then choose the copy here: {page}, {setting}.",
   "together.link_play_title": "Link Play",
   "together.link_play": "How the game connects",
   "together.off": "Off",

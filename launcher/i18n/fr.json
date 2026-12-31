@@ -53,6 +53,7 @@
   "play.unfinished": "L'installation n'est pas terminée. Reprenez-la d'abord.",
   "play.rest_note": "PKPal prépare encore des shaders. Vous pouvez déjà jouer : il attend pendant ce temps et reprend après le jeu. D'ici là, le jeu peut s'arrêter un instant quand il affiche quelque chose de nouveau.",
   "play.make_report": "Enregistrer les journaux pour signaler un bug",
+  "play.icloud": "Vos sauvegardes sont dans iCloud Drive. Il peut renommer ou retirer des fichiers pendant que vous jouez, et une sauvegarde peut être perdue. Copiez le dossier des sauvegardes hors d'iCloud Drive. Choisissez ensuite la copie ici : {page}, {setting}.",
   "together.link_play_title": "Link Play",
   "together.link_play": "Comment le jeu se connecte",
   "together.off": "Désactivé",
