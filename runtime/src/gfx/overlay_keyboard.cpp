@@ -120,7 +120,7 @@ bool Overlay::Impl::kb_poll() {
     kb_keys = !kb_steam_want;
     if (now_id) {
         kb_req = std::move(r);
-        for (std::string* t : {&kb_req.title, &kb_req.header, &kb_req.sub, &kb_req.guide, &kb_req.ok_text}) *t = fold_punct(*t);
+        for (std::string* t : {&kb_req.title, &kb_req.header, &kb_req.sub, &kb_req.guide, &kb_req.refused, &kb_req.ok_text}) *t = fold_punct(*t);
         kb_text = utf8_to_u32(kb_req.initial);
         if (kb_req.max_len && kb_text.size() > kb_req.max_len) kb_text.resize(kb_req.max_len);
         kb_caret = kb_text.size();
@@ -290,6 +290,7 @@ void Overlay::Impl::draw_keyboard(double now_s) {
         ImGui::PushTextWrapPos(0.f);
         if (!kb_req.header.empty()) ImGui::TextUnformatted(kb_req.header.c_str());
         if (!kb_req.sub.empty()) ImGui::TextDisabled("%s", kb_req.sub.c_str());
+        if (!kb_req.refused.empty()) ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.25f, 1.0f), "%s", kb_req.refused.c_str());
         ImGui::PopTextWrapPos();
 
         // the text field: drawn here, not an ImGui InputText, so the keyboard, the pad and the mouse all edit the same text and caret

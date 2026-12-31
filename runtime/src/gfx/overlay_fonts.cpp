@@ -85,7 +85,7 @@ void Overlay::Impl::kb_load_fonts() {
     const auto lacking = [&] {
         const auto lacks = [font](char32_t c) { return is_cjk(c) && !font->IsGlyphInFont(static_cast<ImWchar>(c)); };
         if (std::ranges::any_of(kb_text, lacks)) return true;
-        for (const std::string* t : {&kb_req.title, &kb_req.header, &kb_req.sub, &kb_req.guide, &kb_req.ok_text})
+        for (const std::string* t : {&kb_req.title, &kb_req.header, &kb_req.sub, &kb_req.guide, &kb_req.refused, &kb_req.ok_text})
             if (std::ranges::any_of(utf8_to_u32(*t), lacks)) return true;
         return false;
     };

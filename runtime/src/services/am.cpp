@@ -840,7 +840,7 @@ void swkbd_start(const std::shared_ptr<AppletState>& ap) {
 }
 
 // The application's text check answer (SwkbdTextCheck). Success or Confirm submits the text. Failure or Silent: with the prompt the
-// player is asked again (the game's message as the guide text); without it the same text would come back, so the keyboard cancels.
+// player is asked again, with the game's message; without it the same text would come back, so the keyboard cancels.
 // The caller holds mu().
 void swkbd_interactive(const std::shared_ptr<AppletState>& ap) {
     AppletState& a = *ap;
@@ -857,7 +857,7 @@ void swkbd_interactive(const std::shared_ptr<AppletState>& ap) {
     const std::string why = a.utf8 ? read_u8_text(*d, 4, kSwkbdStringSize) : read_u16_text(*d, 4, kSwkbdStringSize / 2);
     NXLOG_W("am", "swkbd: the game rejected the text (text check result %u: \"%s\")", check, why.c_str());
     if (prompt_flag().load() && !nxrt::config_has("applet", "swkbd_text")) {
-        if (!why.empty()) a.req.guide = why;
+        a.req.refused = why;
         a.req.initial = utf16_to_utf8(a.text);
         swkbd_prompt_async(ap);
     } else {

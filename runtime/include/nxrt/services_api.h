@@ -72,6 +72,7 @@ namespace swkbdui {
 struct Request {
     std::string title;        // the window title (the game's name)
     std::string header, sub, guide, ok_text, initial;   // UTF-8, from the keyboard config and work buffer
+    std::string refused;      // why the game did not take the last answer, in its own words; the question is asked again
     uint32_t max_len = 0;     // characters, 0 = no limit
     uint32_t min_len = 0;
     bool password = false;
