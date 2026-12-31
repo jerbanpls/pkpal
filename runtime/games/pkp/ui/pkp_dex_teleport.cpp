@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <iterator>
 
+#include "core/pkp_frame_time.h"
 #include "core/pkp_guest.h"
 #include "core/pkp_layout.h"
 #include "core/pkp_settings.h"
@@ -28,7 +29,8 @@ constexpr uint64_t kMinus = 1ull << 11;
 constexpr uint16_t kPromptGuide = 158, kMinusGuide = 90;   // Search, whose part is ours here; Save & Quit, whose button is Minus
 constexpr uint32_t kPageSets[] = {0x03, 0x33, 0x35, 0x78};  // the entry page's sets (main + 0x294c300, read at 0x10a6db8)
 constexpr uint32_t kCancel = 0xffff;                        // a request: forget the last one
-constexpr uint32_t kPageGap = 2, kQuietFrames = 15;
+constexpr uint32_t kPageGap = 2;                            // frames
+constexpr float kQuiet = 0.5f;                              // seconds
 constexpr int kReach = 3;                                   // cells around the resident
 
 enum Label : int { kGo, kReady, kMissing, kIndoors, kPlayerIndoors, kNoPlace, kOnline };
@@ -47,7 +49,9 @@ struct State {
     int shown = -1, asked = -1;        // the label on the screen, the label the widget was last filled for
     bool added[std::size(kPageSets)] = {};
     // the game's side
-    uint32_t go = 0, quiet = 0;
+    uint32_t go = 0;
+    FrameTime time;
+    float quiet = 0;                   // seconds every screen is closed
     uint8_t stage = 0;
 } g;
 
@@ -160,6 +164,7 @@ void warp(::Ctx* c, uint64_t player, const Cell& to) {
 
 void frame(::Ctx* c) {
     ++g.tick;
+    const float passed = g.time.step();
     Cell to{};
     if (const uint32_t ask = g.ask.exchange(0)) {
         g.go = 0;
@@ -175,7 +180,7 @@ void frame(::Ctx* c) {
     const uint64_t pm = guest::deref(g.base + layout::kPlayerManager), player = pm ? guest::deref(pm + layout::kManagerPlayer) : 0;
     const bool busy = !screens || rd<uint64_t>(screens + 8) != 0 || !player || (rd<uint8_t>(player + layout::kInputLock) & layout::kInputLockBit);
     if (busy) g.quiet = 0;
-    if (busy || ++g.quiet < kQuietFrames) return;
+    if (busy || (g.quiet += passed) < kQuiet) return;
     const uint32_t creature = g.go;
     const uint8_t stage = g.stage;
     g.go = 0;
