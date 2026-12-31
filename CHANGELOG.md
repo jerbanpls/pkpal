@@ -26,6 +26,9 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 ### Vanilla Mode
 - **One Switch for the Plain Game:** PKPal's **Settings**, under **Gameplay**. No mod or cheat runs while it is on, and your switches keep their settings.
 
+### Playing Together
+- **Cloud Islands With a VPN or Another Network:** The other players get the address that leads to your server, also after your network changes.
+
 ## PKPal 1.0.0-pre6
 
 This update fixes the same three game bugs as game update 3.0.1, makes setup faster, and lets you play sooner.

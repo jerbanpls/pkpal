@@ -23,12 +23,16 @@ bool udp_send(Handle h, uint32_t ip, uint16_t port, const void* p, size_t n);
 int udp_recv(Handle h, void* p, size_t cap, uint32_t* ip, uint16_t* port);
 void udp_close(Handle h);
 
+// This device's own address on the way to `to` (host order), 0 when there is none. It asks the route; nothing is sent.
+uint32_t route_address(uint32_t to);
+constexpr uint32_t kInternet = 0xC0000201u;   // 192.0.2.1 (TEST-NET-1, nobody's address) takes the way to the internet
+
 // This device's address on its home network, for lan Link Play: an up, non-loopback IPv4 address on a home network (10/8, 172.16/12,
 // 192.168/16, 169.254/16) whose netmask leaves room for other devices (/29 or wider: a phone's mobile-data link is a /30 or /32 point to
-// point link, a tailnet address a /32), preferring `prefer` (the address the route to the internet uses) when it is one of them.
+// point link, a tailnet address a /32), preferring the one on the way to the internet when it is one of them.
 // *bcast: that network's broadcast address. *seen: every address looked at and why it was or was not taken, for the log.
 // false when none qualifies.
-bool home_address(uint32_t prefer, uint32_t* ip, uint32_t* bcast, std::string* seen);
+bool home_address(uint32_t* ip, uint32_t* bcast, std::string* seen);
 
 // TCP listener on 0.0.0.0:port. kBad with a reason in *err.
 Handle tcp_listen(uint16_t port, std::string* err);

@@ -16,6 +16,7 @@
 #include <ws2tcpip.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -24,6 +25,7 @@
 
 #include "nxrt/log.h"
 #include "nxrt/write_watch.h"
+#include "../net/lan_sock.h"
 #include "../net/win_sock.h"
 #if !defined(_WIN32)
 #include <cerrno>
@@ -44,7 +46,7 @@ struct Sock {
     uint64_t counter = 0;
     std::mutex mu;                    // the counter and the wake byte
     int type = vsock::kSockStream;
-    bool as_local = false;            // a datagram socket the game bound to this PC's address: bound to any address, named as asked
+    uint32_t as_local = 0;            // a datagram socket the game bound to this PC's address: bound to any address, named as asked (0: not)
     std::map<uint64_t, int32_t> opts;   // (level << 32 | option) -> the last int set: read back by getsockopt (gRPC verifies what it set)
     ~Sock() {
         if (s != INVALID_SOCKET) closesocket(s);
@@ -222,21 +224,26 @@ vsock::Ret socket(int domain, int type, int protocol) {
 }
 
 uint32_t local_ip() {
-    static const uint32_t ip = [] {
-        uint32_t out = 0x7F000001u;
-        if (!vnet::ensure_winsock()) return out;
-        const SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (s == INVALID_SOCKET) return out;
-        sockaddr_in to = to_sa({0xC0000201u, 9});   // 192.0.2.1 (TEST-NET-1): connecting a UDP socket sends nothing, it only picks the route
-        sockaddr_in me{};
-        int len = sizeof me;
-        if (::connect(s, reinterpret_cast<sockaddr*>(&to), sizeof to) == 0 && ::getsockname(s, reinterpret_cast<sockaddr*>(&me), &len) == 0 &&
-            me.sin_addr.s_addr != 0)
-            out = ntohl(me.sin_addr.s_addr);
-        closesocket(s);
-        NXLOG_I("net", "host: this PC's address for peers is %u.%u.%u.%u", out >> 24, (out >> 16) & 255, (out >> 8) & 255, out & 255);
-        return out;
-    }();
+    using Clock = std::chrono::steady_clock;
+    static std::mutex mu;
+    static uint32_t ip = 0;
+    static Clock::time_point at;
+    std::lock_guard<std::mutex> lk(mu);
+    const Clock::time_point now = Clock::now();
+    if (ip && now - at < std::chrono::seconds(1)) return ip;   // looked up again soon: Wi-Fi changes, a VPN starts, the device sleeps
+    at = now;
+    // With Cloud Islands the address on the way to the server: the other players are there, and a VPN may hold the way to the internet.
+    // A server on this device says nothing about the network.
+    const uint32_t server = cloud::enabled() ? cloud::server_ip() : 0;
+    uint32_t found = server && (server >> 24) != 127 ? lan_sock::route_address(server) : 0;
+    const bool by_server = found != 0;
+    if (!found) found = lan_sock::route_address(lan_sock::kInternet);
+    if (!found) found = 0x7F000001u;
+    if (found != ip)
+        NXLOG_I("net", "host: this device's address for peers is %s (%s)%s", net::format_v4(found).c_str(),
+                by_server ? "the way to the Cloud Islands server" : found == 0x7F000001u ? "no network" : "the way to the internet",
+                ip ? (", was " + net::format_v4(ip)).c_str() : "");
+    ip = found;
     return ip;
 }
 
@@ -375,7 +382,7 @@ vsock::Ret bind(int fd, vsock::Addr a) {
     NXLOG_D("net", "host: bind fd %d to %u.%u.%u.%u:%u", fd, a.ip >> 24, (a.ip >> 16) & 255, (a.ip >> 8) & 255, a.ip & 255, a.port);
     if (sk->type == vsock::kSockDgram && a.ip == local_ip() && a.ip != 0x7F000001u) {
         // Winsock cannot send from a socket bound to the LAN address to 127.0.0.1 (a STUN server on this PC): bind to any address.
-        sk->as_local = true;
+        sk->as_local = a.ip;
         a.ip = 0;
     }
     sockaddr_in sa = to_sa(a);
@@ -577,7 +584,7 @@ vsock::Ret getsockname(int fd, vsock::Addr* a) {
     int len = sizeof sa;
     if (::getsockname(sk->s, reinterpret_cast<sockaddr*>(&sa), &len) != 0) return wsafail();
     *a = from_sa(sa);
-    if (sk->as_local && a->ip == 0) a->ip = local_ip();
+    if (sk->as_local && a->ip == 0) a->ip = sk->as_local;
     if (sk->type == vsock::kSockDgram)
         NXLOG_D("net", "host: udp fd %d is %u.%u.%u.%u:%u", fd, a->ip >> 24, (a->ip >> 16) & 255, (a->ip >> 8) & 255, a->ip & 255, a->port);
     return {0, 0};

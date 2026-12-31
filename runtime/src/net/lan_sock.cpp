@@ -26,7 +26,21 @@ sockaddr_in any_addr(uint16_t port) {
 
 }  // namespace
 
-bool home_address(uint32_t prefer, uint32_t* ip, uint32_t* bcast, std::string* seen) {
+uint32_t route_address(uint32_t to) {
+    if (!vnet::ensure_winsock()) return 0;
+    const SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return 0;
+    sockaddr_in there = any_addr(9), me{};
+    there.sin_addr.s_addr = htonl(to);
+    int len = sizeof me;
+    const bool ok = ::connect(s, reinterpret_cast<const sockaddr*>(&there), sizeof there) == 0 &&   // of a UDP socket: only picks the route
+                    ::getsockname(s, reinterpret_cast<sockaddr*>(&me), &len) == 0;
+    closesocket(s);
+    return ok ? ntohl(me.sin_addr.s_addr) : 0;
+}
+
+bool home_address(uint32_t* ip, uint32_t* bcast, std::string* seen) {
+    const uint32_t prefer = route_address(kInternet);
     bool found = false;
     for (const vnet::LocalAddr& a : vnet::local_ipv4()) {
         const char* why = nullptr;

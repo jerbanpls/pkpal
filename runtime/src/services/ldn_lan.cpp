@@ -113,7 +113,7 @@ public:
         // Picked at every Initialize from the device's addresses, not the route to the internet: a phone's internet route may be its
         // mobile data (a point to point address), where no console is, and its Wi-Fi may come back later.
         std::string seen;
-        if (!lan_sock::home_address(netsvc::host::local_ip(), &local_, &bcast_, &seen)) {
+        if (!lan_sock::home_address(&local_, &bcast_, &seen)) {
             local_ = netsvc::host::local_ip();
             bcast_ = (local_ & 0xFFFFFF00u) | 0xFFu;
             NXLOG_W("net", "ldn lan: no address on a home network (%s): using %s; other devices may not see this one", seen.c_str(),
