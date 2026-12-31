@@ -81,6 +81,14 @@ pub fn memory() -> Option<Memory> {
     system::memory().filter(|m| m.total > 0)
 }
 
+/// The same, with what programs have reserved but not used counted as free: only Windows takes that off.
+pub fn memory_with_reserved() -> Option<Memory> {
+    #[cfg(windows)]
+    return system::memory_with_reserved().filter(|m| m.total > 0);
+    #[cfg(not(windows))]
+    memory()
+}
+
 /// The first processor.
 pub fn processor() -> Processor {
     let Processor { brand, microcode } = system::processor();

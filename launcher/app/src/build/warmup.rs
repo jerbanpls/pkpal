@@ -23,7 +23,7 @@ fn wanted(game_dir: &Path) -> bool {
 
 /// A game that fails here only means fewer shaders were collected: it is logged, and Set up goes on.
 pub(super) fn run(job: &Job, game_dir: &Path, share: Range<f32>) -> Result<()> {
-    let mut guard = Guard::new(job, game_dir, 1);
+    let mut guard = Guard::for_game(job, game_dir);
     if wanted(game_dir) && !guard.has_room() {
         job.log("the first run in the background is left out: too little memory is free");
     } else if wanted(game_dir) {

@@ -47,6 +47,7 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Performance Mode:** One switch in the app's **Settings**, under **Display**, raises the frame rate for a softer, blockier picture without cast shadows: on our Razr 2024 from about 11 to between 21 and 25 frames per second, standing in a town. It is off, and switching it off brings your own values back. (Android)
 
 ### Fixes
+- **First Run in Set Up:** On Windows PCs with 16 GB of memory, Set up ended the game's hidden first run after a few seconds. That run finds shaders before you play, and now it takes its full minute. (Windows)
 - **Mouse Indoors:** The mouse now turns the camera inside houses and rooms and when you look around, and a click uses your move there too.
 - **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)
 - **Overlays and Recorders:** If another program's overlay keeps the game's graphics from starting, PKPal starts them once more without it. (Windows and Linux)

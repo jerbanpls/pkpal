@@ -72,12 +72,13 @@ pub(super) trait Pc {
 
 struct ThisPc {
     game_dir: PathBuf,
+    memory: fn() -> Option<Memory>,
     begun: Instant,
 }
 
 impl Pc for ThisPc {
     fn memory(&self) -> Option<Memory> {
-        this_pc::memory()
+        (self.memory)()
     }
 
     fn drive(&self) -> Option<u64> {
@@ -131,7 +132,12 @@ fn size(bytes: u64) -> String {
 impl<'a> Guard<'a> {
     /// `jobs`: the most that may run at once.
     pub fn new(job: &'a Job, game_dir: &Path, jobs: usize) -> Guard<'a> {
-        Guard::on(job, Box::new(ThisPc { game_dir: game_dir.into(), begun: Instant::now() }), jobs)
+        Guard::on(job, Box::new(ThisPc { game_dir: game_dir.into(), memory: this_pc::memory, begun: Instant::now() }), jobs)
+    }
+
+    /// For the game itself: it reserves about 11 GB at its start and uses a part of them.
+    pub fn for_game(job: &'a Job, game_dir: &Path) -> Guard<'a> {
+        Guard::on(job, Box::new(ThisPc { game_dir: game_dir.into(), memory: this_pc::memory_with_reserved, begun: Instant::now() }), 1)
     }
 
     fn on(job: &'a Job, pc: Box<dyn Pc + 'a>, jobs: usize) -> Guard<'a> {

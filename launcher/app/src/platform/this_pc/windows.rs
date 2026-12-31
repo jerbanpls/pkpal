@@ -133,11 +133,19 @@ unsafe fn network(connection: &INetworkConnection) -> Result<(String, bool)> {
     Ok((guid_text(connection.GetAdapterId()?.to_u128()), public))
 }
 
-pub fn memory() -> Option<Memory> {
+fn memory_status() -> Option<MEMORYSTATUSEX> {
     let mut status = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    Some(status)
+}
+
+pub fn memory() -> Option<Memory> {
     // programs also end when the page file cannot grow, with memory still free
-    Some(Memory { total: status.ullTotalPhys, free: status.ullAvailPhys.min(status.ullAvailPageFile) })
+    memory_status().map(|s| Memory { total: s.ullTotalPhys, free: s.ullAvailPhys.min(s.ullAvailPageFile) })
+}
+
+pub fn memory_with_reserved() -> Option<Memory> {
+    memory_status().map(|s| Memory { total: s.ullTotalPhys, free: s.ullAvailPhys })
 }
 
 pub fn free_space(dir: &Path) -> Option<u64> {
