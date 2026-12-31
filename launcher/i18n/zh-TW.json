@@ -53,6 +53,7 @@
   "play.unfinished": "安裝尚未完成，請先繼續安裝。",
   "play.rest_note": "PKPal 仍在準備著色器。現在就可以玩：遊戲時會暫停準備，遊戲結束後繼續。完成之前，遊戲顯示新內容時可能會短暫停頓。",
   "play.make_report": "儲存用於回報問題的記錄",
+  "play.icloud": "你的存檔在 iCloud Drive 中。遊戲執行時，它可能會重新命名或移走檔案，存檔可能會遺失。請把存檔資料夾複製到 iCloud Drive 之外的位置，然後在這裡選擇複製的資料夾：{page}，{setting}。",
   "together.link_play_title": "連線遊玩",
   "together.link_play": "遊戲的連線方式",
   "together.off": "關閉",

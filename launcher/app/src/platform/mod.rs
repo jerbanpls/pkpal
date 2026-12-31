@@ -4,7 +4,7 @@
 //! here, and each of linux.rs, macos.rs and windows.rs has that function with the same signature. What Linux and macOS share is in
 //! unix.rs.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -46,6 +46,17 @@ pub use system::killed;
 /// `wake_pointer()`: after the game's window gave way to ours, Windows reports no move for a mouse that rests, and winit drops the clicks
 /// of a mouse it has seen no move of. One pixel to the side is a move. Nothing on the other systems.
 pub use system::wake_pointer;
+
+/// iCloud Drive keeps this folder, or will once it is made: it may rename or take away files while the game writes them. Reads the disk.
+pub fn in_icloud(folder: &Path) -> bool {
+    inside(folder, &system::icloud_folders())
+}
+
+/// Links are followed: Desktop and Documents may be links into the drive, or the drive may hold links to them.
+fn inside(folder: &Path, places: &[PathBuf]) -> bool {
+    let Some(folder) = folder.ancestors().find_map(|part| part.canonicalize().ok()) else { return false };
+    places.iter().filter_map(|place| place.canonicalize().ok()).any(|place| folder.starts_with(place))
+}
 
 /// The game runs, started by this launcher or not.
 pub fn game_running() -> bool {
@@ -156,6 +167,20 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(200));
         // SAFETY: signal 0 only asks whether the process is there
         assert_eq!(unsafe { libc::kill(grandchild, 0) }, -1);
+    }
+
+    #[test]
+    fn a_folder_is_inside_through_links_too() {
+        let dir = crate::fsutil::TestDir::new("inside");
+        let (drive, documents) = (dir.join("drive"), dir.join("Documents"));
+        std::fs::create_dir_all(&drive).unwrap();
+        std::fs::create_dir_all(documents.join("PKPal")).unwrap();
+        std::os::unix::fs::symlink(&documents, drive.join("Documents")).unwrap();
+        let places = [drive.clone(), drive.join("Documents"), drive.join("Desktop")];
+        assert!(inside(&drive.join("not yet/save"), &places));
+        assert!(inside(&documents.join("PKPal/save"), &places));
+        assert!(!inside(&dir.join("elsewhere/save"), &places));
+        assert!(!inside(&documents, &[]));
     }
 
     #[test]

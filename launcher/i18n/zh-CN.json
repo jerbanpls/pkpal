@@ -53,6 +53,7 @@
   "play.unfinished": "安装尚未完成，请先继续安装。",
   "play.rest_note": "PKPal 仍在准备着色器。现在就可以玩：游戏时会暂停准备，游戏结束后继续。完成之前，游戏显示新内容时可能会短暂停顿。",
   "play.make_report": "保存用于反馈问题的日志",
+  "play.icloud": "你的存档在 iCloud Drive 中。游戏运行时，它可能会重命名或移走文件，存档可能会丢失。请把存档文件夹复制到 iCloud Drive 之外的位置，然后在这里选择复制的文件夹：{page}，{setting}。",
   "together.link_play_title": "联机游玩",
   "together.link_play": "游戏的连接方式",
   "together.off": "关闭",

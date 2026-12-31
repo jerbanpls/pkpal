@@ -53,6 +53,7 @@
   "play.unfinished": "Penyiapan belum selesai. Lanjutkan dulu.",
   "play.rest_note": "PKPal masih menyiapkan shader. Kamu sudah bisa bermain: PKPal menunggu dulu dan lanjut setelah game ditutup. Sampai selesai, game bisa berhenti sebentar saat menampilkan sesuatu yang baru.",
   "play.make_report": "Simpan log untuk laporan bug",
+  "play.icloud": "Data simpananmu ada di iCloud Drive. iCloud Drive bisa mengganti nama atau memindahkan file saat kamu bermain, dan data simpanan bisa hilang. Salin folder simpanan ke tempat di luar iCloud Drive. Lalu pilih salinannya di sini: {page}, {setting}.",
   "together.link_play_title": "Link Play",
   "together.link_play": "Cara game terhubung",
   "together.off": "Mati",

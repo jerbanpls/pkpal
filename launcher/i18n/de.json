@@ -53,6 +53,7 @@
   "play.unfinished": "Die Einrichtung ist nicht fertig. Setze sie zuerst fort.",
   "play.rest_note": "PKPal bereitet noch Shader vor. Du kannst schon spielen: Es wartet so lange und macht nach dem Spiel weiter. Bis es fertig ist, kann das Spiel kurz stocken, wenn es etwas Neues zeigt.",
   "play.make_report": "Protokolle für eine Fehlermeldung speichern",
+  "play.icloud": "Deine Spielstände liegen in iCloud Drive. Es kann Dateien umbenennen oder auslagern, während du spielst, und ein Spielstand kann verloren gehen. Kopiere den Spielstandordner an einen Ort außerhalb von iCloud Drive. Wähle die Kopie dann hier aus: {page}, {setting}.",
   "together.link_play_title": "Link Play",
   "together.link_play": "Wie sich das Spiel verbindet",
   "together.off": "Aus",
