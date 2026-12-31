@@ -61,9 +61,13 @@ struct SectionObj : Obj {
     int fd = -1;
     uint64_t size = 0;
     std::string name;
+    // Android, a section in a file ([memory] section_dir): these byte ranges [first, second) are in busy_fd (a memfd) in every view
+    int busy_fd = -1;
+    std::vector<std::pair<uint64_t, uint64_t>> busy;
     explicit SectionObj() : Obj(Kind::Section) {}
     ~SectionObj() override {
         if (fd >= 0) ::close(fd);
+        if (busy_fd >= 0) ::close(busy_fd);
 #if !defined(__ANDROID__)   // a memfd has no name (CreateFileMappingW)
         if (!name.empty()) ::shm_unlink(name.c_str());
 #endif
@@ -729,6 +733,35 @@ constexpr uint64_t kSectionFileNeed = (45ull << 30) / 10 + (1ull << 30);
     return false;
 }
 
+// [memory] section_busy: parts of a section file in MiB ("5436-5512,9708-9749"). The kernel writes every changed page of a file to the
+// flash within seconds, again and again for the ones the game writes all the time. Those parts are anonymous shared memory instead.
+[[maybe_unused]] static void keep_busy_parts(SectionObj& s) {
+#if defined(__ANDROID__)
+    const std::string list = nxrt::config_get_str("memory", "section_busy", "");
+    uint64_t sum = 0;
+    for (const char* p = list.c_str(); *p;) {
+        char* e = nullptr;
+        const uint64_t a = std::strtoull(p, &e, 10) << 20;
+        if (e == p || *e != '-') break;
+        const uint64_t b = std::min<uint64_t>(std::strtoull(p = e + 1, &e, 10) << 20, s.size);
+        if (e == p) break;
+        if (a < b && (s.busy.empty() || a >= s.busy.back().second)) { s.busy.emplace_back(a, b); sum += b - a; }
+        p = *e == ',' ? e + 1 : e;
+        if (*e && *e != ',') break;
+    }
+    if (s.busy.empty()) return;
+    s.busy_fd = ::memfd_create("nxrt-section-busy", MFD_CLOEXEC);
+    if (s.busy_fd < 0 || ::ftruncate(s.busy_fd, static_cast<off_t>(s.size)) != 0) {
+        NXLOG_W("mem", "section file: its busy parts stay in the file (errno %d)", errno);
+        s.busy.clear();
+        return;
+    }
+    NXLOG_I("mem", "section file: %zu busy parts, %llu MiB, in anonymous shared memory", s.busy.size(), static_cast<unsigned long long>(sum >> 20));
+#else
+    (void)s;
+#endif
+}
+
 HANDLE CreateFileMappingW(HANDLE file, void*, DWORD protect, DWORD hi, DWORD lo, LPCWSTR) {
     if (file != INVALID_HANDLE_VALUE) {
         // A named file mapping over a real file is not used by the runtime; refuse rather than silently alias the fd.
@@ -764,6 +797,7 @@ HANDLE CreateFileMappingW(HANDLE file, void*, DWORD protect, DWORD hi, DWORD lo,
             auto* s = new SectionObj();
             s->fd = fd;
             s->size = size;
+            keep_busy_parts(*s);
             return s;
         }
         NXLOG_W("mem", "section file in %s failed (errno %d): anonymous shared memory instead", dir.c_str(), errno);
@@ -889,6 +923,15 @@ LPVOID MapViewOfFileEx(HANDLE section, DWORD access, DWORD hi, DWORD lo, SIZE_T 
     if (want && reinterpret_cast<uintptr_t>(p) != want) {
         ::munmap(p, bytes);
         SetLastError(ERROR_INVALID_ADDRESS);
+        return nullptr;
+    }
+    // Every view of the section has its busy parts from the same memfd, or there is no view: two backings would hold two contents.
+    for (const auto& [first, second] : s->busy) {
+        const uint64_t a = std::max(first, off), b = std::min(second, off + bytes);
+        if (a >= b) continue;
+        if (::mmap(static_cast<uint8_t*>(p) + (a - off), b - a, prot, MAP_SHARED | MAP_FIXED, s->busy_fd, static_cast<off_t>(a)) != MAP_FAILED) continue;
+        nxos_set_error_from_errno(errno);
+        ::munmap(p, bytes);
         return nullptr;
     }
 
