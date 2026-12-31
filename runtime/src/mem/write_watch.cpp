@@ -108,7 +108,9 @@ uint64_t bit(uint64_t page) { return uint64_t{1} << (page & 63); }
 // host page the union of its guest pages' protections (os_posix_mem.cpp, host_page_protect): arming one 4 KiB guest page of a
 // 16 KiB host page would leave the page writable, so the fault this tracker lives on would never come and the owner's copy would
 // go stale. Every range arm(), guard() and release_page() touch is rounded out to the host page and the bits go with it, so the
-// bitmap and the protection always agree. On a 4 KiB host page these helpers change nothing.
+// bitmap and the protection always agree. Only `valid` is not rounded out: the owner has a current copy of the pages it armed, not of
+// their neighbours. A host page the region covers only in part is never armed: the rest of it stays writable, and with it the whole page
+// (region_create bans it). On a 4 KiB host page these helpers change nothing.
 uint64_t host_pages() {
     static const uint64_t n = [] {
         SYSTEM_INFO si{};
@@ -118,11 +120,13 @@ uint64_t host_pages() {
     return n;
 }
 
-// The guest pages of the host page `page` shares, clamped to the region.
+// The guest pages of the host page `page` shares, clamped to the region (whose first page may lie inside a host page).
 void host_group(const Region* r, uint64_t page, uint64_t& first, uint64_t& count) {
     const uint64_t n = host_pages();
-    first = page & ~(n - 1);
-    count = std::min(n, r->npages - first);
+    const uint64_t before = (r->base / kPage) & (n - 1);      // guest pages of the first host page that lie before the region
+    const uint64_t start = (page + before) & ~(n - 1);
+    first = start > before ? start - before : 0;
+    count = std::min(start + n - before, r->npages) - first;
 }
 
 // [first, first + count) rounded out to whole host pages (clamped to the region): first and count in, first and count out.
@@ -468,6 +472,12 @@ Region* region_create(uint64_t addr, uint64_t size) {
     r->nsum = (r->nwords + 63) / 64;
     r->wsum.reset(new std::atomic<uint64_t>[r->nsum]);
     for (uint64_t i = 0; i < r->nsum; ++i) r->wsum[i].store(0, std::memory_order_relaxed);
+    for (const uint64_t edge : {uint64_t{0}, r->npages - 1}) {      // a host page the region covers only in part (never with 4 KiB host pages)
+        uint64_t f = 0, c = 0;
+        host_group(r.get(), edge, f, c);
+        const uint64_t at = r->base / kPage + f;
+        if (c < host_pages() || at % host_pages()) set_bits(r->ban.get(), f, c, true);
+    }
     {
         std::lock_guard<std::mutex> lk(g_mu);
         if (!g_veh) g_veh = AddVectoredExceptionHandler(1, on_fault);
@@ -527,6 +537,7 @@ uint64_t region_base(const Region* r) { return r ? r->base : 0; }
 bool arm(Region* r, uint64_t first, uint64_t count) {
     if (!r || !count || first >= r->npages || count > r->npages - first) return false;
     nxrt::HitchTimer ht(nxrt::kHpWwArm);
+    const uint64_t own_first = first, own_count = count;
     to_host_pages(r, first, count);
     // Asked before the region's lock (memory.cpp takes the two the other way round) and good while the count below stands still. The host's
     // answer costs a walk over the whole run of like pages, gigabytes of a heap, while every write fault of the region waits for the lock.
@@ -556,8 +567,9 @@ bool arm(Region* r, uint64_t first, uint64_t count) {
     }
     // Under the exclusive lock no fault is handled until both bits and protection are in place; a write that faults meanwhile waits and
     // then releases the page. A write that lands before the protection does not fault, and the owner's copy (made later) still sees it.
+    // The other pages of a shared host page are armed with it and stay as valid as they were.
     set_bits(r->prot.get(), first, count, true);
-    set_bits(r->valid.get(), first, count, true);
+    set_bits(r->valid.get(), own_first, own_count, true);
     DWORD was = 0;
     if (!VirtualProtect(reinterpret_cast<void*>(a), static_cast<SIZE_T>(n), PAGE_READONLY, &was)) {
         set_bits(r->valid.get(), first, count, false);
@@ -590,10 +602,17 @@ uint64_t owner_write_begin(Region* r, uint64_t first, uint64_t count) {
     uint64_t n = 0;
     while (n < count && test(r->valid.get(), first + n) && test(r->prot.get(), first + n) && !test(r->guard.get(), first + n)) ++n;
     if (!n) return 0;
+    uint64_t f = first, c = n;
+    to_host_pages(r, f, c);
     DWORD was = 0;
-    if (!VirtualProtect(reinterpret_cast<void*>(r->base + first * kPage), static_cast<SIZE_T>(n * kPage), PAGE_READWRITE, &was)) return 0;
-    set_bits(r->valid.get(), first, n, false);
-    set_bits(r->prot.get(), first, n, false);
+    if (!VirtualProtect(reinterpret_cast<void*>(r->base + f * kPage), static_cast<SIZE_T>(c * kPage), PAGE_READWRITE, &was)) return 0;
+    set_bits(r->valid.get(), f, c, false);
+    set_bits(r->prot.get(), f, c, false);
+    // the other pages of a shared host page became writable too: they count as written, as in release_page
+    for (const auto& [from, to] : {std::pair{f, first}, std::pair{first + n, f + c}}) {
+        set_bits(r->written.get(), from, to - from, true);
+        sum_mark(r, from, to - from);
+    }
     return n;
 }
 

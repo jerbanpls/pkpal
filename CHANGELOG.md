@@ -33,6 +33,17 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **Cloud Islands on Android:** You can copy the certificate file after you type the address of the server.
 - **A Player Who Lost the Connection:** The place in the visit is free again after about half a minute on Linux, Android, and macOS.
 
+### Saves
+- **Save Now:** It says "Not saved" when a save was refused, for example on a full disk.
+- **After a Failed Save:** An unfinished save is completed before anything new is written.
+- **Read-Only Copies:** You can keep saving after you bring in a save from a read-only drive.
+
+### Fixes
+- **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)
+- **Overlays and Recorders:** If another program's overlay keeps the game's graphics from starting, PKPal starts them once more without it. (Windows and Linux)
+- **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)
+- **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
+
 ## PKPal 1.0.0-pre6
 
 This update fixes the same three game bugs as game update 3.0.1, makes setup faster, and lets you play sooner.
