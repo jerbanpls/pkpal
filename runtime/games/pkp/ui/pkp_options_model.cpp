@@ -229,6 +229,12 @@ void PagedTab::open() {
     pull();
 }
 
+void PagedTab::enter() {
+    push();
+    now().enter();
+    pull();
+}
+
 void PagedTab::commit(Apply& x) {
     push();
     for (int p = 0; p < n_; ++p) pages_[p].model.commit(x);

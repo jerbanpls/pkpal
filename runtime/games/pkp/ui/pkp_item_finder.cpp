@@ -220,6 +220,7 @@ void start() {
 }
 
 bool ready(::Ctx* c) {
+    if (g_step == Step::Idle) start();   // switched on since the screen opened
     while (g_step == Step::Boxes || g_step == Step::Names) advance(c);
     return g_step == Step::Done && own_town(c);
 }
