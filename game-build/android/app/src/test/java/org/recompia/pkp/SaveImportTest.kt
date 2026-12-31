@@ -73,14 +73,28 @@ class SaveImportTest {
     }
 
     @Test
-    fun aWholeSaveFolderWithTheActivePlayersIsTakenAsItIs() {
+    fun aWholeSaveFolderReplacesItsPlayersAndThePhonesOthersStay() {
         val zip = tmp.newFolder()
-        save(File(zip, "save"), mine, "mine"); save(File(zip, "save"), stranger, "other")
+        // "new" and "old" are as long as each other: the size must not decide which one stays
+        save(File(zip, "save"), mine, "new"); save(File(zip, "save"), stranger, "other")
+        File(zip, "save/device").mkdirs(); File(zip, "save/device/d").writeText("new"); File(zip, "save/coop-uid.txt").writeText("ID")
         val out = stage(zip)
-        assertEquals("mine G00", out.text("account/$mine/G00/G00.BIN"))
+        assertEquals("new G00", out.text("account/$mine/G00/G00.BIN"))
+        assertEquals("meta of new", out.text("account/$mine.meta"))
         assertEquals("meta of other", out.text("account/$stranger.meta"))
-        assertFalse(File(out, "account/$second").exists())
-        assertTrue(File(stage(File(zip, "save/account")), "account/$mine/G00").isDirectory)
+        assertEquals("second G00", out.text("account/$second/G00/G00.BIN"))
+        assertEquals("meta of second", out.text("account/$second.meta"))
+        assertEquals("new", out.text("device/d"))
+        assertFalse(File(out, "device.meta").exists() || File(out, "account/$mine.commit").exists())
+        assertEquals("ID", out.text("coop-uid.txt"))
+        // the account folder alone, without one player's .meta: the rest of the phone's folder stays
+        File(zip, "save/account/$stranger.meta").delete(); File(zip, "save/account/$mine.meta").delete()
+        val only = stage(File(zip, "save/account"))
+        assertEquals("new G00", only.text("account/$mine/G00/G00.BIN"))
+        assertEquals("meta of old", only.text("account/$mine.meta"))
+        assertEquals(SaveImport.metaText(stranger), only.text("account/$stranger.meta"))
+        assertEquals("old", only.text("device/d"))
+        assertEquals("id", only.text("coop-uid.txt"))
     }
 
     @Test

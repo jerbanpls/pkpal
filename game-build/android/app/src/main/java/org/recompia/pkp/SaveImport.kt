@@ -10,8 +10,8 @@ import org.recompia.pkp.build.Node
 /**
  * What a picked zip or folder brings, laid out as the save folder that takes the present one's place. The rule is the PC launcher's
  * (launcher/app/src/players/import.rs): one player's save goes to the active player whoever it belonged to, as the game only looks at
- * `account/<the active player's key>`. A whole save folder that holds the active player's save among others (this app's own export) is
- * taken as it is.
+ * `account/<the active player's key>`. A whole save folder that holds the active player's save among others (this app's own export)
+ * replaces the players it holds; the phone's other players keep theirs.
  */
 object SaveImport {
     /**
@@ -34,7 +34,7 @@ object SaveImport {
 
     /**
      * Fills [into] from [picked] (only read) and [current], the files of the present save folder (only read); [key]: the active player's folder
-     * name. One player's save: everything of [current] but that player's, then the save. Throws [Refused]; what is in [into] is of no use then.
+     * name. What the import brings is never copied from [current], then it is added. Throws [Refused]; what is in [into] is of no use then.
      * [note] gets what the log should hold.
      */
     fun stage(picked: Node, current: SaveFolder, key: String, into: File, note: (String) -> Unit = {}) {
@@ -55,7 +55,7 @@ object SaveImport {
         fun state() = sources.flatMap { listing(it, it.name) }.sorted()
         val before = state()
         val copied = runCatching {
-            if (several) Copier.copy(sources[0], if (root != null) into else File(into, "account"), { false }) {}
+            if (several) all(found.map { it.name }, root, account, current, into)
             else one(found[0], root, current, key, into)
         }
         if (runCatching { state() }.getOrNull() != before) throw Refused(Refusal.CHANGED)
@@ -75,6 +75,26 @@ object SaveImport {
     private fun isWorld(root: Node?, picked: Node): Boolean {
         val world = root ?: listOfNotNull(picked, parent(picked)).firstOrNull { it.name == "account" }?.let(::parent) ?: return false
         return world.child("server.toml") != null || world.child("world-server")?.isDir == true
+    }
+
+    /**
+     * The players [names] of [account] and what else its save folder [root] holds, beside what only [current] has. Nothing that comes from
+     * both is copied from [current] first: [Copier.copy] takes a file of the same size for one that is there already.
+     */
+    private fun all(names: List<String>, root: Node?, account: Node, current: SaveFolder, into: File) {
+        val top = root?.children().orEmpty().map { it.name }.toSet().let { if ("device" in it || "device.meta" in it) it + setOf("device", "device.meta") else it }
+        val brought = account.children().map { it.name }.toSet()
+        for (e in current.entries()) Copier.copy(FileNode(File(current.dir, e)), File(into, e), { false }, skip = { n ->
+            val f = (n as FileNode).file
+            when (f.parentFile) {
+                current.dir -> f.name != "account" && f.name in top
+                // a player who comes along: only a .meta the import lacks stays
+                File(current.dir, "account") -> f.name in brought || (!f.name.endsWith(".meta") && names.any { f.name.startsWith(it, ignoreCase = true) })
+                else -> false
+            }
+        }) {}
+        Copier.copy(root ?: account, if (root != null) into else File(into, "account"), { false }) {}
+        for (name in names) File(into, "account/$name.meta").let { if (!it.isFile) it.writeText(metaText(name)) }
     }
 
     /** [root]: the save folder [save] is in, when there is one: its device save comes along. */

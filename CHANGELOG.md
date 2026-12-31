@@ -38,12 +38,14 @@ All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Se
 - **After a Failed Save:** An unfinished save is completed before anything new is written.
 - **Read-Only Copies:** You can keep saving after you bring in a save from a read-only drive.
 - **Safer Save Import:** A damaged or half-copied save is refused, and yours stays as it was. A save from a newer or modded game is taken.
+- **Several Players on Android:** Importing a whole save folder replaces only the players in it. The other players on your phone keep their saves.
 - **Moved Save Folder:** Fixed a save that was cut off and could not be finished after its folder was moved or copied.
 
 ### Fixes
 - **Finish Update:** PKPal now checks for free disk space before it builds the game again. (Windows, macOS, and Linux)
 - **Overlays and Recorders:** If another program's overlay keeps the game's graphics from starting, PKPal starts them once more without it. (Windows and Linux)
 - **Controllers with Simple Triggers:** ZL and ZR now work on controllers whose triggers are plain buttons. (Android)
+- **12 GB Phones with a Mali Graphics Chip:** They now use the memory savers however large their swap space is. (Android)
 - **Outdated Graphics Data:** Fixed objects that could keep an old look on devices with 16 KB memory pages. (Android and macOS)
 
 ## PKPal 1.0.0-pre6
