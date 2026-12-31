@@ -164,7 +164,7 @@ One module per feature, in four folders: `core/` (the base every module builds o
 | File | What it is |
 |---|---|
 | `core/pkp_feature.h` | `Feature`: what a module declares (install, remove, frame, game_frame, settings_changed, status_text) |
-| `core/pkp_game.cpp` | **the feature registry**: one ordered table (`kEntries`), with a comment saying why each order constraint exists. Each row is `mod(feature, switch...)` (a gameplay mod, named with its switches) or `port(feature)` (part of running the game on this platform); a compile-time check makes every mod switch belong to exactly one `mod()` row |
+| `core/pkp_game.cpp` | **the feature registry**: one ordered table (`kEntries`), with a comment saying why each order constraint exists. Each row is `mod(feature, switch...)` (a gameplay mod, named with its switches) or `extra(feature)` (a mod without a switch of its own) or `port(feature)` (part of running the game on this platform); a compile-time check makes every mod switch belong to exactly one `mod()` row |
 | `core/pkp_hook_set.h` | `HookSet`: every hook a module adds; the registry removes them all at stop |
 | `core/pkp_settings.h` + `core/pkp_settings_table.h` | **every `[pkp]` ini key declared once**: type, default, range, choices, when it applies, one-line doc. Extras are the rows wrapped in `gameplay(...)` (section 6); `opt_in(...)` makes one off by default, `hidden(...)` gives it no launcher row, `under(Switch, ...)` makes a key a setting of that mod. `pkp_settings_table.cpp` has `spec()`, the doc rows and the release check |
 | `core/pkp_guest.h` | the one set of guest read/write/call helpers |
@@ -179,9 +179,10 @@ One module per feature, in four folders: `core/` (the base every module builds o
 | `input/pkp_play.cpp` + `render/pkp_render_size`, `pkp_render_targets`, `pkp_aspect`, `pkp_wide_text`, `pkp_frame_rate`, `input/pkp_mouse_camera`, `pkp_mouse_mode` | play-mode hooks, one subsystem per file |
 
 The registry (`kEntries` in `core/pkp_game.cpp`) is the list of features and their order; read it there rather than from a copy here.
-Today its gameplay mods are jump, aim, title, sort, box tabs, craft, item edit, save now, cheats and achievements; walking speed and
-text speed have no switch (100 % and 0 are the game's own). A new module goes in the folder of its
-kind.
+A mod whose setting has a value that is the game's own (walking speed at 100 %) is an `extra()` row and has no switch. The mods shared with
+PKP2NX are in `mods/`, with the same keys: a fix in one project belongs in the other. A new module goes in the folder of its kind.
+**Vanilla Mode** (`[pkp] vanilla`, read once at start) leaves out every `mod()` and `extra()` row, but for one marked `in_vanilla` (it looks after
+what a save already holds: Bigger Stacks).
 
 ### 4.3 Launcher (`launcher/`)
 

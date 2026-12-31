@@ -10,6 +10,8 @@ PKPal's launcher (`launcher/app`) is a program of its own, and the code in it th
 
 Recompia's Linux launcher followed [pokopia-recomp-linux](https://github.com/tinfoil-chewer/pokopia-recomp-linux) (GPL-3.0), also for the pinned Linux Zig that Set up still uses. Its Save Editor page was built from [PokoHex](https://github.com/berichan/PokoHex) by berichan (GPL-3.0) with [BCnEncoder.Net](https://github.com/Nominom/BCnEncoder.NET) (MIT or Unlicense). PKPal's launcher has neither Proton nor a save editor in it.
 
+The mods in `runtime/games/pkp/mods/` are shared with [PKP2NX](https://github.com/jerbanpls/pkp2nx) (GPL-3.0-or-later). Unlimited Crafting Storage Range is by cycalo (Pokopia Editor, GPL-3.0-or-later), and the Water Gun's area is from [Simple Cheats](https://github.com/tenn6871/poch) by Doker (MIT, notice in the file).
+
 The Joy-Con 2 mouse mode follows [Pikantine](https://github.com/SpiderNic96/Pikantine) (GPL-3.0), an emulator build of the same game version: its clicks are the Joy-Con's R and ZR on the npad.
 
 The PKPal logo and the app icon with its P (made into files by `tools/art/draw_logo.py`) are drawn by Koi, used with permission.

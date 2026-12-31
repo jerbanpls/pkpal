@@ -14,6 +14,8 @@ original servers: their names lead to the address you typed, or nowhere. Without
 Everyone on the server needs the same game version. Players on one island also connect straight to each other, so you see each other's IP
 addresses. The island file travels unencrypted by default: use a server run by someone you trust. [PRIVACY.md](../../PRIVACY.md) has the details.
 
+Mods and cheats do not have to match. Those that change the world pause while others are on the island with you: [Mods](../mods.md#link-play-and-cloud-islands).
+
 ## The keys in `pkp.ini`
 
 ```ini

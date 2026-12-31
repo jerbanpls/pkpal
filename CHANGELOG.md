@@ -2,6 +2,30 @@
 
 Changes before PKPal 1.0.0, Recompia's own releases among them, are in [docs/recompia-changelog.md](https://github.com/jerbanpls/pkpal/blob/main/docs/recompia-changelog.md).
 
+## Next version
+
+PKPal now has the mods and cheats of PKP2NX, and a Vanilla Mode without any.
+
+**You must own the game and use your own copy of it, game update 3.0.0.** PKPal contains no game files.
+
+**How to Update:** Press **Update** in PKPal, then **Finish update**. PKPal translates the game's code once more for the mods, so this takes longer than a small update. Your saves, your settings, and the finished shaders are kept. On Android, the game is built once more.
+
+### New Mods and Cheats
+All of them are off. Turn them on in the game's **Settings**, or in PKPal's **Settings** under **Gameplay**. They are new here, so back up your save first. [What each one does](https://github.com/jerbanpls/pkpal/blob/main/docs/mods.md).
+
+| For | Mods |
+|---|---|
+| **Building** | Building Camera, Free Building, Undo, Look-At Info |
+| **Getting Around** | Auto-Run, Minimap, Resident Finder, Pokedex Teleport, Go Home When Stuck, Skip the Title |
+| **Keeping Track** | Daily Checklist, What's Missing, Item Finder, Legendary Tracker |
+| **Storage** | Crafting Range, Cheaters Chest, Bigger Portal Pod, Bigger Stacks |
+| **Pictures and Colors** | Free Photo Camera, Hide Screen Info, Camera Distance, Color Presets, Colorblind Assist |
+| **Fun** | Play as a Resident, Resident Battle, Your Own Music, Longer Days |
+| **Cheats** | Free Crafting, Gathering Boost, Longer Food Power-Ups, Water Gun Area, Finish Crafting Now, Building Time Skip |
+
+### Vanilla Mode
+- **One Switch for the Plain Game:** PKPal's **Settings**, under **Gameplay**. No mod or cheat runs while it is on, and your switches keep their settings.
+
 ## PKPal 1.0.0-pre6
 
 This update fixes the same three game bugs as game update 3.0.1, makes setup faster, and lets you play sooner.

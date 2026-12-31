@@ -79,8 +79,9 @@ Full list: [CHANGELOG.md](CHANGELOG.md).
   the game's Settings.
 - **Native:** PKPal uses no emulator, no Proton, and no Wine.
 - **Your Saves Come Along:** Import a save from Eden, Ryujinx, or a folder. Your old save is only read.
-- **Extras Are Up to You:** Faster walking, faster text, sorting, storage tabs, crafting search, weather, cheats, and offline achievements
-  are all off, or at the game's own value, until you change them in the game's Settings.
+- **Mods Are Up to You:** Auto-Run, a minimap, more storage, undo, free crafting, offline achievements, and more. They are all off, or at the game's
+  own value, until you change them. [The full list](docs/mods.md).
+- **Vanilla Mode:** One switch plays the game without any of them.
 - **Nothing Goes Online by Itself:** There is no account, no telemetry, and no public server. Even the check for updates is off until you switch it on.
   Every connection is listed in [PRIVACY.md](PRIVACY.md).
 

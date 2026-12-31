@@ -47,6 +47,8 @@ Consoles on your home network that run PKP2NX with the `ldn_mitm` module are in 
 - A PKP2NX title that carries the game's own network number. A title built before PKP2NX had that does not show up; build it again.
 - **Visitors can build everywhere** off: a console cannot have it.
 
+Mods and cheats do not have to match. Those that change the world pause while you play together: [Mods](mods.md#link-play-and-cloud-islands).
+
 ## Play over the internet
 
 You need a **relay**: a small program that you or a friend runs, which every player connects out to. No relay is built in. Whoever runs it can

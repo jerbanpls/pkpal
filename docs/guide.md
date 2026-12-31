@@ -60,6 +60,9 @@ Android, Windows and macOS. We tried the Windows version on one laptop and have 
 - **Upscalers:** FSR 1 and NVIDIA Image Scaling work.
 - **FSR 3 and DLSS / DLAA are there but don't look good yet** and need rework. Leave them off for now.
 
+### Mods, cheats, and Vanilla Mode
+All of them are off until you switch them on, and **Vanilla Mode** plays the game without any. [The list and how to use them](mods.md).
+
 ### In-game settings
 Press **F1** in the game to change graphics, controls and sound (volume, output device, mute when the window is in the background). Most changes apply straight away.
 
